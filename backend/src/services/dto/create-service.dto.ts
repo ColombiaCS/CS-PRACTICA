@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   IsUUID,
   IsEnum,
@@ -72,9 +73,12 @@ export class CreateServiceDto {
   @IsNumber()
   ubicacionClienteLng?: number | null;
 
-  @ApiProperty()
+  // Un precio de cero o negativo da un servicio que no cobra, o que resta al
+  // total: se rechaza aqui y no en el calculo.
+  @ApiProperty({ minimum: 0.01 })
   @IsNotEmpty()
   @IsNumber()
+  @IsPositive({ message: 'El precio por hora debe ser mayor que cero' })
   precioBaseHoraPactado: number;
 
   @ApiPropertyOptional()

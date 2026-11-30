@@ -48,7 +48,7 @@ export class UpdateServiceDto {
   })
   @IsOptional()
   @IsInt()
-  @Min(0)
+  @Min(1, { message: 'El precio por hora debe ser mayor que cero' })
   precioBaseHoraPactado?: number;
 
   @ApiPropertyOptional({ description: 'Notas del servicio' })

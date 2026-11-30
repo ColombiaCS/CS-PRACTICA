@@ -2,6 +2,7 @@ import {
   avisoDeContrasenaTemporal,
   debeCambiarAntesDeSeguir,
   destinoTrasEntrar,
+  esPrecarga,
   errorAlCambiarContrasenaPropia,
   errorAlRestablecer,
   MENSAJE_CONTRASENA_DEBIL,
@@ -10,6 +11,7 @@ import {
   redireccionPorCambioForzado,
   RUTA_CAMBIO_FORZADO,
   RUTA_LOGIN,
+  sesionTrasRespuestaFallida,
   validarContrasenaNueva,
   type SesionDeAcceso,
 } from "./acceso-personal";
@@ -216,5 +218,44 @@ describe("avisoDeContrasenaTemporal", () => {
 
   it("sin nombre habla de esta persona", () => {
     expect(avisoDeContrasenaTemporal("  ").instrucciones).toMatch(/esta persona/);
+  });
+});
+
+describe("sesionTrasRespuestaFallida", () => {
+  it.each([401, 403])("un %i dice que la sesion no vale", (status) => {
+    expect(sesionTrasRespuestaFallida(status)).toEqual({ estado: "sin-sesion" });
+  });
+
+  it.each([429, 500, 502, 503, 404])(
+    "un %i no dice nada de la sesion: el backend no pudo contestar",
+    (status) => {
+      expect(sesionTrasRespuestaFallida(status)).toEqual({
+        estado: "incomunicado",
+      });
+    },
+  );
+
+  it("un 429 no lleva al login ni siquiera desde la pantalla del cambio", () => {
+    const sesion = sesionTrasRespuestaFallida(429);
+    expect(redireccionPorCambioForzado(RUTA_CAMBIO_FORZADO, sesion)).toBeNull();
+    expect(redireccionPorCambioForzado("/admin/servicios", sesion)).toBeNull();
+  });
+});
+
+describe("esPrecarga", () => {
+  const cabeceras = (valores: Record<string, string>) => new Headers(valores);
+
+  it("reconoce la precarga de los enlaces de Next", () => {
+    expect(esPrecarga(cabeceras({ "next-router-prefetch": "1" }))).toBe(true);
+  });
+
+  it("reconoce la precarga que anuncia el navegador", () => {
+    expect(esPrecarga(cabeceras({ purpose: "prefetch" }))).toBe(true);
+  });
+
+  it("una navegacion normal no es precarga", () => {
+    expect(esPrecarga(cabeceras({}))).toBe(false);
+    expect(esPrecarga(cabeceras({ rsc: "1" }))).toBe(false);
+    expect(esPrecarga(cabeceras({ "next-router-prefetch": "0" }))).toBe(false);
   });
 });

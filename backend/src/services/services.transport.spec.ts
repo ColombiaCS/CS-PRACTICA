@@ -919,4 +919,138 @@ describe('ServicesService transport settlement', () => {
       }),
     );
   });
+
+  /*
+   * Avance del viaje por la empleada.
+   *
+   * El viaje con chofer lo avanza el chofer, y el estado del servicio se
+   * comprueba antes de escribir el viaje: un 409 no puede dejar el viaje
+   * movido.
+   */
+  describe('la empleada marca su trayecto', () => {
+    const viajeDe = (
+      proveedor: 'interno' | 'uber',
+      estadoDelServicio: string,
+      estadoDelViaje = 'aceptado',
+    ) => {
+      viajesRepository.findOne.mockResolvedValue({
+        id: 'trip',
+        servicioId: 'service',
+        tipo: 'regreso',
+        estado: estadoDelViaje,
+        proveedorTransporte: proveedor,
+        servicio: {
+          jefeId: 'boss',
+          clienteId: 'client',
+          empleadaId: 'employee',
+          operationalState: estadoDelServicio,
+          empleada: { usuarioId: 'employee-user', usuario: {} },
+        },
+      });
+      serviciosRepository.findOne.mockResolvedValue({
+        id: 'service',
+        operationalState: estadoDelServicio,
+      });
+    };
+    const comoEmpleada = () =>
+      usuariosRepository.findOneBy.mockResolvedValue({
+        id: 'employee-user',
+        rol: 'empleada',
+      });
+
+    it('no puede avanzar un viaje con chofer: lo hace el chofer', async () => {
+      viajeDe('interno', 'transporte_regreso_asignado');
+      comoEmpleada();
+
+      await expect(
+        service.updateUberStatus('trip', 'employee-user', 'employee_en_route'),
+      ).rejects.toThrow('Este viaje lo avanza el chofer');
+
+      expect(viajesRepository.update).not.toHaveBeenCalled();
+      expect(serviceOperations.transition).not.toHaveBeenCalled();
+    });
+
+    it('tampoco puede darlo por terminado', async () => {
+      viajeDe('interno', 'empleada_de_regreso', 'en_curso');
+      comoEmpleada();
+
+      await expect(
+        service.updateUberStatus('trip', 'employee-user', 'employee_arrived'),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(viajesRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('un 409 por el estado del servicio no deja el viaje escrito', async () => {
+      // El Uber existe, pero el servicio aun espera el transporte.
+      viajeDe('uber', 'esperando_transporte_ida');
+      comoEmpleada();
+
+      await expect(
+        service.updateUberStatus('trip', 'employee-user', 'employee_en_route'),
+      ).rejects.toThrow('El transporte debe estar asignado');
+
+      expect(viajesRepository.update).not.toHaveBeenCalled();
+      expect(serviceOperations.transition).not.toHaveBeenCalled();
+    });
+
+    it('no da por llegada a quien nunca salio', async () => {
+      viajeDe('uber', 'transporte_regreso_asignado', 'aceptado');
+      comoEmpleada();
+
+      await expect(
+        service.updateUberStatus('trip', 'employee-user', 'employee_arrived'),
+      ).rejects.toThrow('debe estar en camino');
+
+      expect(viajesRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('con el transporte externo asignado si avanza el viaje y el servicio', async () => {
+      viajeDe('uber', 'transporte_regreso_asignado');
+      comoEmpleada();
+
+      await service.updateUberStatus(
+        'trip',
+        'employee-user',
+        'employee_en_route',
+      );
+
+      expect(viajesRepository.update).toHaveBeenCalledWith(
+        'trip',
+        expect.objectContaining({ estado: 'en_curso' }),
+      );
+      expect(serviceOperations.transition).toHaveBeenCalledWith(
+        'service',
+        'empleada_regresa',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it('un segundo toque sobre el mismo boton no es un error', async () => {
+      viajeDe('uber', 'empleada_de_regreso', 'en_curso');
+      comoEmpleada();
+
+      await expect(
+        service.updateUberStatus('trip', 'employee-user', 'employee_en_route'),
+      ).resolves.toBeUndefined();
+
+      expect(serviceOperations.transition).not.toHaveBeenCalled();
+    });
+
+    it('el jefe si puede forzar un viaje con chofer que se atasco', async () => {
+      viajeDe('interno', 'transporte_regreso_asignado');
+      usuariosRepository.findOneBy.mockResolvedValue({
+        id: 'boss',
+        rol: 'jefe',
+      });
+
+      await service.updateUberStatus('trip', 'boss', 'employee_en_route', true);
+
+      expect(viajesRepository.update).toHaveBeenCalledWith(
+        'trip',
+        expect.objectContaining({ estado: 'en_curso' }),
+      );
+    });
+  });
 });

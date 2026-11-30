@@ -14,9 +14,11 @@ import {
 import { redirectFromRequest } from "@/lib/redirect";
 import { inicioParaRol, puedeEntrarEn } from "@/lib/roles";
 import {
+  esPrecarga,
   redireccionPorCambioForzado,
   RUTA_CAMBIO_FORZADO,
   RUTA_LOGIN,
+  sesionTrasRespuestaFallida,
   type SesionDeAcceso,
 } from "@/lib/acceso-personal";
 
@@ -130,7 +132,7 @@ async function rolDeLaSesion(cookieHeader: string): Promise<SesionDeAcceso> {
       cache: "no-store",
       headers: { Cookie: cookieHeader },
     });
-    if (!response.ok) return { estado: "sin-sesion" };
+    if (!response.ok) return sesionTrasRespuestaFallida(response.status);
     const data = (await response.json()) as {
       rol?: unknown;
       debeCambiarPassword?: unknown;
@@ -292,6 +294,13 @@ export async function middleware(request: NextRequest) {
      * ya autenticado sin haber hecho nada raro.
      */
     const area = isAdminRoute ? "admin" : "jefe";
+    // Las precargas de la barra lateral no preguntan el rol: ver `esPrecarga`.
+    if (esPrecarga(request.headers)) {
+      return conCookies(
+        NextResponse.next({ request: { headers: request.headers } }),
+        renovadas,
+      );
+    }
     const sesion = await rolDeLaSesion(buildCookieHeader(request));
     if (sesion.estado === "sin-sesion") {
       return redirectFromRequest(request, RUTA_LOGIN);
@@ -346,6 +355,12 @@ export async function middleware(request: NextRequest) {
     const renovadas = await renovarSiHaceFalta(request);
     if (!request.cookies.has(ACCESS_COOKIE)) {
       return redirectFromRequest(request, alLogin);
+    }
+    if (esPrecarga(request.headers)) {
+      return conCookies(
+        NextResponse.next({ request: { headers: request.headers } }),
+        renovadas,
+      );
     }
     const sesion = await rolDeLaSesion(buildCookieHeader(request));
     if (sesion.estado === "sin-sesion") {

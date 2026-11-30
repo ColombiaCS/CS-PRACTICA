@@ -206,6 +206,7 @@ describe("middleware: area del cliente", () => {
       it("con la sesion rechazada por el backend vuelve al login", async () => {
         global.fetch = jest.fn().mockResolvedValue({
           ok: false,
+          status: 401,
           json: () => Promise.resolve({}),
         }) as unknown as typeof fetch;
 
@@ -377,6 +378,7 @@ describe("middleware: login unico y cambio de contraseña obligatorio", () => {
   it("/admin con la sesion rechazada por el backend manda al login unico", async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,
+      status: 401,
       json: () => Promise.resolve({}),
     }) as unknown as typeof fetch;
 
@@ -516,4 +518,144 @@ describe("middleware: portales de empleada y chofer", () => {
       expect(respuesta.headers.get("set-cookie")).toMatch(/access_token=nuevo/);
     },
   );
+});
+
+describe("middleware: sesion con el backend limitado o caido, y precargas", () => {
+  const original = global.fetch;
+  afterEach(() => {
+    global.fetch = original;
+  });
+
+  const conSesion = { access_token: "s:valor.firma" };
+
+  function conCabeceras(
+    ruta: string,
+    cookies: Record<string, string>,
+    extra: Record<string, string>,
+  ) {
+    const cabeceras = new Headers(extra);
+    const armadas = Object.entries(cookies)
+      .map(([nombre, valor]) => `${nombre}=${valor}`)
+      .join("; ");
+    if (armadas) cabeceras.set("cookie", armadas);
+    return new NextRequest(new URL(ruta, "https://colombia-sexys.test"), {
+      headers: cabeceras,
+    });
+  }
+
+  function ubicacion(respuesta: Response): string | null {
+    const valor = respuesta.headers.get("location");
+    return valor ? new URL(valor, "https://colombia-sexys.test").pathname : null;
+  }
+
+  function backendResponde(status: number, cuerpo: Record<string, unknown> = {}) {
+    const mock = jest.fn().mockResolvedValue({
+      ok: status >= 200 && status < 300,
+      status,
+      json: () => Promise.resolve(cuerpo),
+    });
+    global.fetch = mock as unknown as typeof fetch;
+    return mock;
+  }
+
+  describe("respuesta de /auth/me que no es 2xx", () => {
+    it.each([429, 500, 502, 503])(
+      "un %i no echa del panel de admin a quien tiene sesion",
+      async (status) => {
+        backendResponde(status);
+
+        const respuesta = await middleware(peticion("/admin/servicios", conSesion));
+
+        expect(ubicacion(respuesta)).toBeNull();
+      },
+    );
+
+    it.each([429, 500])(
+      "un %i tampoco echa al jefe de su panel",
+      async (status) => {
+        backendResponde(status);
+
+        const respuesta = await middleware(peticion("/jefe/equipo", conSesion));
+
+        expect(ubicacion(respuesta)).toBeNull();
+      },
+    );
+
+    it.each(["/feed", "/cuenta", "/chats"])(
+      "un 429 no echa al cliente de %s",
+      async (ruta) => {
+        backendResponde(429);
+
+        const respuesta = await middleware(peticion(ruta, conSesion));
+
+        expect(ubicacion(respuesta)).toBeNull();
+      },
+    );
+
+    it.each([401, 403])("un %i si manda al login", async (status) => {
+      backendResponde(status);
+
+      const respuesta = await middleware(peticion("/admin/servicios", conSesion));
+
+      expect(ubicacion(respuesta)).toBe("/ingresar");
+    });
+  });
+
+  describe("precargas de los enlaces", () => {
+    const precarga = { "next-router-prefetch": "1", rsc: "1" };
+
+    it.each(["/admin/servicios", "/admin/modelos", "/jefe/equipo"])(
+      "%s no pregunta el rol al backend",
+      async (ruta) => {
+        const mock = backendResponde(200, { rol: "admin" });
+
+        const respuesta = await middleware(conCabeceras(ruta, conSesion, precarga));
+
+        expect(mock).not.toHaveBeenCalled();
+        expect(ubicacion(respuesta)).toBeNull();
+      },
+    );
+
+    it.each(["/feed", "/cuenta", "/chats"])(
+      "%s del cliente tampoco",
+      async (ruta) => {
+        const mock = backendResponde(200, { rol: "cliente" });
+
+        const respuesta = await middleware(conCabeceras(ruta, conSesion, precarga));
+
+        expect(mock).not.toHaveBeenCalled();
+        expect(ubicacion(respuesta)).toBeNull();
+      },
+    );
+
+    it("sin la cookie de acceso una precarga sigue yendo al login", async () => {
+      backendResponde(200, { rol: "admin" });
+
+      const respuesta = await middleware(
+        conCabeceras("/admin/servicios", {}, precarga),
+      );
+
+      expect(ubicacion(respuesta)).toBe("/ingresar");
+    });
+
+    it("la navegacion real si pregunta el rol y lo aplica", async () => {
+      const mock = backendResponde(200, { rol: "empleada" });
+
+      const respuesta = await middleware(peticion("/admin/servicios", conSesion));
+
+      expect(mock).toHaveBeenCalledTimes(1);
+      expect(ubicacion(respuesta)).toBe("/empleada/portal");
+    });
+
+    it("una precarga no se salta el rol de la navegacion que viene despues", async () => {
+      // Aunque la precarga pase, la navegacion a /admin de una empleada se
+      // sigue redirigiendo a su portal.
+      backendResponde(200, { rol: "empleada" });
+      await middleware(conCabeceras("/admin/servicios", conSesion, precarga));
+
+      const real = await middleware(peticion("/admin/servicios", conSesion));
+
+      expect(ubicacion(real)).toBe("/empleada/portal");
+    });
+  });
 });

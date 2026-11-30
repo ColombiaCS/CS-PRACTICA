@@ -3,6 +3,13 @@ import type { CookieOptions } from 'express';
 export const ACCESS_COOKIE = 'access_token';
 export const REFRESH_COOKIE = 'refresh_token';
 export const CSRF_COOKIE = 'csrf_token';
+
+/**
+ * Cupo de `GET /auth/me`, por sesion y minuto. El general es de 100: aqui se
+ * consulta varias veces por pantalla (ver el controlador), asi que necesita
+ * mucho mas margen sin dejar de estar acotado.
+ */
+export const LIMITE_DE_CONSULTAS_DE_SESION = { limit: 600, ttl: 60_000 };
 /**
  * Doce horas, y la razon de que se pueda es que el token no vale por si solo.
  *

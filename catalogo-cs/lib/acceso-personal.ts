@@ -45,6 +45,40 @@ export type SesionDeAcceso =
   | { estado: "incomunicado" };
 
 /**
+ * Que sesion es la que respondio mal `/auth/me`.
+ *
+ * Solo un 401 o un 403 dicen que la sesion no vale. Cualquier otra respuesta
+ * que no sea 2xx --un 429 por el limite de peticiones, un 500, un 502 del
+ * proxy-- es el backend diciendo que ahora no puede contestar, no que la
+ * cuenta haya dejado de ser valida. Tratarla como `sin-sesion` echaba del
+ * panel a quien solo habia pasado de las 100 peticiones por minuto.
+ */
+export function sesionTrasRespuestaFallida(status: number): SesionDeAcceso {
+  return status === 401 || status === 403
+    ? { estado: "sin-sesion" }
+    : { estado: "incomunicado" };
+}
+
+/**
+ * ¿Es una precarga de Next (el `<Link>` anticipando una pantalla)?
+ *
+ * La barra lateral del admin tiene decenas de enlaces y Next precarga todos al
+ * pintarla. Cada precarga pasaba por el middleware y preguntaba el rol a
+ * `/auth/me`, con lo que una sola pantalla se comia el cupo de peticiones de la
+ * sesion. Una precarga no entrega datos de la pagina --solo su estructura--, y
+ * la navegacion real vuelve a pasar por el middleware con la comprobacion
+ * completa, asi que preguntar el rol aqui no protege nada.
+ */
+export function esPrecarga(headers: {
+  get(nombre: string): string | null;
+}): boolean {
+  return (
+    headers.get("next-router-prefetch") === "1" ||
+    headers.get("purpose") === "prefetch"
+  );
+}
+
+/**
  * ¿Esta sesion tiene que cambiar la contraseña antes de seguir?
  *
  * Solo el personal: el cliente crea su propia contraseña al registrarse y el

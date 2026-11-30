@@ -26,6 +26,7 @@ import {
   cookieOptions,
   CSRF_COOKIE,
   csrfCookieOptions,
+  LIMITE_DE_CONSULTAS_DE_SESION,
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
   REFRESH_TOKEN_TTL_SECONDS,
@@ -131,6 +132,16 @@ export class AuthController {
    * `debeCambiarPassword` le dice al frontend que muestre el cambio forzado.
    * No es una barrera de seguridad: el resto de la API sigue respondiendo.
    */
+  /*
+   * Cupo propio, mucho mayor que el general (100 por minuto y sesion).
+   *
+   * `/auth/me` es de solo lectura y lo consultan, por cada pantalla, el
+   * middleware y las paginas --y Next precarga decenas de enlaces de la barra
+   * lateral--. Con el cupo general, unas cuatro pantallas seguidas agotaban el
+   * minuto, el middleware recibia un 429 y el usuario acababa fuera del panel.
+   * Sigue acotado: el limite es por sesion, no desaparece.
+   */
+  @Throttle({ default: LIMITE_DE_CONSULTAS_DE_SESION })
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@Req() request: Request) {

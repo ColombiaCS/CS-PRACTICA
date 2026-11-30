@@ -66,6 +66,7 @@ import { APP_TIME_ZONE, APP_LOCALE } from '../common/locale';
 import { kilometrosEntre } from '../common/geo';
 import { TransportOperationsService } from '../transport-operations/transport-operations.service';
 import { ServiceOperationsService } from './operations/service-operations.service';
+import { resolverAvanceDeEmpleada } from './operations/avance-de-empleada';
 import type { ServiceOperationAction } from './operations/service-operation-state';
 import { ExtensionesServicio } from '../service-extensions/entities/service-extension.entity';
 import {
@@ -2448,23 +2449,15 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     });
     if (!service) throw new NotFoundException('Servicio no encontrado');
     const state = this.serviceOperations.currentState(service);
+    const resultado = resolverAvanceDeEmpleada({
+      estado: state,
+      tieneEstadoOperativo: Boolean(service.operationalState),
+      tramo: tripType,
+      avance: progress,
+    });
+    if (resultado === 'ya-registrado') return;
 
     if (progress === 'en_route') {
-      const expected =
-        tripType === 'regreso'
-          ? 'transporte_regreso_asignado'
-          : 'transporte_ida_asignado';
-      if (state !== expected) {
-        const alreadyInTransit =
-          tripType === 'regreso'
-            ? state === 'empleada_de_regreso'
-            : state === 'empleada_en_camino';
-        if (alreadyInTransit) return;
-        if (!service.operationalState) return;
-        throw new ConflictException(
-          'El transporte debe estar asignado antes de iniciar el trayecto',
-        );
-      }
       await this.serviceOperations.transition(
         serviceId,
         tripType === 'regreso' ? 'empleada_regresa' : 'empleada_sale',
@@ -2477,19 +2470,6 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const expected =
-      tripType === 'regreso' ? 'empleada_de_regreso' : 'empleada_en_camino';
-    if (state !== expected) {
-      const alreadyArrived =
-        tripType === 'regreso'
-          ? state === 'finalizado'
-          : state === 'empleada_llego';
-      if (alreadyArrived) return;
-      if (!service.operationalState) return;
-      throw new ConflictException(
-        'El trayecto debe estar en camino antes de registrar la llegada',
-      );
-    }
     await this.serviceOperations.transition(
       serviceId,
       tripType === 'regreso' ? 'finalizar' : 'empleada_llega',
@@ -6568,6 +6548,31 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     }
     if (!bossAction && forceByBoss) {
       this.assertActorCanManageService(trip.servicio, actor);
+    }
+    /*
+     * El viaje con chofer lo avanza el chofer desde su portal. La empleada solo
+     * marca su trayecto cuando el transporte es externo: la interfaz no le
+     * ofrece esos botones en un viaje interno, pero la API los aceptaba y
+     * dejaba el viaje terminado sin chofer y al chofer sin poder cerrarlo. El
+     * jefe si puede forzarlo, que es la salida cuando un viaje se atasca.
+     */
+    if (!bossAction && !forceByBoss && trip.proveedorTransporte === 'interno') {
+      throw new ConflictException(
+        'Este viaje lo avanza el chofer desde su portal',
+      );
+    }
+    /*
+     * El estado del servicio se comprueba ANTES de escribir el viaje. Antes se
+     * comprobaba al final, en `advanceOperationForTrip`: si no cuadraba, el 409
+     * llegaba con el viaje ya en `en_curso` o `finalizado`.
+     */
+    if (action === 'employee_en_route' || action === 'employee_arrived') {
+      resolverAvanceDeEmpleada({
+        estado: this.serviceOperations.currentState(trip.servicio),
+        tieneEstadoOperativo: Boolean(trip.servicio.operationalState),
+        tramo: trip.tipo,
+        avance: action === 'employee_en_route' ? 'en_route' : 'arrived',
+      });
     }
 
     let resultingState = trip.estado;
