@@ -10,7 +10,18 @@ export type BeneficioDeInstalacion = {
   porcentaje: number;
   /** ISO; solo si ya se otorgo. */
   caducaAt: string | null;
+  /** Verificaciones que faltan para poder otorgarlo. */
+  faltan: RequisitoPendiente[];
 };
+
+export type RequisitoPendiente = "correo" | "telefono";
+
+/** Frase que le dice al cliente que le falta, o `null` si nada. */
+export function textoDeRequisitos(faltan: RequisitoPendiente[]): string | null {
+  if (faltan.length === 0) return null;
+  const nombres = faltan.map((f) => (f === "correo" ? "tu correo" : "tu teléfono"));
+  return `Para activarlo falta verificar ${nombres.join(" y ")}.`;
+}
 
 /** Donde se recuerda que el cliente pospuso el anuncio. */
 export const CLAVE_DE_APLAZAMIENTO = "cs-anuncio-instalacion";
@@ -23,14 +34,19 @@ export function esRutaDeConversacion(ruta: string): boolean {
 }
 
 /**
- * Se reclama solo cuando la sesion corre como app instalada y todavia no se
- * otorgo: abrirla instalada es lo que activa el descuento.
+ * Se reclama solo cuando la sesion corre como app instalada, todavia no se
+ * otorgo y el cliente ya verifico correo y telefono: abrirla instalada es lo
+ * que activa el descuento.
  */
 export function debeReclamar(entorno: {
   estado: EstadoDelBeneficio;
   instalada: boolean;
+  /** Con verificaciones pendientes el servidor no lo otorga: no se intenta. */
+  faltan: RequisitoPendiente[];
 }): boolean {
-  return entorno.instalada && entorno.estado === "sin_reclamar";
+  return (
+    entorno.instalada && entorno.estado === "sin_reclamar" && entorno.faltan.length === 0
+  );
 }
 
 /**

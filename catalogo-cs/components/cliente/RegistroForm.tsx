@@ -14,9 +14,12 @@ import Campo, {
 
 export default function RegistroForm({
   siguiente,
+  codigoReferido,
 }: {
   /** Pantalla del cliente a la que volver; la accion la valida otra vez. */
   siguiente?: string | null;
+  /** Codigo de quien lo invito, si llego por un enlace de invitacion. */
+  codigoReferido?: string | null;
 }) {
   const [mostrar, setMostrar] = useState(false);
   const [errorServidor, setErrorServidor] = useState("");
@@ -33,6 +36,8 @@ export default function RegistroForm({
         const resultado = await registroAction({
           email: String(datos.get("email") ?? ""),
           password: String(datos.get("password") ?? ""),
+          telefono: String(datos.get("telefono") ?? ""),
+          codigoReferido: codigoReferido ?? undefined,
           nombre: String(datos.get("nombre") ?? ""),
           mayorDeEdad: datos.get("mayorDeEdad") === "on",
           aceptaTerminos: datos.get("aceptaTerminos") === "on",
@@ -86,6 +91,21 @@ export default function RegistroForm({
       </div>
 
       <Campo
+        etiqueta="Teléfono"
+        name="telefono"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        enterKeyHint="next"
+        required
+        minLength={8}
+        maxLength={25}
+        placeholder="442 123 4567"
+        ayuda="Lo verificaremos por SMS. Es requisito para tu descuento por instalar la app."
+        error="Escribe un número de teléfono válido, por ejemplo 442 123 4567."
+      />
+
+      <Campo
         etiqueta="Nombre (opcional)"
         name="nombre"
         type="text"
@@ -95,6 +115,14 @@ export default function RegistroForm({
         placeholder="Cómo quieres que te llamemos"
         error="Escribe un nombre de hasta 255 caracteres."
       />
+
+      {codigoReferido ? (
+        <p className="rounded-lg border border-[#C5A55A]/30 bg-[#C5A55A]/5 px-4 py-3 text-xs leading-relaxed text-zinc-300">
+          Te invitó alguien con el código{" "}
+          <span className="font-mono tracking-[0.15em] text-[#E8D5A3]">{codigoReferido}</span>.
+          Se registrará junto con tu cuenta.
+        </p>
+      ) : null}
 
       <div className="space-y-3 pt-1">
         <CasillaObligatoria

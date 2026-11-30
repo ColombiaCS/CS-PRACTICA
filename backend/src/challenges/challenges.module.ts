@@ -4,6 +4,7 @@ import { RealtimeModule } from '../realtime/realtime.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ChallengesController } from './challenges.controller';
 import { ChallengesScheduler } from './challenges.scheduler';
+import { ChallengeConditionsService } from './challenge-conditions.service';
 import { ChallengesService } from './challenges.service';
 import { ChallengeParticipant } from './entities/challenge-participant.entity';
 import { Challenge } from './entities/challenge.entity';
@@ -15,7 +16,11 @@ import { Challenge } from './entities/challenge.entity';
     NotificationsModule,
   ],
   controllers: [ChallengesController],
-  providers: [ChallengesService, ChallengesScheduler],
-  exports: [ChallengesService],
+  providers: [
+    ChallengesService,
+    ChallengesScheduler,
+    ChallengeConditionsService,
+  ],
+  exports: [ChallengesService, ChallengeConditionsService],
 })
 export class ChallengesModule {}

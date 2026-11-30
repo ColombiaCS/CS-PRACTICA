@@ -13,6 +13,8 @@ function armar(opciones: {
   beneficio?: Partial<BeneficioDeCliente> | null;
   servicios?: Record<string, { id: string; estado: string }>;
   cliente?: boolean;
+  sinCorreo?: boolean;
+  sinTelefono?: boolean;
 }) {
   const servicios = opciones.servicios ?? {};
   const actualizaciones: Array<[unknown, string, Record<string, unknown>]> = [];
@@ -34,16 +36,19 @@ function armar(opciones: {
       createQueryBuilder: () => {
         const qb: Record<string, unknown> = {};
         for (const m of ['setLock', 'where', 'andWhere']) qb[m] = () => qb;
-        qb.getOne = () =>
+        qb.getMany = () =>
           Promise.resolve(
             opciones.beneficio
-              ? ({
-                  id: 'b1',
-                  porcentaje: 10,
-                  caducaAt: enDias(30),
-                  ...opciones.beneficio,
-                } as BeneficioDeCliente)
-              : null,
+              ? [
+                  {
+                    id: 'b1',
+                    tipo: 'instalacion_app',
+                    porcentaje: 10,
+                    caducaAt: enDias(30),
+                    ...opciones.beneficio,
+                  } as BeneficioDeCliente,
+                ]
+              : [],
           );
         return qb;
       },
@@ -64,9 +69,15 @@ function armar(opciones: {
     ),
   };
   const repoClientes = {
-    findOne: jest
-      .fn()
-      .mockResolvedValue(opciones.cliente === false ? null : { id: 'c1' }),
+    findOne: jest.fn().mockResolvedValue(
+      opciones.cliente === false
+        ? null
+        : {
+            id: 'c1',
+            correoVerificadoAt: opciones.sinCorreo ? null : new Date(),
+            telefonoVerificadoAt: opciones.sinTelefono ? null : new Date(),
+          },
+    ),
   };
   const servicio = new ClientBenefitsService(
     repoBeneficios as never,
@@ -82,7 +93,20 @@ describe('ClientBenefitsService.estadoDeInstalacion', () => {
       estado: 'sin_reclamar',
       porcentaje: PORCENTAJE_INSTALACION_APP,
       caducaAt: null,
+      faltan: [],
     });
+  });
+
+  it('dice que falta verificar mientras no tenga correo y telefono', async () => {
+    const { servicio } = armar({
+      beneficio: null,
+      sinCorreo: true,
+      sinTelefono: true,
+    });
+    expect((await servicio.estadoDeInstalacion('u1')).faltan).toEqual([
+      'correo',
+      'telefono',
+    ]);
   });
 
   it('otorgado y sin servicio esta disponible', async () => {
@@ -184,5 +208,16 @@ describe('ClientBenefitsService.aplicarAlServicio', () => {
 describe('vigencia', () => {
   it('el plazo es de 60 dias', () => {
     expect(DIAS_DE_VIGENCIA).toBe(60);
+  });
+});
+
+describe('ClientBenefitsService.reclamarPorInstalacion', () => {
+  it('no otorga el descuento si falta verificar el telefono', async () => {
+    const { servicio } = armar({ beneficio: null, sinTelefono: true });
+    // El mock de beneficios no tiene constructor de consultas: si intentara
+    // insertar, la prueba fallaria con un TypeError.
+    const estado = await servicio.reclamarPorInstalacion('u1');
+    expect(estado.estado).toBe('sin_reclamar');
+    expect(estado.faltan).toEqual(['telefono']);
   });
 });

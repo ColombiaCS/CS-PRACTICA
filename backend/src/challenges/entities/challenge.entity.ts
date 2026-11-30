@@ -56,6 +56,16 @@ export class Challenge {
   @ApiProperty({ enum: CHALLENGE_STATUSES })
   status: ChallengeStatus;
 
+  /** Los participantes quedan bloqueados hasta que el admin los desbloquea. */
+  @Column('boolean', { name: 'requiere_desbloqueo', default: false })
+  @ApiProperty()
+  requiereDesbloqueo: boolean;
+
+  /** Retos de choferes: encuestas de fin de viaje que tienen que contestar. */
+  @Column('integer', { name: 'meta_encuestas', nullable: true })
+  @ApiProperty({ nullable: true })
+  metaEncuestas: number | null;
+
   @Column('timestamp with time zone', { name: 'starts_at' })
   @ApiProperty()
   startsAt: Date;

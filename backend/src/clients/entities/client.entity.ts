@@ -43,6 +43,17 @@ export class Clientes {
   @ApiPropertyOptional({ type: String, format: 'date-time' })
   correoVerificadoAt: Date | null;
 
+  /** Numero en formato E.164. Hasta verificarlo no cuenta para el descuento. */
+  @Column('character varying', { name: 'telefono', length: 20, nullable: true })
+  telefono: string | null;
+
+  /** Cuando canjeo el codigo del SMS; unico entre cuentas para un mismo numero. */
+  @Column('timestamp with time zone', {
+    name: 'telefono_verificado_at',
+    nullable: true,
+  })
+  telefonoVerificadoAt: Date | null;
+
   @Column('timestamp with time zone', {
     name: 'mayor_de_edad_declarado_at',
     nullable: true,

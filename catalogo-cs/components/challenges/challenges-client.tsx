@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Trophy, Users, Car, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PageHeader from "@/components/ui/page-header";
+import AvanceDelReto from "@/components/challenges/avance-del-reto";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
 import { formatDateTime } from "@/lib/calculations";
 import { desdeHoraDelNegocio, paraInputDeFechaHora } from "@/lib/locale";
@@ -83,6 +84,8 @@ export default function ChallengesClient({
   const [metric, setMetric] = useState<ChallengeMetric>("kpi_score");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [endsAt, setEndsAt] = useState(cierrePorDefecto);
+  const [conditionsText, setConditionsText] = useState("");
+  const [metaEncuestas, setMetaEncuestas] = useState("");
 
   const roster = participantType === "employee" ? employees : drivers;
   const rosterOptions = useMemo(
@@ -106,6 +109,8 @@ export default function ChallengesClient({
     setMetric("kpi_score");
     setSelectedIds([]);
     setEndsAt(cierrePorDefecto());
+    setConditionsText("");
+    setMetaEncuestas("");
   };
 
   const handleCreate = async () => {
@@ -122,6 +127,19 @@ export default function ChallengesClient({
       toast.error("Elige una fecha de cierre");
       return;
     }
+    const conditions = conditionsText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (conditions.some((line) => line.length < 3)) {
+      toast.error("Cada condición necesita al menos 3 caracteres");
+      return;
+    }
+    const meta = metaEncuestas ? Number(metaEncuestas) : 0;
+    if (metaEncuestas && (!Number.isInteger(meta) || meta < 1)) {
+      toast.error("La meta de encuestas debe ser un número entero mayor a 0");
+      return;
+    }
     setSubmitting(true);
     try {
       const created = await createChallenge({
@@ -130,6 +148,8 @@ export default function ChallengesClient({
         metric,
         participantIds: selectedIds,
         endsAt: cierre.toISOString(),
+        ...(conditions.length > 0 ? { conditions } : {}),
+        ...(participantType === "driver" && meta ? { metaEncuestas: meta } : {}),
       });
       setChallenges((current) => [
         {
@@ -144,6 +164,8 @@ export default function ChallengesClient({
           winnerParticipantId: created.winnerParticipantId,
           winnerValue: created.winnerValue,
           participantsCount: created.participantsCount,
+          requiereDesbloqueo: created.requiereDesbloqueo,
+          metaEncuestas: created.metaEncuestas,
           createdAt: created.createdAt,
         },
         ...current,
@@ -302,6 +324,42 @@ export default function ChallengesClient({
             )}
           </div>
 
+          {role === "admin" ? (
+            <div className="space-y-4 rounded-xl border border-zinc-900 p-4">
+              <label className="block text-xs text-zinc-400">
+                <span className="mb-1 block">
+                  Condiciones para desbloquear el reto (una por línea, opcional)
+                </span>
+                <textarea
+                  value={conditionsText}
+                  onChange={(event) => setConditionsText(event.target.value)}
+                  rows={4}
+                  placeholder={"Ej. Calificación mínima de 4.5\nSin reportes en la semana"}
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-brand-gold"
+                />
+                <span className="mt-1 block text-[11px] text-zinc-600">
+                  Con condiciones, el reto nace bloqueado y tú lo desbloqueas a cada persona.
+                </span>
+              </label>
+              {participantType === "driver" ? (
+                <label className="block text-xs text-zinc-400">
+                  <span className="mb-1 block">
+                    Encuestas de viaje por contestar (opcional)
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    inputMode="numeric"
+                    value={metaEncuestas}
+                    onChange={(event) => setMetaEncuestas(event.target.value)}
+                    placeholder="Ej. 10"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-brand-gold sm:w-48"
+                  />
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setShowForm(false)} disabled={submitting}
  aria-busy={submitting}>
@@ -337,6 +395,11 @@ export default function ChallengesClient({
                     >
                       {statusLabels[challenge.status]}
                     </span>
+                    {challenge.requiereDesbloqueo ? (
+                      <span className="rounded-full border border-zinc-700 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Con desbloqueo
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-xs text-zinc-500">
                     {challenge.participantType === "employee" ? "Empleadas" : "Choferes"} ·{" "}
@@ -425,6 +488,10 @@ export default function ChallengesClient({
                 </div>
               ))}
             </div>
+
+            {detail.requiereDesbloqueo ? (
+              <AvanceDelReto challengeId={detail.id} puedeEditar={role === "admin"} />
+            ) : null}
           </div>
         </div>
       )}

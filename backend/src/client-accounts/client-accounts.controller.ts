@@ -21,8 +21,13 @@ import {
   PerfilDelCliente,
 } from './client-accounts.service';
 import { ChangeClientPasswordDto } from './dto/change-client-password.dto';
+import { UpdatePhoneDto, VerifyPhoneDto } from './dto/phone.dto';
 import { UpdateClientProfileDto } from './dto/update-client-profile.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
+import {
+  EstadoDelTelefono,
+  TelefonoDelClienteService,
+} from './telefono-del-cliente.service';
 
 /**
  * El registro vive en `AuthController` (`POST /auth/register`) porque abre
@@ -31,7 +36,10 @@ import { VerifyEmailDto } from './dto/verify-email.dto';
  */
 @Controller('client-accounts')
 export class ClientAccountsController {
-  constructor(private readonly clientAccountsService: ClientAccountsService) {}
+  constructor(
+    private readonly clientAccountsService: ClientAccountsService,
+    private readonly telefonoDelCliente: TelefonoDelClienteService,
+  ) {}
 
   @Get('me')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -70,6 +78,47 @@ export class ClientAccountsController {
     @Body() dto: ChangeClientPasswordDto,
   ): Promise<void> {
     await this.clientAccountsService.cambiarPassword(actor.id, sesion, dto);
+  }
+
+  @Get('me/phone')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('cliente')
+  estadoDelTelefono(@GetUser() actor: Usuarios): Promise<EstadoDelTelefono> {
+    return this.telefonoDelCliente.estado(actor.id);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Patch('me/phone')
+  @UseGuards(JwtAuthGuard, RolesGuard, CsrfGuard)
+  @Roles('cliente')
+  cambiarTelefono(
+    @GetUser() actor: Usuarios,
+    @Body() dto: UpdatePhoneDto,
+  ): Promise<EstadoDelTelefono> {
+    return this.telefonoDelCliente.cambiar(actor.id, dto.telefono);
+  }
+
+  // Cada SMS cuesta dinero: el tope de aquí se suma al cooldown y al límite
+  // diario del servicio.
+  @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
+  @Post('me/phone/send-code')
+  @UseGuards(JwtAuthGuard, RolesGuard, CsrfGuard)
+  @Roles('cliente')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async enviarCodigoDelTelefono(@GetUser() actor: Usuarios): Promise<void> {
+    await this.telefonoDelCliente.enviarCodigo(actor.id);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  @Post('me/phone/verify')
+  @UseGuards(JwtAuthGuard, RolesGuard, CsrfGuard)
+  @Roles('cliente')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async verificarTelefono(
+    @GetUser() actor: Usuarios,
+    @Body() dto: VerifyPhoneDto,
+  ): Promise<void> {
+    await this.telefonoDelCliente.verificar(actor.id, dto.codigo);
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

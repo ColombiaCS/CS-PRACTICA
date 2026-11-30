@@ -187,6 +187,22 @@ export default function FichaCliente({ ficha }: { ficha: ClientDossier }) {
           valor={String(resumen.cancelados)}
           detalle={`de ${resumen.serviciosTotales} solicitados`}
         />
+        <Dato
+          etiqueta="Referidos"
+          valor={String(ficha.referidos.total)}
+          detalle={`${ficha.referidos.cuadrados} ya hicieron su servicio${
+            ficha.referidos.premiosGanados > 0
+              ? ` · ${ficha.referidos.premiosGanados} ${ficha.referidos.premiosGanados === 1 ? "premio ganado" : "premios ganados"}`
+              : ""
+          }`}
+        />
+        {ficha.referidos.referidoPor ? (
+          <Dato
+            etiqueta="Llegó por"
+            valor={ficha.referidos.referidoPor}
+            detalle="Lo invitó otro cliente"
+          />
+        ) : null}
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

@@ -8,6 +8,7 @@ import { RegisterClientDto } from './dto/register-client.dto';
 const dto: RegisterClientDto = {
   email: 'cliente@example.com',
   password: 'secreta123',
+  telefono: '442 123 4567',
   nombre: 'Carlos',
   mayorDeEdad: true,
   aceptaTerminos: true,

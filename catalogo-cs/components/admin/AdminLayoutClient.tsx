@@ -11,6 +11,7 @@ import { broadcastLogout } from "@/lib/client-session";
 import EditProfileModal from "@/components/admin/EditProfileModal";
 
 import {
+  ArrowLeftRight,
   Activity,
   BookOpen,
   Building2,
@@ -52,8 +53,28 @@ interface NavGroup {
 
 const navGroups: NavGroup[] = [
   {
-    title: "Nucleo",
-    items: [{ label: "Centro de Mando", href: "/admin/dashboard", icon: Eye }],
+    /*
+     * Lo que el admin abre todos los dias va arriba y sin tener que buscar el
+     * grupo: el tablero, los servicios en curso, los chats que atender, los
+     * comprobantes por revisar, la hoja de corte y las fichas de modelos y
+     * clientes. El resto de los grupos conserva lo que se consulta de vez en
+     * cuando.
+     */
+    title: "Uso diario",
+    items: [
+      { label: "Centro de Mando", href: "/admin/dashboard", icon: Eye },
+      { label: "Servicios", href: "/admin/services", icon: Activity },
+      { label: "Chats web", href: "/admin/chats-web", icon: MessageCircle },
+      { label: "Evidencias", href: "/admin/evidence", icon: FileCheck },
+      {
+        label: "Transferencias",
+        href: "/admin/transferencias",
+        icon: ArrowLeftRight,
+      },
+      { label: "Hoja de corte", href: "/admin/liquidations", icon: CreditCard },
+      { label: "Modelos", href: "/admin/modelos", icon: Users },
+      { label: "Clientes", href: "/admin/clientes", icon: Contact },
+    ],
   },
   {
     /*
@@ -69,7 +90,6 @@ const navGroups: NavGroup[] = [
     title: "Finanzas",
     items: [
       { label: "Dinero del Personal", href: "/admin/dinero", icon: Wallet },
-      { label: "Hoja de corte", href: "/admin/liquidations", icon: CreditCard },
       {
         label: "Cortes de Choferes",
         href: "/admin/driver-settlements",
@@ -85,7 +105,6 @@ const navGroups: NavGroup[] = [
   {
     title: "Operacion",
     items: [
-      { label: "Servicios", href: "/admin/services", icon: Activity },
       {
         label: "Historial semanal",
         href: "/admin/servicios",
@@ -96,19 +115,15 @@ const navGroups: NavGroup[] = [
         href: "/admin/servicios-manuales",
         icon: ClipboardList,
       },
-      { label: "Chats web", href: "/admin/chats-web", icon: MessageCircle },
-      { label: "Clientes", href: "/admin/clientes", icon: Contact },
       { label: "Departamentos", href: "/admin/departamentos", icon: Building2 },
       { label: "Transporte", href: "/admin/transport", icon: MapPin },
       { label: "Turnos", href: "/admin/turnos", icon: Clock },
       { label: "Mapa", href: "/admin/map", icon: MapIcon },
-      { label: "Evidencias", href: "/admin/evidence", icon: FileCheck },
     ],
   },
   {
     title: "Personal",
     items: [
-      { label: "Modelos", href: "/admin/modelos", icon: Users },
       { label: "Choferes", href: "/admin/choferes", icon: Car },
       { label: "Jefes y admins", href: "/admin/jefes", icon: Shield },
       { label: "Candidatas", href: "/admin/candidatas", icon: UserPlus },

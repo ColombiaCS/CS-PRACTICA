@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { EllipsisVertical, Share, SquarePlus, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 
 import { useModalAccesible } from "@/hooks/useModalAccesible";
@@ -14,7 +15,9 @@ import {
   debeMostrarElAnuncio,
   debeReclamar,
   leerAplazamiento,
+  textoDeRequisitos,
   type BeneficioDeInstalacion,
+  type RequisitoPendiente,
 } from "@/lib/beneficios-del-cliente";
 import { capabilitiesFromBrowser, type PwaCapabilities } from "@/lib/pwa";
 
@@ -77,7 +80,11 @@ export default function AnuncioDeInstalacionCliente({
 
   // Abrir la app instalada activa el descuento.
   useEffect(() => {
-    if (!capacidades || !debeReclamar({ estado: beneficio.estado, instalada })) return;
+    if (
+      !capacidades ||
+      !debeReclamar({ estado: beneficio.estado, instalada, faltan: beneficio.faltan })
+    )
+      return;
     let activo = true;
     void reclamarDescuentoDeInstalacionAction().then((r) => {
       if (!activo || !r.success) return;
@@ -87,7 +94,7 @@ export default function AnuncioDeInstalacionCliente({
     return () => {
       activo = false;
     };
-  }, [capacidades, beneficio.estado, instalada]);
+  }, [capacidades, beneficio.estado, beneficio.faltan, instalada]);
 
   // Desde el navegador, anunciarlo una vez cargada la pantalla.
   useEffect(() => {
@@ -130,6 +137,7 @@ export default function AnuncioDeInstalacionCliente({
         <Hoja
           key="anuncio"
           porcentaje={beneficio.porcentaje}
+          faltan={beneficio.faltan}
           plataforma={capacidades.platform}
           puedeInstalarAqui={evento !== null}
           onInstalar={() => void instalarAhora()}
@@ -141,16 +149,18 @@ export default function AnuncioDeInstalacionCliente({
 }
 
 const PASO_FINAL =
-  "Abre la app desde su ícono e inicia sesión. El descuento se activa al entrar.";
+  "Abre la app desde su ícono e inicia sesión. El descuento se activa al entrar, con tu correo y teléfono verificados.";
 
 function Hoja({
   porcentaje,
+  faltan,
   plataforma,
   puedeInstalarAqui,
   onInstalar,
   onCerrar,
 }: {
   porcentaje: number;
+  faltan: RequisitoPendiente[];
   plataforma: PwaCapabilities["platform"];
   puedeInstalarAqui: boolean;
   onInstalar: () => void;
@@ -235,6 +245,19 @@ function Hoja({
             </li>
           ))}
         </ol>
+
+        {faltan.length > 0 ? (
+          <p className="mt-5 rounded-lg border border-[#C5A55A]/30 bg-[#C5A55A]/5 p-3 text-xs leading-relaxed text-zinc-300">
+            {textoDeRequisitos(faltan)}{" "}
+            <Link
+              href="/cuenta"
+              onClick={onCerrar}
+              className="font-medium text-[#C5A55A] underline-offset-4 hover:underline"
+            >
+              Verificar ahora
+            </Link>
+          </p>
+        ) : null}
 
         <p className="mt-5 text-xs leading-relaxed text-zinc-500">
           Se aplica una sola vez, al precio base de tu siguiente servicio, y vale 60 días desde que

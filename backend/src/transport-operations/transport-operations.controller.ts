@@ -19,7 +19,9 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
+  ImportZonesDto,
   SavePresetLocationDto,
+  SaveZoneDto,
   UpdateCoverageAreaDto,
   UpdateTransportSettingDto,
 } from './dto/transport-operation.dto';
@@ -70,6 +72,25 @@ export class TransportOperationsController {
       },
       req.user.id,
     );
+  }
+  /* Zonas con precio de traslado: el precio se asigna por las coordenadas del pin. */
+  @Get('zones') zones() {
+    return this.service.listZones();
+  }
+  @Post('zones') createZone(@Body() dto: SaveZoneDto) {
+    return this.service.createZone(dto);
+  }
+  @Post('zones/import') importZones(@Body() dto: ImportZonesDto) {
+    return this.service.importZones(dto.zonas);
+  }
+  @Patch('zones/:id') editZone(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SaveZoneDto,
+  ) {
+    return this.service.updateZone(id, dto);
+  }
+  @Delete('zones/:id') removeZone(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.removeZone(id);
   }
   @Get('locations/active')
   @Roles('admin', 'jefe')

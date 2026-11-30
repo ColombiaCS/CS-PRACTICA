@@ -456,6 +456,13 @@ export default function ConversacionChatWeb({
               <span className={conversacion.mode === "HUMAN_ACTIVE" ? "text-[#E8D5A3]" : undefined}>
                 {textoDeControl(conversacion, usuario)}
               </span>
+              {conversacion.client.referidos ? (
+                <>
+                  {" "}
+                  · {conversacion.client.referidos}{" "}
+                  {conversacion.client.referidos === 1 ? "referido" : "referidos"}
+                </>
+              ) : null}
             </p>
           </div>
         </div>

@@ -21,6 +21,7 @@ describe('ConversationNotifier', () => {
     create: jest.Mock;
     save: jest.Mock;
     update: jest.Mock;
+    query: jest.Mock;
   };
   let empleadasRepository: { findOne: jest.Mock };
   let realtime: { emitToClient: jest.Mock; emitToBosses: jest.Mock };
@@ -42,6 +43,7 @@ describe('ConversationNotifier', () => {
         Promise.resolve({ ...datos, id: 'mensaje-1', createdAt: creadoEn }),
       ),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
+      query: jest.fn().mockResolvedValue([]),
     };
     dataSource = {
       query: jest.fn().mockResolvedValue([]),
@@ -306,6 +308,55 @@ describe('ConversationNotifier', () => {
         }),
       ).rejects.toThrow('El mensaje no puede estar vacío');
       expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reabrirTrasCancelacion', () => {
+    const entrada = {
+      clienteId: CLIENTE,
+      serviceId: SERVICIO,
+      motivo: 'el cliente pidio cancelar',
+    };
+
+    it('devuelve el chat a la IA: reinicia la reserva, suelta el servicio y deja el motivo', async () => {
+      manager.query = jest.fn((sql: string) =>
+        sql.startsWith('SELECT')
+          ? Promise.resolve([{ id: CONVERSACION }])
+          : Promise.resolve([]),
+      );
+      manager.findOne.mockResolvedValue({
+        id: CONVERSACION,
+        status: 'con_servicio',
+        state: { lifecycle: 'SERVICE_CREATED', entregadaAlEquipo: true },
+      });
+
+      const reabierta = await notifier.reabrirTrasCancelacion(entrada);
+
+      expect(reabierta).toBe(true);
+      const [sql, params] = manager.query.mock.calls[1] as [string, unknown[]];
+      expect(sql).toContain("status = 'activa'");
+      expect(sql).toContain('service_id = NULL');
+      const estado = JSON.parse(params[1] as string);
+      expect(estado.lifecycle).toBe('IDLE');
+      expect(estado.entregadaAlEquipo).toBeUndefined();
+      expect(estado.canceladoPrevio.motivo).toBe(entrada.motivo);
+    });
+
+    it('no toca una conversacion que ya no esta con servicio', async () => {
+      manager.query = jest.fn().mockResolvedValue([]);
+
+      const reabierta = await notifier.reabrirTrasCancelacion(entrada);
+
+      expect(reabierta).toBe(false);
+      expect(manager.query).toHaveBeenCalledTimes(1);
+    });
+
+    it('nunca lanza: un fallo de base no deshace la cancelacion', async () => {
+      dataSource.transaction.mockRejectedValue(new Error('conexion caida'));
+
+      await expect(notifier.reabrirTrasCancelacion(entrada)).resolves.toBe(
+        false,
+      );
     });
   });
 });

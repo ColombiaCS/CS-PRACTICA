@@ -25,6 +25,7 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
   const transportOperations = {
     activeLocations: jest.fn(),
     externalLocationFee: jest.fn().mockResolvedValue(150),
+    cargoDeTransporte: jest.fn().mockResolvedValue({ precio: 150, zona: null }),
     coverageArea: jest.fn().mockResolvedValue({
       ciudad: 'Querétaro',
       centroLat: 20.5888,
@@ -104,6 +105,10 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
     );
     serviciosRepository.manager.find.mockResolvedValue([]);
     transportOperations.externalLocationFee.mockResolvedValue(150);
+    transportOperations.cargoDeTransporte.mockResolvedValue({
+      precio: 150,
+      zona: null,
+    });
   });
 
   describe('reprogramar', () => {

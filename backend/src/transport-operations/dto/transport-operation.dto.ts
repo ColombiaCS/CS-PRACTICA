@@ -1,5 +1,8 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsInt,
   IsLatitude,
@@ -9,7 +12,10 @@ import {
   IsString,
   Length,
   Max,
+  MaxLength,
   Min,
+  MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export class UpdateTransportSettingDto {
@@ -47,4 +53,26 @@ export class SavePresetLocationDto {
   @Type(() => Number) @IsLongitude() longitude: number;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) sortOrder?: number;
+}
+
+/** Una zona con precio de traslado. */
+export class SaveZoneDto {
+  @IsString() @MinLength(2) @MaxLength(80) nombre: string;
+  @Type(() => Number) @IsNumber() @Min(-90) @Max(90) centroLat: number;
+  @Type(() => Number) @IsNumber() @Min(-180) @Max(180) centroLng: number;
+  /** Radio en metros alrededor del centro. */
+  @Type(() => Number) @IsInt() @Min(50) @Max(50000) radioM: number;
+  @Type(() => Number) @IsNumber() @Min(0) @Max(100000) precio: number;
+  @IsOptional() @Type(() => Number) @IsInt() prioridad?: number;
+  @IsOptional() @IsBoolean() activa?: boolean;
+}
+
+/** Carga en bloque de la lista de zonas: crea las nuevas y actualiza por nombre. */
+export class ImportZonesDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(300)
+  @ValidateNested({ each: true })
+  @Type(() => SaveZoneDto)
+  zonas: SaveZoneDto[];
 }

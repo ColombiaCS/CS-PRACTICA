@@ -11,6 +11,7 @@ import { Servicios } from '../services/entities/service.entity';
 import { DisciplineModule } from '../discipline/discipline.module';
 import { AuthModule } from '../auth/auth.module';
 import { DriverTripsService } from './driver-trips.service';
+import { DriverTripSurveyService } from './driver-trip-survey.service';
 import { ServicesModule } from '../services/services.module';
 import { TransportOperationsModule } from '../transport-operations/transport-operations.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -34,7 +35,7 @@ import { ConversationNotifierModule } from '../conversations/conversation-notifi
     ConversationNotifierModule,
   ],
   controllers: [DriversController, DriverPortalController],
-  providers: [DriversService, DriverTripsService],
-  exports: [DriversService, DriverTripsService],
+  providers: [DriversService, DriverTripsService, DriverTripSurveyService],
+  exports: [DriversService, DriverTripsService, DriverTripSurveyService],
 })
 export class DriversModule {}

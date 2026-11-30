@@ -91,6 +91,9 @@ export interface LiquidationReport {
     cashOffset: number;
     netEmployeePay: number;
     remainingCashDebt: number;
+    /** Descontado de la paga para saldar su deuda con la empresa. */
+    debtOffset?: number;
+    debtPercentage?: number;
     confirmedAt: string | null;
   };
 }

@@ -26,6 +26,17 @@ export class ChallengeParticipant {
   @ApiProperty()
   participantId: string;
 
+  /** Nulo mientras el reto siga bloqueado para esta persona. */
+  @Column('timestamp with time zone', {
+    name: 'desbloqueado_at',
+    nullable: true,
+  })
+  @ApiProperty({ nullable: true })
+  desbloqueadoAt: Date | null;
+
+  @Column('uuid', { name: 'desbloqueado_por_user_id', nullable: true })
+  desbloqueadoPorUserId: string | null;
+
   @Column('timestamp with time zone', {
     name: 'created_at',
     default: () => 'now()',

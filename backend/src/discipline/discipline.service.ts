@@ -2029,10 +2029,12 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
 
   async listEmployeeRatingComments(employeeId: string) {
     return this.dataSource.query(
-      `SELECT stars, comment, created_at AS "createdAt"
+      `SELECT stars, comment, created_at AS "createdAt",
+              CASE WHEN direction = 'driver_to_employee'
+                   THEN 'chofer' ELSE 'cliente' END AS origen
        FROM interaction_ratings
        WHERE employee_id = $1
-         AND direction = 'client_to_employee'
+         AND direction IN ('client_to_employee', 'driver_to_employee')
          AND comment IS NOT NULL
        ORDER BY created_at DESC
        LIMIT 20`,

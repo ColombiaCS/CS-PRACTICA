@@ -28,6 +28,14 @@ const CLAVE = "compartir-ubicacion";
 /** Cada cuanto se manda como mucho. El backend ademas espera un minuto. */
 const MINIMO_ENTRE_ENVIOS_MS = 30 * 1000;
 
+/**
+ * Latido con la pantalla abierta. `watchPosition` solo avisa cuando la persona
+ * se mueve: un chofer parado esperando un viaje dejaba envejecer su posicion
+ * y, pasados 15 minutos, el reparto lo daba por ilocalizable. Muy por debajo de
+ * esos 15 minutos para que un envio perdido no lo deje fuera.
+ */
+const LATIDO_MS = 4 * 60 * 1000;
+
 type Estado = "sin-soporte" | "apagado" | "encendido" | "denegado";
 
 /**
@@ -105,9 +113,52 @@ export default function CompartirUbicacion({
     } catch {
       // Ventana privada o almacenamiento bloqueado: se queda apagado.
     }
-    if (recordado) arrancar();
-    return detener;
+    if (recordado) {
+      arrancar();
+      return detener;
+    }
+    // Sin recuerdo propio pero con el permiso ya concedido en el navegador,
+    // preguntar de nuevo no molesta a nadie: se comparte sola, que es lo que
+    // el chofer espera de un portal que le ofrece viajes por cercania.
+    let cancelado = false;
+    void navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then((permiso) => {
+        if (!cancelado && permiso.state === "granted") arrancar();
+      })
+      .catch(() => {
+        // Navegador sin API de permisos: se queda apagado hasta que lo pidan.
+      });
+    return () => {
+      cancelado = true;
+      detener();
+    };
   }, [arrancar, detener]);
+
+  useEffect(() => {
+    if (estado !== "encendido") return;
+    function latir() {
+      navigator.geolocation.getCurrentPosition(
+        (posicion) => {
+          // El latido manda aunque no haya movimiento: se salta el minimo entre envios.
+          ultimoEnvio.current = 0;
+          void enviar(posicion.coords.latitude, posicion.coords.longitude);
+        },
+        // Un latido fallido no avisa: el siguiente lo reintenta.
+        () => undefined,
+        { enableHighAccuracy: true, maximumAge: 60000, timeout: 20000 },
+      );
+    }
+    function alVolver() {
+      if (document.visibilityState === "visible") latir();
+    }
+    const intervalo = window.setInterval(latir, LATIDO_MS);
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [estado, enviar]);
 
   function alternar() {
     if (estado === "encendido") {

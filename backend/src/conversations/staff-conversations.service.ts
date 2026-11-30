@@ -127,7 +127,8 @@ export type ConversacionDelEquipo = {
     fotoPerfilUrl: string | null;
   };
   /** `nombre` es el nombre de la cuenta o, si no tiene, su correo. */
-  client: { id: string; nombre: string };
+  /** `referidos`: cuantos amigos ha invitado; indica que tan valioso es el cliente. */
+  client: { id: string; nombre: string; referidos: number };
   lastMessage: {
     id: string;
     sender: MessageSender;
@@ -196,6 +197,7 @@ type FilaBandeja = {
   foto_perfil_url: string | null;
   client_id: string;
   client_nombre: string;
+  referidos_total?: number | null;
   last_id: string | null;
   last_sender: MessageSender | null;
   last_body: string | null;
@@ -263,6 +265,8 @@ export class StaffConversationsService {
               cl.id AS client_id,
               COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.nombre, u.apellido)), ''),
                        u.email, cl.nombre, 'Cliente') AS client_nombre,
+              (SELECT COUNT(*)::int FROM referidos rf
+                WHERE rf.referidor_id = cl.id) AS referidos_total,
               m.id AS last_id, m.sender AS last_sender,
               LEFT(m.body, ${PREVIEW_LENGTH + 1}) AS last_body,
               (m.attachment IS NOT NULL) AS last_has_attachment,
@@ -1257,7 +1261,11 @@ export function aConversacionDelEquipo(
       nombreArtistico: fila.nombre_artistico,
       fotoPerfilUrl: fila.foto_perfil_url,
     },
-    client: { id: fila.client_id, nombre: fila.client_nombre },
+    client: {
+      id: fila.client_id,
+      nombre: fila.client_nombre,
+      referidos: Number(fila.referidos_total ?? 0),
+    },
     lastMessage: fila.last_id
       ? {
           id: fila.last_id,

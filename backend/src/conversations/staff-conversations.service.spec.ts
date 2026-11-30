@@ -462,7 +462,7 @@ describe('StaffConversationsService', () => {
       });
       expect(bandeja[2]).toMatchObject({
         requiereAtencion: false,
-        client: { id: 'cliente-1', nombre: 'cliente@correo.mx' },
+        client: { id: 'cliente-1', nombre: 'cliente@correo.mx', referidos: 0 },
         employee: {
           id: 'empleada-1',
           nombreArtistico: 'Valentina',

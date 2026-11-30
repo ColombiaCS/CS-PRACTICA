@@ -50,6 +50,7 @@ describe('flujo de aceptación de la empleada', () => {
     };
     const conversationNotifier = {
       notifyClient: jest.fn().mockResolvedValue(true),
+      reabrirTrasCancelacion: jest.fn().mockResolvedValue(false),
     };
     const service = Object.create(ServicesService.prototype) as ServicesService;
     Object.assign(service, {

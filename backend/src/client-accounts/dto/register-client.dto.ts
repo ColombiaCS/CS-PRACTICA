@@ -29,11 +29,23 @@ export class RegisterClientDto {
   @Matches(/\d/, { message: 'La contraseña debe incluir un número' })
   password: string;
 
+  @ApiProperty({ example: '442 123 4567' })
+  @IsString()
+  @MinLength(8, { message: 'Escribe un número de teléfono válido' })
+  @MaxLength(25)
+  telefono: string;
+
   @ApiPropertyOptional({ example: 'Carlos' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
   nombre?: string;
+
+  @ApiPropertyOptional({ description: 'Código de quien te invitó' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  codigoReferido?: string;
 
   @ApiProperty({ description: 'Declara ser mayor de 18 años' })
   @Equals(true, { message: 'Debes ser mayor de 18 años para registrarte' })

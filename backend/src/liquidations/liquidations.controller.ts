@@ -19,7 +19,10 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Usuarios } from '../users/entities/user.entity';
 import { CreateLiquidationRecordDto } from './dto/create-liquidation-record.dto';
 import { CreateDebtDto, CreateDebtPaymentDto } from './dto/debt.dto';
-import { LiquidationPeriodQueryDto } from './dto/liquidation-query.dto';
+import {
+  ConfirmWeeklySettlementDto,
+  LiquidationPeriodQueryDto,
+} from './dto/liquidation-query.dto';
 import { UpdateLiquidationRecordDto } from './dto/update-liquidation-record.dto';
 import { UpdateLiquidationSettingsDto } from './dto/liquidation-settings.dto';
 import { LiquidationsService } from './liquidations.service';
@@ -168,7 +171,7 @@ export class LiquidationsController {
   @Post('weekly-settlements/confirm')
   @Roles('admin')
   confirmWeeklySettlement(
-    @Body() query: LiquidationPeriodQueryDto,
+    @Body() query: ConfirmWeeklySettlementDto,
     @GetUser() actor: Usuarios,
   ) {
     return this.service.confirmWeeklySettlement(query, actor);

@@ -44,7 +44,10 @@ describe('ServicesService cancel', () => {
   const choferesRepository = { findOne: jest.fn(), update: jest.fn() };
   const usuariosRepository = { findOne: jest.fn(), findOneBy: jest.fn() };
   const realtime = { emitToBoss: jest.fn(), emitToDriver: jest.fn() };
-  const conversationNotifier = { notifyClient: jest.fn() };
+  const conversationNotifier = {
+    notifyClient: jest.fn(),
+    reabrirTrasCancelacion: jest.fn(),
+  };
   const aiMessageService = {
     generate: jest
       .fn()
@@ -111,6 +114,7 @@ describe('ServicesService cancel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     conversationNotifier.notifyClient.mockResolvedValue(true);
+    conversationNotifier.reabrirTrasCancelacion.mockResolvedValue(true);
   });
 
   it('guarda motivo, nota, autor y momento de la cancelacion', async () => {
@@ -183,6 +187,22 @@ describe('ServicesService cancel', () => {
         texto: 'Que pena contigo, no voy a poder ir',
       }),
     );
+  });
+
+  it('reabre el chat del cliente con el motivo para que la IA vuelva a contestar', async () => {
+    serviciosRepository.findOne.mockResolvedValue(servicioEnCurso());
+    usuariosRepository.findOne.mockResolvedValue(null);
+
+    await service.cancel('svc-1', actor, {
+      reason: 'modelo_no_disponible',
+      note: 'Se le cruzo otra cita',
+    });
+
+    expect(conversationNotifier.reabrirTrasCancelacion).toHaveBeenCalledWith({
+      clienteId: 'cli-1',
+      serviceId: 'svc-1',
+      motivo: 'Se le cruzo otra cita',
+    });
   });
 
   it('deja marcado el Uber ya despachado para que la oficina cierre su costo', async () => {

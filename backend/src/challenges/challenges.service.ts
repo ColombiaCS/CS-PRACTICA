@@ -16,6 +16,7 @@ import { AVISO_RETOS } from '../notifications/avisos-catalogo';
 import { Usuarios } from '../users/entities/user.entity';
 import { APP_LOCALE, APP_TIME_ZONE } from '../common/locale';
 import { describeError } from '../common/errors/error-message';
+import { ChallengeConditionsService } from './challenge-conditions.service';
 import { CreateChallengeDto } from './dto/challenges.dto';
 import { ChallengeParticipant } from './entities/challenge-participant.entity';
 import {
@@ -83,6 +84,7 @@ export class ChallengesService {
     private readonly dataSource: DataSource,
     private readonly realtime: RealtimeEventsService,
     private readonly notifications: NotificationsService,
+    private readonly conditions: ChallengeConditionsService,
   ) {}
 
   async createChallenge(
@@ -90,6 +92,26 @@ export class ChallengesService {
     actor: Actor,
   ): Promise<ReturnType<ChallengesService['getChallenge']>> {
     this.assertAdminOrJefe(actor);
+    const condiciones = (dto.conditions ?? [])
+      .map((texto) => texto.trim())
+      .filter(Boolean);
+    if (
+      (condiciones.length > 0 || dto.metaEncuestas) &&
+      actor.rol !== 'admin'
+    ) {
+      throw new ForbiddenException(
+        'Solo un administrador puede poner condiciones a un reto',
+      );
+    }
+    if (dto.metaEncuestas && dto.participantType !== 'driver') {
+      throw new BadRequestException(
+        'La meta de encuestas es solo para retos de choferes',
+      );
+    }
+    // Con condiciones (o con meta de encuestas) el reto nace bloqueado: el admin
+    // lo desbloquea a cada participante cuando lo considera.
+    const requiereDesbloqueo =
+      condiciones.length > 0 || Boolean(dto.metaEncuestas);
     const startsAt = dto.startsAt ? new Date(dto.startsAt) : new Date();
     const endsAt = new Date(dto.endsAt);
     if (endsAt <= startsAt) {
@@ -123,6 +145,8 @@ export class ChallengesService {
           startsAt,
           endsAt,
           createdByUserId: actor.id,
+          requiereDesbloqueo,
+          metaEncuestas: dto.metaEncuestas ?? null,
         }),
       );
       await manager.save(
@@ -131,9 +155,17 @@ export class ChallengesService {
           manager.create(ChallengeParticipant, {
             challengeId: creado.id,
             participantId,
+            desbloqueadoAt: requiereDesbloqueo ? null : new Date(),
           }),
         ),
       );
+      for (const [orden, texto] of condiciones.entries()) {
+        await manager.query(
+          `INSERT INTO challenge_conditions (challenge_id, texto, orden)
+           VALUES ($1, $2, $3)`,
+          [creado.id, texto, orden],
+        );
+      }
       return creado;
     });
 
@@ -203,7 +235,26 @@ export class ChallengesService {
       visibles.map(async (challenge) => {
         const standings = await this.computeStandings(challenge);
         const me = standings.find((s) => s.participantId === myId);
+        const mia = mine.find((row) => row.challengeId === challenge.id);
+        const desbloqueado = mia?.desbloqueadoAt != null;
+        const encuestas =
+          type === 'driver' && challenge.metaEncuestas
+            ? {
+                respondidas: await this.conditions.encuestasDelChofer(
+                  { starts_at: challenge.startsAt, ends_at: challenge.endsAt },
+                  myId,
+                ),
+                meta: challenge.metaEncuestas,
+              }
+            : null;
         return {
+          requiereDesbloqueo: challenge.requiereDesbloqueo,
+          desbloqueado,
+          condiciones:
+            challenge.requiereDesbloqueo && !desbloqueado
+              ? await this.conditions.misCondiciones(challenge.id, myId)
+              : [],
+          encuestas,
           id: challenge.id,
           title: challenge.title,
           metric: challenge.metric,
@@ -309,7 +360,10 @@ export class ChallengesService {
     const rows = await this.participants.find({
       where: { challengeId: challenge.id },
     });
-    const participantIds = rows.map((row) => row.participantId);
+    // Quien sigue bloqueado todavia no compite: no puntua ni gana.
+    const participantIds = rows
+      .filter((row) => row.desbloqueadoAt !== null)
+      .map((row) => row.participantId);
     if (participantIds.length === 0) return [];
     const windowEnd =
       challenge.endsAt < new Date() ? challenge.endsAt : new Date();
@@ -454,6 +508,8 @@ export class ChallengesService {
       winnerParticipantId: challenge.winnerParticipantId,
       winnerValue: challenge.winnerValue,
       participantsCount,
+      requiereDesbloqueo: challenge.requiereDesbloqueo,
+      metaEncuestas: challenge.metaEncuestas,
       createdAt: challenge.createdAt,
     };
   }
@@ -585,9 +641,10 @@ export class ChallengesService {
         .join(', ');
       await this.avisar(userIds.get(row.participantId), {
         titulo: `Empieza el reto "${challenge.title}"`,
-        cuerpo:
-          `Compites por ${metricLabel} contra ${opponents || 'otros participantes'}. ` +
-          `Termina el ${endsAtLabel}.`,
+        cuerpo: challenge.requiereDesbloqueo
+          ? `Tienes un reto nuevo por ${metricLabel}. Cumple sus condiciones y el equipo lo desbloqueará. Termina el ${endsAtLabel}.`
+          : `Compites por ${metricLabel} contra ${opponents || 'otros participantes'}. ` +
+            `Termina el ${endsAtLabel}.`,
         url: this.portalUrl(challenge.participantType),
         tag: `reto-${challenge.id}`,
         tipo: AVISO_RETOS,

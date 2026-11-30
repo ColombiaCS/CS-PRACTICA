@@ -420,6 +420,70 @@ export async function calificarEmpleada(
   }
 }
 
+export type RespuestaDeEncuesta = "bien" | "mal";
+
+/** Cuantas encuestas de fin de viaje lleva contestadas el chofer. */
+export async function getEncuestasRespondidas(): Promise<number> {
+  try {
+    const response = await fetch(portalUrl("/driver-portal/survey/stats"), {
+      cache: "no-store",
+      headers: await portalHeaders(),
+    });
+    if (!response.ok) return 0;
+    const data = (await response.json()) as { respondidas?: number };
+    return data.respondidas ?? 0;
+  } catch (error) {
+    console.error("Error al leer las encuestas respondidas:", error);
+    return 0;
+  }
+}
+
+/**
+ * Contesta la encuesta de fin de viaje: como iba vestida la empleada y como
+ * trato al chofer. Una sola vez por viaje; si algo salio mal hace falta contar
+ * que paso.
+ */
+export async function responderEncuestaDeViaje(input: {
+  viajeId: string;
+  vestimenta: RespuestaDeEncuesta;
+  trato: RespuestaDeEncuesta;
+  comentario?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const response = await fetch(
+      portalUrl(`/driver-portal/trips/${input.viajeId}/survey`),
+      {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          ...(await portalHeaders()),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          vestimenta: input.vestimenta,
+          trato: input.trato,
+          ...(input.comentario?.trim() ? { comentario: input.comentario.trim() } : {}),
+        }),
+      },
+    );
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      return {
+        success: false,
+        error: err.message || "No se pudo enviar la encuesta",
+      };
+    }
+    revalidatePath("/chofer/portal");
+    return { success: true };
+  } catch (error: any) {
+    console.error("Error al contestar la encuesta de viaje:", error);
+    return {
+      success: false,
+      error: error.message || "Error de conexion con el servidor",
+    };
+  }
+}
+
 /**
  * Los reportes que hay sobre el, con su version si ya la escribio.
  *

@@ -5,6 +5,7 @@ import {
   DIAS_SIN_INSISTIR,
   esRutaDeConversacion,
   leerAplazamiento,
+  textoDeRequisitos,
 } from "./beneficios-del-cliente";
 
 const base = {
@@ -40,9 +41,28 @@ describe("debeMostrarElAnuncio", () => {
 
 describe("debeReclamar", () => {
   it("solo con la app instalada y el beneficio sin otorgar", () => {
-    expect(debeReclamar({ estado: "sin_reclamar", instalada: true })).toBe(true);
-    expect(debeReclamar({ estado: "sin_reclamar", instalada: false })).toBe(false);
-    expect(debeReclamar({ estado: "disponible", instalada: true })).toBe(false);
+    expect(debeReclamar({ estado: "sin_reclamar", instalada: true, faltan: [] })).toBe(true);
+    expect(debeReclamar({ estado: "sin_reclamar", instalada: false, faltan: [] })).toBe(false);
+    expect(debeReclamar({ estado: "disponible", instalada: true, faltan: [] })).toBe(false);
+  });
+
+  it("no lo intenta mientras falte verificar el correo o el telefono", () => {
+    expect(
+      debeReclamar({ estado: "sin_reclamar", instalada: true, faltan: ["telefono"] }),
+    ).toBe(false);
+    expect(
+      debeReclamar({ estado: "sin_reclamar", instalada: true, faltan: ["correo", "telefono"] }),
+    ).toBe(false);
+  });
+});
+
+describe("textoDeRequisitos", () => {
+  it("nombra lo que falta y calla si no falta nada", () => {
+    expect(textoDeRequisitos([])).toBeNull();
+    expect(textoDeRequisitos(["correo"])).toBe("Para activarlo falta verificar tu correo.");
+    expect(textoDeRequisitos(["correo", "telefono"])).toBe(
+      "Para activarlo falta verificar tu correo y tu teléfono.",
+    );
   });
 });
 

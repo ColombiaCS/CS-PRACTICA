@@ -61,7 +61,9 @@ export function Panel({
             </h2>
 
             {subtitle ? (
-              <p className="mt-1 text-[11px] text-zinc-500">{subtitle}</p>
+              <p data-nivel="extra" className="mt-1 text-[11px] text-zinc-500">
+                {subtitle}
+              </p>
             ) : null}
           </div>
 
@@ -120,7 +122,9 @@ export function KpiCard({
       </p>
 
       {footnote ? (
-        <div className="text-[11px] text-zinc-500">{footnote}</div>
+        <div data-nivel="extra" className="text-[11px] text-zinc-500">
+          {footnote}
+        </div>
       ) : null}
     </div>
   );

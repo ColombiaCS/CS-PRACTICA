@@ -34,7 +34,8 @@ export type ConversacionDelEquipo = {
   bookingSessionId: string | null;
   serviceId: string | null;
   employee: { id: string; nombreArtistico: string; fotoPerfilUrl: string | null };
-  client: { id: string; nombre: string };
+  /** `referidos`: cuantos amigos ha invitado el cliente. */
+  client: { id: string; nombre: string; referidos?: number };
   lastMessage: {
     id: string;
     sender: Remitente;

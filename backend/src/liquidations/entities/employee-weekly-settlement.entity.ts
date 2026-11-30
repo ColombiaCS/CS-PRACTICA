@@ -37,6 +37,18 @@ export class EmployeeWeeklySettlement {
     transformer: new ColumnNumericTransformer(),
   })
   remainingCashDebt: number;
+  /** Lo que se descontó de la paga para liquidar su deuda con la empresa. */
+  @Column('numeric', {
+    name: 'debt_offset',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: new ColumnNumericTransformer(),
+  })
+  debtOffset: number;
+  /** Porcentaje de la paga que el admin eligió destinar a la deuda. */
+  @Column('smallint', { name: 'debt_percentage', default: 0 })
+  debtPercentage: number;
   @Column('uuid', { name: 'confirmed_by_user_id' }) confirmedByUserId: string;
   @Column('timestamptz', { name: 'confirmed_at', default: () => 'now()' })
   confirmedAt: Date;

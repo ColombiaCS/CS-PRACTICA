@@ -747,6 +747,8 @@ export type EmployeeRatingComment = {
   stars: number;
   comment: string;
   createdAt: string;
+  /** Quien la califico: el cliente o el chofer (encuesta de fin de viaje). */
+  origen?: "cliente" | "chofer";
 };
 
 export type EmployeeReportFilters = {
@@ -984,7 +986,27 @@ export type ChallengeSummary = {
   winnerParticipantId: string | null;
   winnerValue: string | null;
   participantsCount: number;
+  /** Con condiciones, los participantes quedan bloqueados hasta que el admin los desbloquea. */
+  requiereDesbloqueo?: boolean;
+  /** Retos de choferes: encuestas de fin de viaje que tienen que contestar. */
+  metaEncuestas?: number | null;
   createdAt: string;
+};
+
+export type ChallengeCondition = { id: string; texto: string; orden: number };
+
+export type ChallengeParticipantProgress = {
+  participantId: string;
+  nombre: string;
+  desbloqueado: boolean;
+  desbloqueadoAt: string | null;
+  cumplidas: string[];
+  encuestas: { respondidas: number; meta: number; cumplida: boolean } | null;
+};
+
+export type ChallengeProgress = {
+  condiciones: ChallengeCondition[];
+  participantes: ChallengeParticipantProgress[];
 };
 
 export type ChallengeStanding = {
@@ -1192,6 +1214,14 @@ export interface ClientDossier {
     diasDesdeUltimoServicio: number | null;
     calificacionPromedioQueDio: number | null;
     calificacionPromedioQueRecibio: number | null;
+  };
+  /** Cuantos amigos ha referido y cuantos ya consumieron: mide el valor del cliente. */
+  referidos: {
+    total: number;
+    cuadrados: number;
+    enCiclo: number;
+    premiosGanados: number;
+    referidoPor: string | null;
   };
   porMes: Array<{ mes: string; servicios: number; gasto: number }>;
   porMetodoPago: Array<{ metodo: string; servicios: number; gasto: number }>;

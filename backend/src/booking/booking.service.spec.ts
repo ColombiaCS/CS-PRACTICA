@@ -161,6 +161,7 @@ describe('BookingService (turno web)', () => {
   let transportOperations: {
     activeLocations: jest.Mock;
     externalLocationFee: jest.Mock;
+    cargoDeTransporte: jest.Mock;
     coverageArea: jest.Mock;
   };
   let cuentasRepository: { find: jest.Mock };
@@ -235,6 +236,9 @@ describe('BookingService (turno web)', () => {
     transportOperations = {
       activeLocations: jest.fn().mockResolvedValue([MOTEL]),
       externalLocationFee: jest.fn().mockResolvedValue(500),
+      cargoDeTransporte: jest
+        .fn()
+        .mockResolvedValue({ precio: 500, zona: null }),
       coverageArea: jest.fn().mockResolvedValue(QUERETARO),
     };
     cuentasRepository = {

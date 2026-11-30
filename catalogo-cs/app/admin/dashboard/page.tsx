@@ -26,6 +26,9 @@ import { getPendingAppeals } from "@/lib/actions/discipline";
 import { getWeeklySummary } from "@/app/admin/liquidations/actions";
 import { getServices } from "@/lib/data/services";
 import { getConciliacion } from "@/lib/data/conciliacion";
+import { getControlDeTransferencias } from "@/lib/data/transferencias";
+import ControlDeTransferencias from "@/components/erp/control-de-transferencias";
+import { pendientesDeAtencion } from "@/lib/transferencias";
 import { bloquesDeConciliacion } from "@/components/erp/conciliacion-dinero";
 import { getCurrentUser } from "@/lib/auth";
 import { optionalSource } from "@/lib/optional-source";
@@ -76,6 +79,7 @@ export default async function DashboardPage() {
     mapEmployees,
     mapDrivers,
     conciliacion,
+    transferencias,
   ] = await Promise.all([
     optionalSource(getGodEyeOverviewAction(), OVERVIEW_VACIO, contexto),
     optionalSource(
@@ -95,6 +99,14 @@ export default async function DashboardPage() {
     optionalSource(getDrivers(), [], contexto),
     // Un fallo aqui no tumba el centro de mando: se avisa dentro del bloque.
     optionalSource(getConciliacion(startDate, endDate), null, contexto),
+    // Los ultimos 90 dias: el control sirve para ver lo reciente, no el historial entero.
+    optionalSource(
+      getControlDeTransferencias(
+        new Date(Date.now() - 90 * 86_400_000).toISOString(),
+      ),
+      null,
+      contexto,
+    ),
   ]);
 
   const { contadores, ahora, dinero } = bloquesDeCentroDeMando({
@@ -120,8 +132,15 @@ export default async function DashboardPage() {
    * estaba al final de una pagina larga y para llegar habia que bajar pasando
    * por todo lo demas.
    */
+  const porAtender = transferencias ? pendientesDeAtencion(transferencias.porEstado) : 0;
   const pestanas: PestanaTablero[] = [
     { id: "operacion", titulo: "Operacion" },
+    {
+      id: "transferencias",
+      titulo: porAtender > 0 ? `Transferencias (${porAtender})` : "Transferencias",
+      descripcion:
+        "Aprobadas, duplicadas, rebotadas y por revisar, con el rastro de cada cambio",
+    },
     {
       id: "analisis",
       titulo: "Analisis a fondo",
@@ -193,6 +212,25 @@ export default async function DashboardPage() {
       descripcion: "Si el dinero de la semana cuadra, recalculado desde los servicios",
       gridClassName: "grid grid-cols-1 gap-6",
       bloques: bloquesDeConciliacion(conciliacion),
+    },
+    {
+      id: "transferencias",
+      pestana: "transferencias",
+      gridClassName: "grid grid-cols-1 gap-6",
+      bloques: [
+        {
+          id: "control-de-transferencias",
+          titulo: "Control de transferencias",
+          anchoCompleto: true,
+          contenido: transferencias ? (
+            <ControlDeTransferencias control={transferencias} />
+          ) : (
+            <p className="text-sm text-zinc-500">
+              No se pudo cargar el control de transferencias. Recarga la pagina.
+            </p>
+          ),
+        } satisfies BloqueTablero,
+      ],
     },
     {
       /*

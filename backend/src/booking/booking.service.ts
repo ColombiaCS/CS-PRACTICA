@@ -604,8 +604,11 @@ export class BookingService {
       return 'fuera';
     }
 
+    // El traslado se cobra segun la zona en la que cae el pin; fuera de toda
+    // zona, el cargo fijo de siempre.
     const costo = await this.transportOperations
-      .externalLocationFee()
+      .cargoDeTransporte(pin.lat, pin.lng)
+      .then((cargo) => cargo.precio)
       .catch(() => 0);
     const direccion = pin.address?.trim() || null;
     t.estado.ubicacion = {
@@ -886,7 +889,13 @@ export class BookingService {
     // cobra al aceptar el borrador tienen que ser lo mismo.
     const descuento = this.clientBenefits
       ? await this.clientBenefits
-          .porcentajeDisponible(t.ref.clienteId)
+          .porcentajeDisponible(
+            t.ref.clienteId,
+            new Date(),
+            // Base del servicio, para el tope del premio por referidos.
+            (estado.duracionPactadaHoras ?? 1) *
+              Number(empleada.precioBaseHora),
+          )
           .catch(() => 0)
       : 0;
     estado.descuentoPorcentaje = descuento > 0 ? descuento : undefined;
@@ -1103,6 +1112,9 @@ export class BookingService {
       ubicacionConfirmada: describirUbicacion(estado),
       comprobanteRecibido: false,
       servicioAceptado: false,
+      servicioCanceladoPrevio: estado.canceladoPrevio
+        ? { motivo: estado.canceladoPrevio.motivo }
+        : null,
       metodoPago: estado.metodoPago,
       fechaHoraActual: new Date().toLocaleString(APP_LOCALE, {
         timeZone: APP_TIME_ZONE,

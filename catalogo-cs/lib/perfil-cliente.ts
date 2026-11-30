@@ -13,6 +13,9 @@ export type PerfilCliente = {
   nombre: string | null;
   email: string;
   correoVerificado: boolean;
+  telefonoVerificado: boolean;
+  /** Con solo los ultimos cuatro digitos visibles, o `null` si no hay. */
+  telefono: string | null;
   /** ISO 8601. */
   miembroDesde: string;
   /** Servicios finalizados. */

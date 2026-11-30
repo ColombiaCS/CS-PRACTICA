@@ -39,6 +39,8 @@ const ESTADO_TONE: Record<string, BadgeTone> = {
   PAGO_REGISTRADO: "green",
   PENDIENTE_REVISION: "amber",
   RECHAZADO: "red",
+  DUPLICADO: "red",
+  REBOTADO: "red",
   CUENTA_NO_AUTORIZADA: "red",
 };
 

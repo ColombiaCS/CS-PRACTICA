@@ -1,8 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Clientes } from '../clients/entities/client.entity';
 import { Servicios } from '../services/entities/service.entity';
+import {
+  porcentajeConTope,
+  prefijoDeBeneficio,
+} from '../referrals/reglas-de-referidos';
 import { BeneficioDeCliente } from './entities/client-benefit.entity';
 
 export const BENEFICIO_INSTALACION_APP = 'instalacion_app';
@@ -14,11 +20,25 @@ export const DIAS_DE_VIGENCIA = 60;
 export type EstadoDelBeneficio =
   'sin_reclamar' | 'disponible' | 'usado' | 'caducado';
 
+/** Lo que el cliente tiene que verificar antes de que se le otorgue el descuento. */
+export type RequisitoPendiente = 'correo' | 'telefono';
+
 export type BeneficioDeInstalacion = {
   estado: EstadoDelBeneficio;
   porcentaje: number;
   /** Cuando caduca, si ya se otorgo. */
   caducaAt: string | null;
+  /**
+   * Verificaciones que faltan para poder otorgarlo. Solo importa mientras esta
+   * sin reclamar: un descuento ya otorgado no se retira.
+   */
+  faltan: RequisitoPendiente[];
+};
+
+type FichaDeVerificacion = {
+  id: string;
+  correoVerificadoAt: Date | null;
+  telefonoVerificadoAt: Date | null;
 };
 
 /**
@@ -26,8 +46,9 @@ export type BeneficioDeInstalacion = {
  *
  * El navegador solo puede decir "esta sesion corre como app instalada"; el
  * servidor no puede comprobarlo. Por eso el riesgo se acota por otro lado: una
- * sola vez por cliente, solo con sesion de cliente, y un porcentaje de la base
- * sin tocar lo que cobran la modelo y el chofer.
+ * sola vez por cliente, solo con sesion de cliente, con correo y telefono
+ * verificados (lo que impide abrir cuentas desechables para repetirlo), y un
+ * porcentaje de la base sin tocar lo que cobran la modelo y el chofer.
  */
 @Injectable()
 export class ClientBenefitsService {
@@ -36,17 +57,21 @@ export class ClientBenefitsService {
     private readonly beneficios: Repository<BeneficioDeCliente>,
     @InjectRepository(Clientes)
     private readonly clientes: Repository<Clientes>,
+    // El tope del servicio gratis por referidos. Opcional: sin el, 1000.
+    @Optional()
+    private readonly config?: ConfigService,
   ) {}
 
   async estadoDeInstalacion(
     usuarioId: string,
   ): Promise<BeneficioDeInstalacion> {
-    const clienteId = await this.clienteDe(usuarioId);
-    return this.estadoDe(
+    const ficha = await this.clienteDe(usuarioId);
+    const estado = await this.estadoDe(
       await this.beneficios.findOne({
-        where: { clienteId, tipo: BENEFICIO_INSTALACION_APP },
+        where: { clienteId: ficha.id, tipo: BENEFICIO_INSTALACION_APP },
       }),
     );
+    return { ...estado, faltan: this.requisitosPendientes(ficha) };
   }
 
   /**
@@ -56,21 +81,49 @@ export class ClientBenefitsService {
   async porcentajeDisponible(
     clienteId: string,
     ahora = new Date(),
+    /** Base del servicio, para aplicar el tope del beneficio de referidos. */
+    base?: number,
   ): Promise<number> {
-    const beneficio = await this.beneficios.findOne({
-      where: { clienteId, tipo: BENEFICIO_INSTALACION_APP },
-    });
-    if (!beneficio) return 0;
-    const estado = await this.estadoDe(beneficio, ahora);
-    return estado.estado === 'disponible' ? Number(beneficio.porcentaje) : 0;
+    const filas = await this.beneficios.find({ where: { clienteId } });
+    let mejor = 0;
+    for (const fila of filas) {
+      const estado = await this.estadoDe(fila, ahora);
+      if (estado.estado !== 'disponible') continue;
+      mejor = Math.max(mejor, this.porcentajeEfectivo(fila, base));
+    }
+    return mejor;
   }
 
-  /** Lo otorga la primera vez y devuelve el estado; repetirlo no cambia nada. */
+  /** Los premios por referidos llevan tope en pesos; el de instalacion, no. */
+  private porcentajeEfectivo(
+    beneficio: Pick<BeneficioDeCliente, 'tipo' | 'porcentaje'>,
+    base: number | undefined,
+  ): number {
+    const porcentaje = Number(beneficio.porcentaje);
+    if (!beneficio.tipo.startsWith(prefijoDeBeneficio)) return porcentaje;
+    // Sin base conocida no se puede acotar: se deja el porcentaje y el tope
+    // se aplica al aplicarlo al servicio, que ya la tiene.
+    if (base === undefined) return porcentaje;
+    const tope = Number(
+      this.config?.get<number>('REFERIDOS_TOPE_DESCUENTO') ?? 1000,
+    );
+    return porcentajeConTope(porcentaje, base, tope);
+  }
+
+  /**
+   * Lo otorga la primera vez y devuelve el estado; repetirlo no cambia nada.
+   * Sin correo y telefono verificados no se otorga: se devuelve el estado con
+   * lo que falta, para que la app se lo diga al cliente.
+   */
   async reclamarPorInstalacion(
     usuarioId: string,
     ahora = new Date(),
   ): Promise<BeneficioDeInstalacion> {
-    const clienteId = await this.clienteDe(usuarioId);
+    const ficha = await this.clienteDe(usuarioId);
+    const clienteId = ficha.id;
+    if (this.requisitosPendientes(ficha).length > 0) {
+      return this.estadoDeInstalacion(usuarioId);
+    }
     await this.beneficios
       .createQueryBuilder()
       .insert()
@@ -98,43 +151,75 @@ export class ClientBenefitsService {
     ahora = new Date(),
   ): Promise<Servicios> {
     if (!servicio.clienteId) return servicio;
-    const beneficio = await manager
+    const filas = await manager
       .getRepository(BeneficioDeCliente)
       .createQueryBuilder('b')
       .setLock('pessimistic_write')
       .where('b.cliente_id = :clienteId', { clienteId: servicio.clienteId })
-      .andWhere('b.tipo = :tipo', { tipo: BENEFICIO_INSTALACION_APP })
       .andWhere('b.caduca_at > :ahora', { ahora })
-      .getOne();
-    if (!beneficio) return servicio;
+      .getMany();
+    if (filas.length === 0) return servicio;
 
-    if (beneficio.servicioId) {
-      const anterior = await manager.findOne(Servicios, {
-        where: { id: beneficio.servicioId },
-        select: { id: true, estado: true },
-      });
-      // Sigue en uso: otro servicio vivo ya lo consumio.
-      if (anterior && anterior.estado !== 'cancelado') return servicio;
-      if (anterior) {
-        await manager.update(Servicios, anterior.id, {
-          descuentoClientePorcentaje: 0,
+    // La base la fija el trigger al guardar (horas por tarifa pactada), asi que
+    // puede no venir en la entidad recien guardada.
+    const base =
+      Number(servicio.totalBase) > 0
+        ? Number(servicio.totalBase)
+        : Number(servicio.duracionPactadaHoras ?? 0) *
+          Number(servicio.precioBaseHoraPactado ?? 0);
+
+    // Se aplica el mejor de los disponibles. Uno esta disponible si no tiene
+    // servicio o si el que lo uso se cancelo (el descuento se devuelve).
+    let mejor: {
+      beneficio: BeneficioDeCliente;
+      porcentaje: number;
+      anteriorId: string | null;
+    } | null = null;
+    for (const beneficio of filas) {
+      let anteriorId: string | null = null;
+      if (beneficio.servicioId) {
+        const anterior = await manager.findOne(Servicios, {
+          where: { id: beneficio.servicioId },
+          select: { id: true, estado: true },
         });
+        // Sigue en uso: otro servicio vivo ya lo consumio.
+        if (anterior && anterior.estado !== 'cancelado') continue;
+        anteriorId = anterior?.id ?? null;
+      }
+      const porcentaje = this.porcentajeEfectivo(beneficio, base);
+      if (!mejor || porcentaje > mejor.porcentaje) {
+        mejor = { beneficio, porcentaje, anteriorId };
       }
     }
+    if (!mejor || mejor.porcentaje <= 0) return servicio;
 
+    if (mejor.anteriorId) {
+      await manager.update(Servicios, mejor.anteriorId, {
+        descuentoClientePorcentaje: 0,
+      });
+    }
     await manager.update(Servicios, servicio.id, {
-      descuentoClientePorcentaje: beneficio.porcentaje,
+      descuentoClientePorcentaje: mejor.porcentaje,
     });
-    await manager.update(BeneficioDeCliente, beneficio.id, {
+    await manager.update(BeneficioDeCliente, mejor.beneficio.id, {
       servicioId: servicio.id,
     });
     return manager.findOneOrFail(Servicios, { where: { id: servicio.id } });
   }
 
+  private requisitosPendientes(
+    ficha: FichaDeVerificacion,
+  ): RequisitoPendiente[] {
+    const faltan: RequisitoPendiente[] = [];
+    if (!ficha.correoVerificadoAt) faltan.push('correo');
+    if (!ficha.telefonoVerificadoAt) faltan.push('telefono');
+    return faltan;
+  }
+
   private async estadoDe(
     beneficio: BeneficioDeCliente | null,
     ahora = new Date(),
-  ): Promise<BeneficioDeInstalacion> {
+  ): Promise<Omit<BeneficioDeInstalacion, 'faltan'>> {
     if (!beneficio) {
       return {
         estado: 'sin_reclamar',
@@ -158,14 +243,18 @@ export class ClientBenefitsService {
     };
   }
 
-  private async clienteDe(usuarioId: string): Promise<string> {
+  private async clienteDe(usuarioId: string): Promise<FichaDeVerificacion> {
     const cliente = await this.clientes.findOne({
       where: { usuarioId },
-      select: { id: true },
+      select: {
+        id: true,
+        correoVerificadoAt: true,
+        telefonoVerificadoAt: true,
+      },
     });
     if (!cliente) {
       throw new NotFoundException('Esta cuenta no tiene ficha de cliente');
     }
-    return cliente.id;
+    return cliente;
   }
 }

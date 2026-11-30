@@ -23,6 +23,8 @@ function fichaDeCliente() {
     usuarioId: 'usuario-1',
     createdAt: CREADO,
     correoVerificadoAt: new Date(),
+    telefono: '+524421234567',
+    telefonoVerificadoAt: null,
     usuario: {
       id: 'usuario-1',
       email: 'cliente@example.com',
@@ -127,6 +129,8 @@ describe('ClientAccountsService.perfil', () => {
         'nivel',
         'nombre',
         'servicios',
+        'telefono',
+        'telefonoVerificado',
       ].sort(),
     );
     expect(Object.keys(perfil.calificacion).sort()).toEqual([
@@ -138,6 +142,8 @@ describe('ClientAccountsService.perfil', () => {
       nombre: 'Carlos',
       email: 'cliente@example.com',
       correoVerificado: true,
+      telefonoVerificado: false,
+      telefono: '*********4567',
       miembroDesde: '2026-03-01T15:00:00.000Z',
       servicios: 5,
       calificacion: { promedio: 4.67, cantidad: 3 },

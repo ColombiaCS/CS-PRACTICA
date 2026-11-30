@@ -69,6 +69,14 @@ export interface ClientDossier {
     calificacionPromedioQueDio: number | null;
     calificacionPromedioQueRecibio: number | null;
   };
+  /** Cuantos amigos ha referido y cuantos ya consumieron: mide el valor del cliente. */
+  referidos: {
+    total: number;
+    cuadrados: number;
+    enCiclo: number;
+    premiosGanados: number;
+    referidoPor: string | null;
+  };
   porMes: Array<{ mes: string; servicios: number; gasto: number }>;
   porMetodoPago: Array<{ metodo: string; servicios: number; gasto: number }>;
   porEmpleada: Array<{
@@ -152,6 +160,7 @@ export class ClientDossierService {
       reportesRecibidos,
       sanciones,
       alertas,
+      referidos,
     ] = await Promise.all([
       this.bloqueo(clienteId),
       this.resumen(clienteId),
@@ -163,6 +172,7 @@ export class ClientDossierService {
       this.reportesRecibidos(clienteId),
       this.sanciones(clienteId),
       this.alertas(clienteId),
+      this.referidos(clienteId),
     ]);
 
     const diasDesde = (fecha: Date | null): number | null =>
@@ -191,6 +201,49 @@ export class ClientDossierService {
       reportesRecibidos,
       sanciones,
       alertas,
+      referidos,
+    };
+  }
+
+  private async referidos(
+    clienteId: string,
+  ): Promise<ClientDossier['referidos']> {
+    const [conteo, quien]: [
+      Array<{
+        total: number;
+        cuadrados: number;
+        en_ciclo: number;
+        premiados: number;
+      }>,
+      Array<{ nombre: string | null }>,
+    ] = await Promise.all([
+      this.dataSource.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE estado = 'servicio_cuadrado')::int AS cuadrados,
+                COUNT(*) FILTER (WHERE recompensa_otorgada_at IS NULL)::int AS en_ciclo,
+                COUNT(*) FILTER (WHERE recompensa_otorgada_at IS NOT NULL)::int AS premiados
+           FROM referidos WHERE referidor_id = $1`,
+        [clienteId],
+      ),
+      this.dataSource.query(
+        `SELECT c.nombre FROM referidos r
+           JOIN clientes c ON c.id = r.referidor_id
+          WHERE r.referido_id = $1`,
+        [clienteId],
+      ),
+    ]);
+    const fila = conteo[0] ?? {
+      total: 0,
+      cuadrados: 0,
+      en_ciclo: 0,
+      premiados: 0,
+    };
+    return {
+      total: fila.total,
+      cuadrados: fila.cuadrados,
+      enCiclo: fila.en_ciclo,
+      premiosGanados: Math.floor(fila.premiados / 3),
+      referidoPor: quien[0] ? (quien[0].nombre ?? 'Un cliente') : null,
     };
   }
 

@@ -14,6 +14,8 @@ import type { SesionActual } from '../auth/decorators/sesion-actual.decorator';
 import { AuthSession } from '../auth/entities/auth-session.entity';
 import { describeError } from '../common/errors/error-message';
 import { Mailer } from '../common/mail/mailer';
+import { ReferralsService } from '../referrals/referrals.service';
+import { enmascararTelefono, normalizarTelefono } from './telefono';
 import { Clientes } from '../clients/entities/client.entity';
 import { Usuarios } from '../users/entities/user.entity';
 import { ChangeClientPasswordDto } from './dto/change-client-password.dto';
@@ -37,6 +39,7 @@ export type CuentaCliente = {
   email: string;
   nombre: string | null;
   correoVerificado: boolean;
+  telefonoVerificado: boolean;
 };
 
 /**
@@ -48,6 +51,9 @@ export type PerfilDelCliente = {
   nombre: string | null;
   email: string;
   correoVerificado: boolean;
+  telefonoVerificado: boolean;
+  /** Solo los ultimos cuatro digitos; nunca el numero completo. */
+  telefono: string | null;
   miembroDesde: string;
   servicios: number;
   calificacion: { promedio: number | null; cantidad: number };
@@ -80,6 +86,8 @@ export class ClientAccountsService {
     // Con valor por defecto porque la regla del nivel es una funcion pura sin
     // dependencias: quien construye el servicio a mano no tiene que pasarla.
     private readonly nivelDelCliente: NivelDelClienteService = new NivelDelClienteService(),
+    // Opcional y al final: las pruebas arman este servicio a mano sin referidos.
+    private readonly referrals?: ReferralsService,
   ) {}
 
   /**
@@ -93,6 +101,10 @@ export class ClientAccountsService {
    * endpoint va con un limite de ritmo estricto.
    */
   async register(dto: RegisterClientDto): Promise<Usuarios> {
+    const telefono = normalizarTelefono(dto.telefono);
+    if (!telefono) {
+      throw new BadRequestException('Escribe un número de teléfono válido');
+    }
     const passwordHash = await bcrypt.hash(dto.password, 10);
     const ahora = new Date();
 
@@ -116,15 +128,25 @@ export class ClientAccountsService {
               activo: true,
             }),
           );
-          await manager.save(
+          const clienteCreado = await manager.save(
             manager.create(Clientes, {
               usuarioId: creado.id,
               nombre: creado.nombre,
               mayorDeEdadDeclaradoAt: ahora,
               terminosAceptadosAt: ahora,
               correoVerificadoAt: null,
+              telefono,
+              telefonoVerificadoAt: null,
             }),
           );
+          // Un codigo malo o sin cupo no impide registrarse: se ignora.
+          if (dto.codigoReferido?.trim() && this.referrals) {
+            await this.referrals.vincular(
+              manager,
+              clienteCreado.id,
+              dto.codigoReferido,
+            );
+          }
           const nuevoToken = await this.crearToken(manager, creado.id);
           return { usuario: creado, token: nuevoToken };
         },
@@ -214,6 +236,7 @@ export class ClientAccountsService {
       email: cliente.usuario.email,
       nombre: cliente.usuario.nombre,
       correoVerificado: cliente.correoVerificadoAt !== null,
+      telefonoVerificado: cliente.telefonoVerificadoAt !== null,
     };
   }
 
@@ -241,6 +264,8 @@ export class ClientAccountsService {
       nombre: cliente.usuario.nombre,
       email: cliente.usuario.email,
       correoVerificado: cliente.correoVerificadoAt !== null,
+      telefonoVerificado: cliente.telefonoVerificadoAt !== null,
+      telefono: cliente.telefono ? enmascararTelefono(cliente.telefono) : null,
       miembroDesde: cliente.createdAt.toISOString(),
       servicios,
       calificacion: {

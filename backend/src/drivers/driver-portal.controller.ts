@@ -10,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { DriversService } from './drivers.service';
 import { DriverTripsService } from './driver-trips.service';
+import { DriverTripSurveyService } from './driver-trip-survey.service';
+import { TripSurveyDto } from './dto/trip-survey.dto';
 import { DisciplineService } from '../discipline/discipline.service';
 import {
   AppealRatingDto,
@@ -35,6 +37,7 @@ export class DriverPortalController {
     private readonly driverTripsService: DriverTripsService,
     private readonly disciplineService: DisciplineService,
     private readonly locationsService: LocationsService,
+    private readonly driverTripSurveyService: DriverTripSurveyService,
   ) {}
 
   /**
@@ -263,6 +266,26 @@ export class DriverPortalController {
       id: userId,
       rol: 'chofer',
     });
+  }
+
+  /** Cuantas encuestas de fin de viaje lleva contestadas; cuentan para los retos. */
+  @Get('survey/stats')
+  encuestasRespondidas(@GetUser('id') userId: string) {
+    return this.driverTripSurveyService.respondidas(userId);
+  }
+
+  /**
+   * Encuesta de fin de viaje: como iba vestida la empleada y como lo trato.
+   * Una sola vez por viaje.
+   */
+  @Post('trips/:tripId/survey')
+  @HttpCode(201)
+  contestarEncuesta(
+    @GetUser('id') userId: string,
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Body() dto: TripSurveyDto,
+  ) {
+    return this.driverTripSurveyService.responder(userId, tripId, dto);
   }
 
   @Post('ratings')

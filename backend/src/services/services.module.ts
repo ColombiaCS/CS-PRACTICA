@@ -13,10 +13,12 @@ import { ExtrasServicio } from '../service-extras/entities/service-extra.entity'
 import { ServiceParticipant } from '../group-services/entities/service-participant.entity';
 import { AiModule } from '../ai/ai.module';
 import { ClientBenefitsModule } from '../client-benefits/client-benefits.module';
+import { ReferralsModule } from '../referrals/referrals.module';
 import { LoyaltyModule } from '../loyalty/loyalty.module';
 import { LiquidationsModule } from '../liquidations/liquidations.module';
 import { TransportOperationsModule } from '../transport-operations/transport-operations.module';
 import { AuthorizedBankAccounts } from './entities/authorized-bank-account.entity';
+import { PaymentReceiptEvent } from './entities/payment-receipt-event.entity';
 import { PaymentReceiptValidations } from './entities/payment-receipt-validation.entity';
 import { DisciplineModule } from '../discipline/discipline.module';
 import { UploadModule } from '../upload/upload.module';
@@ -48,6 +50,7 @@ import { ServiceScheduleScheduler } from './service-schedule.scheduler';
       Usuarios,
       AuthorizedBankAccounts,
       PaymentReceiptValidations,
+      PaymentReceiptEvent,
       // Los usa el cierre de un servicio por la empleada: liberarla y dejar
       // registro de la cuenta final.
       Empleadas,
@@ -63,6 +66,7 @@ import { ServiceScheduleScheduler } from './service-schedule.scheduler';
     ]),
     AiModule,
     ClientBenefitsModule,
+    ReferralsModule,
     LoyaltyModule,
     LiquidationsModule,
     TransportOperationsModule,

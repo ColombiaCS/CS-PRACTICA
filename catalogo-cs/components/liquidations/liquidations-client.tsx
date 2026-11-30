@@ -1,5 +1,6 @@
 "use client";
 
+import DeudaEnElCorte from "./deuda-en-el-corte";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -247,12 +248,20 @@ export default function LiquidationsClient({
   );
   const selectedDriver = drivers.find((driver) => driver.id === selectedDriverId);
 
+  const [debtPercentage, setDebtPercentage] = useState(0);
+
   const confirmSelectedSettlement = async () => {
     if (!selectedEmployee) return;
     const request = employeeReportRequest.current;
     setConfirming(true);
     try {
-      await confirmWeeklySettlement(period.start.toISOString(), period.end.toISOString(), selectedEmployee.id);
+      await confirmWeeklySettlement(
+        period.start.toISOString(),
+        period.end.toISOString(),
+        selectedEmployee.id,
+        debtPercentage,
+      );
+      setDebtPercentage(0);
       const updated = await getLiquidationReport(period.start.toISOString(), period.end.toISOString(), selectedEmployee.id);
       if (request === employeeReportRequest.current) setReport(updated);
       toast.success("Liquidación semanal confirmada");
@@ -354,6 +363,15 @@ export default function LiquidationsClient({
                   <SettlementMetric label="Pago neto" value={report.weeklySettlement.netEmployeePay} />
                   <SettlementMetric label="Efectivo pendiente posterior" value={report.weeklySettlement.remainingCashDebt} />
                 </div>
+                <DeudaEnElCorte
+                  employeeId={selectedEmployee.id}
+                  disponible={report.weeklySettlement.grossEmployeePay - report.weeklySettlement.cashOffset}
+                  confirmado={report.weeklySettlement.status === "confirmed"}
+                  descontado={report.weeklySettlement.debtOffset ?? 0}
+                  porcentajeConfirmado={report.weeklySettlement.debtPercentage ?? 0}
+                  porcentaje={debtPercentage}
+                  onPorcentaje={setDebtPercentage}
+                />
                 <button type="button" disabled={confirming || report.weeklySettlement.status === "confirmed"} onClick={confirmSelectedSettlement} className="mt-5 w-full rounded-xl border border-brand-gold py-3 text-xs font-semibold uppercase tracking-wider text-brand-gold disabled:border-zinc-800 disabled:text-zinc-600">
                   {report.weeklySettlement.status === "confirmed" ? "Liquidación confirmada" : confirming ? "Confirmando" : "Confirmar liquidación semanal"}
                 </button>

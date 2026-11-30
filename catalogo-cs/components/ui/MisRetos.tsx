@@ -1,4 +1,4 @@
-import { Trophy } from "lucide-react";
+import { Lock, Trophy } from "lucide-react";
 
 import { APP_LOCALE, APP_TIME_ZONE } from "@/lib/locale";
 import { formatCurrency } from "@/lib/calculations";
@@ -67,6 +67,46 @@ export default function MisRetos({ retos, titulo = "Mis retos" }: Props) {
                   </span>
                 ) : null}
               </div>
+
+              {reto.requiereDesbloqueo && reto.desbloqueado === false ? (
+                <div className="space-y-2 rounded-lg border border-[#8B7635]/40 bg-[#050505] p-3">
+                  <p className="inline-flex items-center gap-2 text-sm font-medium text-[#E8D5A3]">
+                    <Lock className="size-4" aria-hidden="true" />
+                    Reto bloqueado
+                  </p>
+                  <p className="text-xs text-zinc-400">
+                    Cumple estas condiciones. Cuando el equipo lo revise, lo desbloqueará.
+                  </p>
+                  <ul className="space-y-1">
+                    {(reto.condiciones ?? []).map((condicion) => (
+                      <li
+                        key={condicion.texto}
+                        className="flex items-start gap-2 text-sm text-zinc-300"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`mt-1.5 size-2 shrink-0 rounded-full ${
+                            condicion.cumplida ? "bg-[#D4AF37]" : "bg-zinc-700"
+                          }`}
+                        />
+                        <span>
+                          {condicion.texto}
+                          <span className="sr-only">
+                            {condicion.cumplida ? " (cumplida)" : " (pendiente)"}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              {reto.encuestas ? (
+                <p className="text-sm text-zinc-300">
+                  Encuestas de viaje contestadas: {reto.encuestas.respondidas} de{" "}
+                  {reto.encuestas.meta}
+                </p>
+              ) : null}
 
               <p className="text-sm text-zinc-200">
                 {reto.miPosicion != null

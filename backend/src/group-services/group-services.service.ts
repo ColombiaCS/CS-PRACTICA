@@ -25,6 +25,7 @@ import { DisciplineService } from '../discipline/discipline.service';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { RealtimeEventsService } from '../realtime/realtime.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PaymentReceiptEvent } from '../services/entities/payment-receipt-event.entity';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
 import { Servicios } from '../services/entities/service.entity';
 import { TransportSetting } from '../transport-operations/entities/transport-setting.entity';
@@ -1007,6 +1008,15 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       validation.revisadoAt = new Date();
       validation.estado = decision === 'aprobado' ? 'APROBADO' : 'RECHAZADO';
       await manager.save(PaymentReceiptValidations, validation);
+      // Mismo rastro que el flujo individual, para el control de transferencias.
+      await manager.save(PaymentReceiptEvent, {
+        receiptId: validation.id,
+        servicioId: serviceId,
+        estadoAnterior: 'PENDIENTE_REVISION',
+        estadoNuevo: validation.estado,
+        nota: reason?.slice(0, 300) ?? null,
+        usuarioId: actor.id,
+      });
       await manager.save(
         ServiceGroupAudit,
         manager.create(ServiceGroupAudit, {

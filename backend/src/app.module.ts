@@ -20,10 +20,12 @@ import { ExtensionsModule } from './extensions/extensions.module';
 import { EmployeePhotosModule } from './employee-photos/employee-photos.module';
 import { AuthModule } from './auth/auth.module';
 import { MailModule } from './common/mail/mail.module';
+import { SmsModule } from './common/sms/sms.module';
 import { ManualServicesModule } from './manual-services/manual-services.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ApartmentsModule } from './apartments/apartments.module';
 import { ClientBenefitsModule } from './client-benefits/client-benefits.module';
+import { ReferralsModule } from './referrals/referrals.module';
 import { LoyaltyModule } from './loyalty/loyalty.module';
 import { UploadModule } from './upload/upload.module';
 import { EmployeeReportsModule } from './employee-reports/employee-reports.module';
@@ -52,8 +54,10 @@ import { ServiceFeedbackModule } from './service-feedback/service-feedback.modul
     UploadModule,
     AuthModule,
     MailModule,
+    SmsModule,
     RealtimeModule,
     ClientBenefitsModule,
+    ReferralsModule,
     LoyaltyModule,
     ConfigModule.forRoot({
       isGlobal: true,
@@ -132,6 +136,20 @@ import { ServiceFeedbackModule } from './service-feedback/service-feedback.modul
         VAPID_PUBLIC_KEY: Joi.string().allow('').optional(),
         VAPID_PRIVATE_KEY: Joi.string().allow('').optional(),
         VAPID_SUBJECT: Joi.string().allow('').optional(),
+        /*
+         * Correo (Resend) y SMS (Twilio). Opcionales como VAPID: sin ellas el
+         * mensaje se escribe en el registro y el backend arranca igual.
+         */
+        /*
+         * Tope en pesos del servicio gratis que se gana por referir a tres
+         * amigos: el beneficio dice 100 %, pero el descuento nunca pasa de aqui.
+         */
+        REFERIDOS_TOPE_DESCUENTO: Joi.number().positive().default(1000),
+        RESEND_API_KEY: Joi.string().allow('').optional(),
+        MAIL_FROM: Joi.string().allow('').optional(),
+        TWILIO_ACCOUNT_SID: Joi.string().allow('').optional(),
+        TWILIO_AUTH_TOKEN: Joi.string().allow('').optional(),
+        TWILIO_FROM: Joi.string().allow('').optional(),
       }),
     }),
     TypeOrmModule.forRootAsync({

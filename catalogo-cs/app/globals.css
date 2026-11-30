@@ -301,3 +301,23 @@ input[type="number"] {
     padding-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/*
+ * Nivel de detalle de los bloques del centro de mando.
+ *
+ * Un bloque en "resumen" esconde lo secundario (subtitulos, notas al pie y todo
+ * lo que se marque con data-nivel="extra"), muestra solo las primeras filas de
+ * sus tablas y no pasa de una altura fija, con scroll interno. En "completo" no
+ * se toca nada: es el aspecto de siempre.
+ */
+[data-detalle="resumen"] [data-nivel="extra"] {
+  display: none;
+}
+[data-detalle="resumen"] tbody tr:nth-child(n + 6) {
+  display: none;
+}
+[data-detalle="resumen"] > [data-bloque-cuerpo] {
+  max-height: 18rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

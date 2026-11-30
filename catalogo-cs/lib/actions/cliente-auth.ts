@@ -11,7 +11,10 @@ import { inicioParaRol } from "@/lib/roles";
 export type RegistroInput = {
   email: string;
   password: string;
+  telefono: string;
   nombre: string;
+  /** Codigo de quien lo invito; opcional. */
+  codigoReferido?: string;
   mayorDeEdad: boolean;
   aceptaTerminos: boolean;
 };
@@ -44,6 +47,8 @@ export async function registroAction(
       body: JSON.stringify({
         email: input.email.trim(),
         password: input.password,
+        telefono: input.telefono.trim(),
+        codigoReferido: input.codigoReferido || undefined,
         nombre: input.nombre.trim() || undefined,
         mayorDeEdad: input.mayorDeEdad,
         aceptaTerminos: input.aceptaTerminos,

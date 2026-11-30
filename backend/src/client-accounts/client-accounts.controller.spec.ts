@@ -95,6 +95,7 @@ describe('ClientAccountsController: rutas del perfil (Fase 4)', () => {
     };
     const controller = new ClientAccountsController(
       servicio as unknown as ClientAccountsService,
+      {} as never,
     );
     const actor = { id: 'usuario-1' } as never;
     const sesion = { sid: 's-1', familyId: 'f-1' };

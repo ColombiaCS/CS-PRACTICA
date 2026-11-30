@@ -8,6 +8,10 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { describeError } from '../common/errors/error-message';
+import {
+  normalizarEstado,
+  reiniciarReserva,
+} from '../booking/booking-state';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { RealtimeEventsService } from '../realtime/realtime.service';
 import { MESSAGE_CREATED, MessageCreatedEvent } from './conversation-events';
@@ -75,6 +79,76 @@ export class ConversationNotifier {
       entregado.message,
     );
     return true;
+  }
+
+  /**
+   * Devuelve la conversacion al asistente cuando se cancela un servicio ya
+   * aceptado.
+   *
+   * Aceptar un servicio deja la conversacion en `con_servicio` con el borrador
+   * en `SERVICE_CREATED`, y en ese estado la IA no contesta (del servicio se
+   * ocupa el equipo). Al cancelarse nada la sacaba de ahi: el cliente volvia a
+   * escribir y nadie le respondia. Aqui se reinicia la reserva, se suelta el
+   * servicio y se deja anotado el motivo para que la IA sepa por que vuelve.
+   *
+   * Solo toca una conversacion `con_servicio`: una que un jefe ya cerro o
+   * reabrio a mano no se pisa. El modo (IA o persona) no se cambia: si un jefe
+   * tomo el chat a proposito, sigue en sus manos.
+   *
+   * Nunca lanza, por la misma razon que `notifyClient`. Devuelve `true` si
+   * reabrio una conversacion.
+   */
+  async reabrirTrasCancelacion(entrada: {
+    clienteId: string;
+    serviceId: string;
+    motivo: string;
+  }): Promise<boolean> {
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const filas: Array<{ id: string }> = await manager.query(
+          `SELECT c.id
+           FROM conversations c
+           WHERE c.client_id = $1
+             AND c.status = 'con_servicio'
+             AND (c.service_id = $2
+                  OR c.booking_session_id = (
+                    SELECT s.booking_session_id FROM servicios s WHERE s.id = $2))
+           ORDER BY (c.service_id IS NOT DISTINCT FROM $2) DESC,
+                    c.last_message_at DESC NULLS LAST
+           LIMIT 1`,
+          [entrada.clienteId, entrada.serviceId],
+        );
+        if (!filas[0]) return false;
+        const conversation = await manager.findOne(Conversation, {
+          where: { id: filas[0].id, status: 'con_servicio' },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!conversation) return false;
+
+        const estado = reiniciarReserva(normalizarEstado(conversation.state));
+        estado.canceladoPrevio = {
+          motivo: entrada.motivo,
+          fecha: new Date().toISOString(),
+        };
+        await manager.query(
+          `UPDATE conversations
+              SET status = 'activa'::conversations_status_enum,
+                  service_id = NULL,
+                  booking_session_id = NULL,
+                  state = $2::jsonb,
+                  state_version = state_version + 1,
+                  updated_at = now()
+            WHERE id = $1`,
+          [conversation.id, JSON.stringify(estado)],
+        );
+        return true;
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo reabrir la conversacion del servicio cancelado ${entrada.serviceId}: ${describeError(error)}`,
+      );
+      return false;
+    }
   }
 
   /**

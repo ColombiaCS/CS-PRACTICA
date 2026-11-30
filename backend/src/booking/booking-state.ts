@@ -66,6 +66,12 @@ export interface BookingState extends BorradorDeReserva {
    */
   entregadaAlEquipo?: boolean;
   motivoDeEntrega?: string;
+  /**
+   * El servicio que ya estaba aceptado se cancelo y la conversacion se reabrio
+   * para que la IA siga atendiendo al cliente. Lo lee el prompt para no dar por
+   * vigente una cita que ya no existe; `reiniciarReserva` lo olvida.
+   */
+  canceladoPrevio?: { motivo: string; fecha: string };
   loopBreaker: LoopBreakerState;
   ultimaIntencion?: GlobalBookingIntent;
   /** Fallos seguidos del proveedor de IA; uno suelto no apaga a la IA. */

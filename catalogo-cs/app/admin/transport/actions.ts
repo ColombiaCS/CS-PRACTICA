@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { apiFetch } from "@/lib/api-server";
 import type { CancellationReason } from "@/lib/cancellation-reasons";
+import { ejecutarAccion } from "@/lib/ejecutar-accion";
+import type { ZonaDeTarifa, ZonaParaGuardar } from "@/lib/zonas-de-tarifa";
 
 export type PresetLocation = {
   id: string;
@@ -178,4 +180,39 @@ export async function undoDriverSettlement(
   );
   revalidatePath("/admin/transport");
   return result;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Zonas con precio de traslado                                               */
+/* -------------------------------------------------------------------------- */
+
+export async function getZonasDeTarifa() {
+  const zonas = await apiFetch<Array<ZonaDeTarifa & { centroLat: number | string; centroLng: number | string; precio: number | string }>>(
+    "/transport-operations/zones",
+  );
+  return zonas.map((zona) => ({
+    ...zona,
+    centroLat: Number(zona.centroLat),
+    centroLng: Number(zona.centroLng),
+    precio: Number(zona.precio),
+  })) as ZonaDeTarifa[];
+}
+
+/** Crea las zonas nuevas y actualiza por nombre las que ya existen. */
+export async function importZones(zonas: ZonaParaGuardar[]) {
+  return ejecutarAccion(async () => {
+    const resumen = await apiFetch<{ creadas: number; actualizadas: number }>(
+      "/transport-operations/zones/import",
+      { method: "POST", body: JSON.stringify({ zonas }) },
+    );
+    revalidatePath("/admin/transport");
+    return { ...resumen, zonas: await getZonasDeTarifa() };
+  }, "No se pudieron cargar las zonas.");
+}
+
+export async function deleteZone(id: string) {
+  return ejecutarAccion(async () => {
+    await apiFetch(`/transport-operations/zones/${id}`, { method: "DELETE" });
+    revalidatePath("/admin/transport");
+  }, "No se pudo quitar la zona.");
 }

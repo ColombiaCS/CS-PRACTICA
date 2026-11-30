@@ -9,8 +9,10 @@ import { Panel } from "@/components/erp/primitives";
 import TransporteClient from "@/components/erp/transporte-client";
 import TransportConfigurationClient from "@/components/admin/transport-configuration-client";
 import UberCanceladosPanel from "@/components/erp/uber-cancelados-panel";
+import ZonasDeTarifaPanel from "@/components/admin/zonas-de-tarifa-panel";
 import {
   getPendingCancellationCosts,
+  getZonasDeTarifa,
   getTransportConfiguration,
 } from "./actions";
 
@@ -28,12 +30,13 @@ export default async function TransportPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/ingresar");
 
-  const [services, drivers, configuration, pendingCancellationCosts] =
+  const [services, drivers, configuration, pendingCancellationCosts, zonas] =
     await Promise.all([
       optionalSource(getServices(), [], "transporte"),
       optionalSource(getDrivers(), [], "transporte"),
       optionalSource(getTransportConfiguration(), null, "transporte"),
       optionalSource(getPendingCancellationCosts(), [], "transporte"),
+      optionalSource(getZonasDeTarifa(), [], "transporte"),
     ]);
 
   return (
@@ -60,7 +63,10 @@ export default async function TransportPage() {
         }
       >
         {configuration ? (
-          <TransportConfigurationClient initial={configuration} />
+          <>
+            <TransportConfigurationClient initial={configuration} />
+            <ZonasDeTarifaPanel inicial={zonas ?? []} />
+          </>
         ) : (
           <p className="text-[13px] text-zinc-500">
             No se pudo cargar la configuracion de transporte.

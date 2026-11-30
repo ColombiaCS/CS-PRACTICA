@@ -12,10 +12,14 @@ import TransicionDePestana from "@/components/cliente/TransicionDePestana";
 import TarjetaCalificacion from "@/components/cliente/TarjetaCalificacion";
 import TarjetaDePerfil from "@/components/cliente/TarjetaDePerfil";
 import TarjetaEstado from "@/components/cliente/TarjetaEstado";
+import TarjetaDeReferidos from "@/components/cliente/TarjetaDeReferidos";
 import TarjetaNivel from "@/components/cliente/TarjetaNivel";
+import VerificarTelefono from "@/components/cliente/VerificarTelefono";
 import CerrarSesion from "@/components/ui/CerrarSesion";
 import { getCurrentUser } from "@/lib/auth";
 import { getPerfilCliente } from "@/lib/data/perfil-cliente";
+import { getMisReferidos } from "@/lib/data/referidos";
+import type { ResumenDeReferidos } from "@/lib/referidos";
 import { optionalSource } from "@/lib/optional-source";
 import {
   MENSAJE_PERFIL_NO_DISPONIBLE,
@@ -51,11 +55,15 @@ export default async function CuentaPage() {
   // Cada rol tiene su sitio: el personal no tiene nada que hacer aqui.
   if (usuario.rol !== "cliente") redirect(inicioParaRol(usuario.rol));
 
-  const perfil = await optionalSource<PerfilCliente | null>(
-    getPerfilCliente(),
-    null,
-    "cuenta",
-  );
+  const [perfil, referidos] = await Promise.all([
+    optionalSource<PerfilCliente | null>(getPerfilCliente(), null, "cuenta"),
+    // Sin el resumen la tarjeta de invitaciones simplemente no se pinta.
+    optionalSource<ResumenDeReferidos | null>(
+      getMisReferidos(),
+      null,
+      "referidos",
+    ),
+  ]);
 
   return (
     <>
@@ -80,7 +88,11 @@ export default async function CuentaPage() {
               <CerrarSesion destino="/" />
             </header>
 
-            {perfil ? <Perfil perfil={perfil} /> : <PerfilNoDisponible />}
+            {perfil ? (
+              <Perfil perfil={perfil} referidos={referidos} />
+            ) : (
+              <PerfilNoDisponible />
+            )}
 
             <div className="flex flex-wrap gap-3">
               <Link href="/chats" className={enlacePrimario}>
@@ -106,13 +118,23 @@ function PerfilNoDisponible() {
   );
 }
 
-function Perfil({ perfil }: { perfil: PerfilCliente }) {
+function Perfil({
+  perfil,
+  referidos,
+}: {
+  perfil: PerfilCliente;
+  referidos: ResumenDeReferidos | null;
+}) {
   const miembroDesde = textoMiembroDesde(perfil.miembroDesde);
 
   return (
     <>
       {perfil.correoVerificado ? null : (
         <AvisoCorreoPendiente email={perfil.email} />
+      )}
+
+      {perfil.telefonoVerificado ? null : (
+        <VerificarTelefono telefonoEnmascarado={perfil.telefono} />
       )}
 
       <TarjetaEstado estado={perfil.estado} />
@@ -140,6 +162,8 @@ function Perfil({ perfil }: { perfil: PerfilCliente }) {
           ) : null}
         </dl>
       </TarjetaDePerfil>
+
+      {referidos ? <TarjetaDeReferidos resumen={referidos} /> : null}
 
       <TarjetaDePerfil id="perfil-nombre" titulo="Tu nombre">
         <FormNombre nombre={perfil.nombre} />

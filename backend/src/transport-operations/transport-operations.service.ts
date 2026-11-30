@@ -1,7 +1,18 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { SavePresetLocationDto } from './dto/transport-operation.dto';
+import { metrosEntre } from '../common/geo';
+import {
+  SavePresetLocationDto,
+  SaveZoneDto,
+} from './dto/transport-operation.dto';
+import { ZonaTarifa } from './entities/zona-tarifa.entity';
+import { buscarZona, type ZonaDeTarifa } from './zona-de-tarifa';
 import { PresetServiceLocation } from './entities/preset-service-location.entity';
 import { TransportSetting } from './entities/transport-setting.entity';
 
@@ -29,6 +40,7 @@ export class TransportOperationsService {
   private locationsCache?: { at: number; value: PresetServiceLocation[] };
   private feeCache?: { at: number; value: number };
   private coverageCache?: { at: number; value: CoverageArea };
+  private zonesCache?: { at: number; value: ZonaDeTarifa[] };
   private readonly logger = new Logger(TransportOperationsService.name);
 
   constructor(
@@ -36,6 +48,8 @@ export class TransportOperationsService {
     private readonly settings: Repository<TransportSetting>,
     @InjectRepository(PresetServiceLocation)
     private readonly locations: Repository<PresetServiceLocation>,
+    @InjectRepository(ZonaTarifa)
+    private readonly zonas: Repository<ZonaTarifa>,
   ) {}
 
   /** Tira las copias en memoria tras cualquier escritura. */
@@ -43,6 +57,7 @@ export class TransportOperationsService {
     this.locationsCache = undefined;
     this.feeCache = undefined;
     this.coverageCache = undefined;
+    this.zonesCache = undefined;
   }
 
   async getConfiguration() {
@@ -83,6 +98,114 @@ export class TransportOperationsService {
     const value = Number(setting?.externalLocationFee ?? 0);
     this.feeCache = { at: Date.now(), value };
     return value;
+  }
+
+  /**
+   * Cargo de traslado de una ubicacion externa a partir de sus coordenadas.
+   *
+   * Si el punto cae en una zona con precio, se cobra el de la zona; si no, el
+   * cargo fijo de siempre. Con la tabla de zonas vacia siempre es el cargo fijo,
+   * asi que cargar la lista es lo unico que cambia lo que se cobra. El chofer
+   * cobra la mitad del cargo al cliente, de modo que la zona tambien fija su pago.
+   */
+  async cargoDeTransporte(
+    lat: number,
+    lng: number,
+  ): Promise<{ precio: number; zona: string | null }> {
+    const zona = buscarZona(await this.activeZones(), lat, lng);
+    if (zona) return { precio: zona.precio, zona: zona.nombre };
+    return { precio: await this.externalLocationFee(), zona: null };
+  }
+
+  private async activeZones(): Promise<ZonaDeTarifa[]> {
+    const cached = this.zonesCache;
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.value;
+    const filas = await this.zonas.find({ where: { activa: true } });
+    const value = filas.map((fila) => ({
+      id: fila.id,
+      nombre: fila.nombre,
+      centroLat: Number(fila.centroLat),
+      centroLng: Number(fila.centroLng),
+      radioM: fila.radioM,
+      precio: Number(fila.precio),
+      prioridad: fila.prioridad,
+    }));
+    this.zonesCache = { at: Date.now(), value };
+    return value;
+  }
+
+  listZones(): Promise<ZonaTarifa[]> {
+    return this.zonas.find({ order: { nombre: 'ASC' } });
+  }
+
+  async createZone(dto: SaveZoneDto): Promise<ZonaTarifa> {
+    const zona = await this.zonas.save(this.zonas.create(this.aZona(dto)));
+    this.invalidateCache();
+    return zona;
+  }
+
+  async updateZone(id: string, dto: SaveZoneDto): Promise<ZonaTarifa> {
+    const zona = await this.zonas.findOneBy({ id });
+    if (!zona) throw new NotFoundException('Zona no encontrada');
+    Object.assign(zona, this.aZona(dto), { updatedAt: new Date() });
+    await this.zonas.save(zona);
+    this.invalidateCache();
+    return zona;
+  }
+
+  async removeZone(id: string): Promise<void> {
+    const resultado = await this.zonas.delete({ id });
+    if (!resultado.affected) throw new NotFoundException('Zona no encontrada');
+    this.invalidateCache();
+  }
+
+  /** Crea las zonas nuevas y actualiza las que ya existen con ese nombre. */
+  async importZones(
+    zonas: SaveZoneDto[],
+  ): Promise<{ creadas: number; actualizadas: number }> {
+    const nombres = new Set<string>();
+    for (const zona of zonas) {
+      const clave = zona.nombre.trim().toLowerCase();
+      if (nombres.has(clave)) {
+        throw new BadRequestException(
+          `La zona "${zona.nombre}" aparece más de una vez en la lista`,
+        );
+      }
+      nombres.add(clave);
+    }
+    const existentes = await this.zonas.find();
+    const porNombre = new Map(
+      existentes.map((zona) => [zona.nombre.trim().toLowerCase(), zona]),
+    );
+    let creadas = 0;
+    let actualizadas = 0;
+    await this.zonas.manager.transaction(async (manager) => {
+      for (const dto of zonas) {
+        const previa = porNombre.get(dto.nombre.trim().toLowerCase());
+        if (previa) {
+          Object.assign(previa, this.aZona(dto), { updatedAt: new Date() });
+          await manager.save(ZonaTarifa, previa);
+          actualizadas += 1;
+        } else {
+          await manager.save(ZonaTarifa, this.zonas.create(this.aZona(dto)));
+          creadas += 1;
+        }
+      }
+    });
+    this.invalidateCache();
+    return { creadas, actualizadas };
+  }
+
+  private aZona(dto: SaveZoneDto): Partial<ZonaTarifa> {
+    return {
+      nombre: dto.nombre.trim(),
+      centroLat: dto.centroLat,
+      centroLng: dto.centroLng,
+      radioM: dto.radioM,
+      precio: dto.precio,
+      prioridad: dto.prioridad ?? 0,
+      activa: dto.activa ?? true,
+    };
   }
 
   /**

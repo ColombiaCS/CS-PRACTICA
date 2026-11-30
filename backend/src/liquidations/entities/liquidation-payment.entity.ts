@@ -25,6 +25,10 @@ export class LiquidationPayment {
   @Column('uuid', { name: 'created_by_user_id' })
   createdByUserId: string;
 
+  /** Corte semanal que generó este abono, si salió de una liquidación. */
+  @Column('uuid', { name: 'settlement_id', nullable: true })
+  settlementId: string | null;
+
   @Column('timestamp with time zone', {
     name: 'created_at',
     default: () => 'now()',

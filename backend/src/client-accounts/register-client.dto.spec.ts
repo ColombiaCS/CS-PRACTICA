@@ -5,6 +5,7 @@ import { RegisterClientDto } from './dto/register-client.dto';
 const valido = {
   email: '  Cliente@Example.COM ',
   password: 'secreta123',
+  telefono: '442 123 4567',
   mayorDeEdad: true,
   aceptaTerminos: true,
 };
@@ -20,6 +21,11 @@ describe('RegisterClientDto', () => {
     const { dto, propiedades } = await errores(valido);
     expect(propiedades).toEqual([]);
     expect(dto.email).toBe('cliente@example.com');
+  });
+
+  it('exige el telefono', async () => {
+    const { propiedades } = await errores({ ...valido, telefono: undefined });
+    expect(propiedades).toContain('telefono');
   });
 
   it('exige declarar la mayoria de edad', async () => {

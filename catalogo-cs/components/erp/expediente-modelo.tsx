@@ -190,6 +190,131 @@ export default function ExpedienteModelo({
         </div>
       </section>
 
+      {/* Lo primero que ve el admin: como se porta la modelo. */}
+      <section
+        aria-label="Reputacion y reportes"
+        className="grid grid-cols-1 gap-6 xl:grid-cols-2"
+      >
+        <Panel
+          title="Opiniones y encuestas"
+          subtitle="Clientes y choferes"
+          flush
+        >
+          {ratings.length === 0 ? (
+            <p className="px-5 py-8 text-center text-sm text-zinc-500">
+              Todavia no tiene opiniones ni encuestas.
+            </p>
+          ) : null}
+          <div className="flex flex-col">
+            {/* El endpoint no devuelve id, asi que la clave combina fecha y texto. */}
+            {(ratings || []).slice(0, 6).map((rating, indice) => (
+              <div
+                key={`${rating.createdAt}-${indice}`}
+                className="flex flex-col gap-1 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5 font-semibold text-white">
+                    <Star className="h-3.5 w-3.5 text-[#C5A55A]" />
+                    {rating.stars}
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                      {rating.origen === "chofer" ? "Chofer" : "Cliente"}
+                    </span>
+                  </span>
+
+                  <span className="text-[11px] text-zinc-500">
+                    {fecha(rating.createdAt)}
+                  </span>
+                </div>
+
+                {rating.comment ? (
+                  <p className="text-[13px] leading-relaxed text-zinc-400">
+                    {rating.comment}
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel
+          title="Disciplina"
+          subtitle="reportes_conducta y sanciones_disciplinarias"
+          flush
+          action={
+            <StatusBadge
+              tone={sancionesVigentes.length > 0 ? "red" : "green"}
+            >
+              {sancionesVigentes.length > 0
+                ? `${sancionesVigentes.length} sancion vigente`
+                : "Sin sanciones"}
+            </StatusBadge>
+          }
+        >
+          {(dossier?.reports ?? []).length === 0 &&
+          (dossier?.sanctions ?? []).length === 0 ? (
+            <p className="px-5 py-8 text-center text-sm text-zinc-500">
+              No hay reportes ni sanciones en el expediente.
+            </p>
+          ) : (
+            <div className="flex flex-col">
+              {(dossier?.sanctions ?? []).slice(0, 6).map((sancion) => (
+                <div
+                  key={sancion.id}
+                  className="flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0"
+                >
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <Scale className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#8B7635]" />
+
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="font-semibold text-white">
+                        {SANCION_LABEL[sancion.type] ?? sancion.type}
+                      </span>
+                      <span className="text-[11px] text-zinc-500">
+                        {sancion.reason} &middot;{" "}
+                        {fecha(sancion.startsAt) ?? "Sin fecha"}
+                        {sancion.endsAt
+                          ? ` al ${fecha(sancion.endsAt)}`
+                          : ""}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-3">
+                    {Number(sancion.fineAmount) > 0 ? (
+                      <span className="text-[13px] font-semibold tabular-nums text-red-400">
+                        {formatCurrency(sancion.fineAmount)}
+                      </span>
+                    ) : null}
+
+                    <StatusBadge tone={SANCION_TONE[sancion.status] ?? "zinc"}>
+                      {SANCION_ESTADO[sancion.status] ?? sancion.status}
+                    </StatusBadge>
+                  </div>
+                </div>
+              ))}
+
+              {(dossier?.reports ?? []).slice(0, 6).map((reporte) => (
+                <div
+                  key={reporte.id}
+                  className="flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0"
+                >
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-semibold text-white">
+                      {reporte.category}
+                    </span>
+                    <span className="truncate text-[11px] text-zinc-500">
+                      {reporte.description}
+                    </span>
+                  </div>
+
+                  <StatusBadge tone="zinc">{reporte.status}</StatusBadge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </section>
+
       <KpiGrid columns={5}>
         <KpiCard
           label="Calificacion publica"
@@ -296,119 +421,6 @@ export default function ExpedienteModelo({
               </tbody>
             </ErpTable>
           </Panel>
-
-          <Panel
-            title="Disciplina"
-            subtitle="reportes_conducta y sanciones_disciplinarias"
-            flush
-            action={
-              <StatusBadge
-                tone={sancionesVigentes.length > 0 ? "red" : "green"}
-              >
-                {sancionesVigentes.length > 0
-                  ? `${sancionesVigentes.length} sancion vigente`
-                  : "Sin sanciones"}
-              </StatusBadge>
-            }
-          >
-            {(dossier?.reports ?? []).length === 0 &&
-            (dossier?.sanctions ?? []).length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-zinc-500">
-                No hay reportes ni sanciones en el expediente.
-              </p>
-            ) : (
-              <div className="flex flex-col">
-                {(dossier?.sanctions ?? []).slice(0, 6).map((sancion) => (
-                  <div
-                    key={sancion.id}
-                    className="flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0"
-                  >
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <Scale className="mt-0.5 h-[15px] w-[15px] shrink-0 text-[#8B7635]" />
-
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <span className="font-semibold text-white">
-                          {SANCION_LABEL[sancion.type] ?? sancion.type}
-                        </span>
-                        <span className="text-[11px] text-zinc-500">
-                          {sancion.reason} &middot;{" "}
-                          {fecha(sancion.startsAt) ?? "Sin fecha"}
-                          {sancion.endsAt
-                            ? ` al ${fecha(sancion.endsAt)}`
-                            : ""}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-3">
-                      {Number(sancion.fineAmount) > 0 ? (
-                        <span className="text-[13px] font-semibold tabular-nums text-red-400">
-                          {formatCurrency(sancion.fineAmount)}
-                        </span>
-                      ) : null}
-
-                      <StatusBadge tone={SANCION_TONE[sancion.status] ?? "zinc"}>
-                        {SANCION_ESTADO[sancion.status] ?? sancion.status}
-                      </StatusBadge>
-                    </div>
-                  </div>
-                ))}
-
-                {(dossier?.reports ?? []).slice(0, 6).map((reporte) => (
-                  <div
-                    key={reporte.id}
-                    className="flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0"
-                  >
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="font-semibold text-white">
-                        {reporte.category}
-                      </span>
-                      <span className="truncate text-[11px] text-zinc-500">
-                        {reporte.description}
-                      </span>
-                    </div>
-
-                    <StatusBadge tone="zinc">{reporte.status}</StatusBadge>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-
-          {ratings.length > 0 ? (
-            <Panel
-              title="Opiniones de clientes"
-              subtitle="calificaciones_interaccion"
-              flush
-            >
-              <div className="flex flex-col">
-                {/* El endpoint no devuelve id, asi que la clave combina fecha y texto. */}
-                {(ratings || []).slice(0, 6).map((rating, indice) => (
-                  <div
-                    key={`${rating.createdAt}-${indice}`}
-                    className="flex flex-col gap-1 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="flex items-center gap-1.5 font-semibold text-white">
-                        <Star className="h-3.5 w-3.5 text-[#C5A55A]" />
-                        {rating.stars}
-                      </span>
-
-                      <span className="text-[11px] text-zinc-500">
-                        {fecha(rating.createdAt)}
-                      </span>
-                    </div>
-
-                    {rating.comment ? (
-                      <p className="text-[13px] leading-relaxed text-zinc-400">
-                        {rating.comment}
-                      </p>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          ) : null}
         </div>
 
         <div className="flex flex-col gap-6">

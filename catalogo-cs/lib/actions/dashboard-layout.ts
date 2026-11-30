@@ -17,6 +17,13 @@ import { apiFetch } from "@/lib/api-server";
 export type DashboardLayout = {
   orden: string[];
   ocultos: string[];
+  /**
+   * Ancho elegido por bloque, en doceavos de fila (3, 4, 6, 8 o 12). Solo
+   * guarda los que se cambiaron: un bloque sin entrada usa el de su rejilla.
+   */
+  tamanos?: Record<string, number>;
+  /** Bloques que solo muestran su resumen. Sin entrada, muestran todo. */
+  resumen?: string[];
 };
 
 const CLAVE = "dashboard_layout";
@@ -27,10 +34,19 @@ export async function getDashboardLayout(): Promise<DashboardLayout | null> {
   );
   if (!guardado || !Array.isArray(guardado.orden)) return null;
 
+  const tamanos: Record<string, number> = {};
+  for (const [id, valor] of Object.entries(guardado.tamanos ?? {})) {
+    if (typeof valor === "number" && [3, 4, 6, 8, 12].includes(valor)) tamanos[id] = valor;
+  }
+
   return {
     orden: guardado.orden.filter((id) => typeof id === "string"),
     ocultos: Array.isArray(guardado.ocultos)
       ? guardado.ocultos.filter((id) => typeof id === "string")
+      : [],
+    tamanos,
+    resumen: Array.isArray(guardado.resumen)
+      ? guardado.resumen.filter((id) => typeof id === "string")
       : [],
   };
 }

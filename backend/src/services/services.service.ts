@@ -30,6 +30,7 @@ import { Usuarios } from '../users/entities/user.entity';
 import { Choferes } from '../drivers/entities/driver.entity';
 import { AiMessageService } from '../ai/ai-message.service';
 import { ClientBenefitsService } from '../client-benefits/client-benefits.service';
+import { ReferralsService } from '../referrals/referrals.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { OfficeLiquidationSyncService } from '../liquidations/office-liquidation-sync.service';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
@@ -51,6 +52,8 @@ import { ChangeServiceLocationDto } from './dto/change-service-location.dto';
 import { UploadService } from '../upload/upload.service';
 import { PaymentReceiptValidations } from './entities/payment-receipt-validation.entity';
 import { describeError } from '../common/errors/error-message';
+import { PaymentReceiptEvent } from './entities/payment-receipt-event.entity';
+import { MarkReceiptDto } from './dto/mark-receipt.dto';
 import {
   ADVISORY_LOCKS,
   withAdvisoryLock,
@@ -251,6 +254,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
      */
     @Optional()
     private readonly clientBenefits?: ClientBenefitsService,
+    /*
+     * Los referidos entre clientes: al terminar el primer servicio de un
+     * referido, cuenta para el premio de quien lo refirio. Opcional y al final
+     * por la misma razon.
+     */
+    @Optional()
+    private readonly referrals?: ReferralsService,
   ) {}
 
   private estimatedEnd(service: Servicios): Date | null {
@@ -304,6 +314,32 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       texto,
       opciones,
     );
+  }
+
+  /**
+   * Devuelve el chat del cliente al asistente tras cancelarse un servicio.
+   *
+   * Con el servicio aceptado el chat queda en `con_servicio` y la IA no
+   * contesta; si se cancelaba y el cliente volvia a escribir, nadie le
+   * respondia. Va despues del aviso de cancelacion para que ese mensaje aun
+   * llegue por el servicio, y nunca lanza: el servicio ya esta cancelado.
+   */
+  private async reabrirChatTrasCancelar(
+    servicio: Servicios,
+    motivo: string,
+  ): Promise<void> {
+    if (!this.conversationNotifier || !servicio.clienteId) return;
+    const reabierta = await this.conversationNotifier.reabrirTrasCancelacion({
+      clienteId: servicio.clienteId,
+      serviceId: servicio.id,
+      motivo,
+    });
+    if (reabierta) {
+      this.realtimeEventsService.emitToBoss(servicio.jefeId, {
+        type: 'conversation_reopened',
+        data: { serviceId: servicio.id },
+      });
+    }
   }
 
   /**
@@ -708,7 +744,11 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       createServiceDto.ubicacionClienteLng != null
     ) {
       createServiceDto.customerTransportCharge = await this.transportOperations
-        .externalLocationFee()
+        .cargoDeTransporte(
+          createServiceDto.ubicacionClienteLat,
+          createServiceDto.ubicacionClienteLng,
+        )
+        .then((cargo) => cargo.precio)
         .catch(() => 0);
     }
 
@@ -1061,6 +1101,205 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Deja anotado que se intento confirmar una clave SPEI que ya sirvio para otro
+   * pago. No cambia el estado del comprobante: avisa de un posible duplicado
+   * para que alguien lo revise y, si lo es, lo marque. Nunca lanza.
+   */
+  private async registrarDuplicadoDetectado(
+    validationId: string,
+    claveRastreo: string,
+    actor: Usuarios,
+  ): Promise<void> {
+    try {
+      const receipt = await this.paymentReceiptValidationsRepository.findOne({
+        where: { id: validationId },
+        select: { id: true, servicioId: true, estado: true },
+      });
+      if (!receipt) return;
+      await this.paymentReceiptValidationsRepository.manager
+        .getRepository(PaymentReceiptEvent)
+        .save({
+          receiptId: receipt.id,
+          servicioId: receipt.servicioId ?? null,
+          estadoAnterior: receipt.estado ?? null,
+          estadoNuevo: 'DUPLICADO_DETECTADO',
+          nota: `La clave ${claveRastreo} ya confirmó otro pago`,
+          usuarioId: actor.id,
+        });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo anotar el duplicado detectado del comprobante ${validationId}: ${describeError(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Marca un comprobante como duplicado, rebotado o rechazado y deja el rastro.
+   *
+   * Un comprobante ya confirmado puede rebotar despues: en ese caso se retira la
+   * confirmacion (y se libera la clave SPEI) y el servicio vuelve a figurar con
+   * el cobro pendiente, para que el dinero que falta aparezca en vez de
+   * esconderse. Un pago grupal ya aplicado se revierte desde el servicio grupal.
+   */
+  async markReceipt(
+    validationId: string,
+    dto: MarkReceiptDto,
+    actor: Usuarios,
+  ): Promise<PaymentReceiptValidations> {
+    return this.paymentReceiptValidationsRepository.manager.transaction(
+      async (manager) => {
+        const receipt = await manager
+          .getRepository(PaymentReceiptValidations)
+          .findOne({
+            where: { id: validationId },
+            lock: { mode: 'pessimistic_write' },
+          });
+        if (!receipt) throw new NotFoundException('Comprobante no encontrado');
+        if (receipt.estado === 'PAGO_REGISTRADO') {
+          throw new ConflictException(
+            'Este pago ya se aplicó al servicio grupal; revierte el pago desde el servicio',
+          );
+        }
+        if (receipt.estado === dto.estado) return receipt;
+
+        const service = receipt.servicioId
+          ? await manager.getRepository(Servicios).findOne({
+              where: { id: receipt.servicioId },
+              relations: { empleada: true },
+            })
+          : null;
+        if (service) this.assertActorCanManageService(service, actor);
+
+        const estadoAnterior = receipt.estado ?? null;
+        const estabaConfirmado = Boolean(receipt.pagoConfirmadoAt);
+        receipt.estado = dto.estado;
+        receipt.revisadoPorUserId = actor.id;
+        receipt.revisadoAt = new Date();
+        await manager.getRepository(PaymentReceiptValidations).save(receipt);
+        if (estabaConfirmado) {
+          // Se retira la confirmacion y se libera la clave SPEI: el pago no
+          // entro, y el indice unico de claves confirmadas no debe seguir
+          // bloqueando un pago bueno con esa clave. save ignora los
+          // undefined, por eso va como UPDATE explicito a NULL.
+          await manager
+            .createQueryBuilder()
+            .update(PaymentReceiptValidations)
+            .set({
+              pagoConfirmadoAt: () => 'NULL',
+              pagoConfirmadoPorUserId: () => 'NULL',
+              pagoConfirmacionFuente: () => 'NULL',
+              idSpei: () => 'NULL',
+            })
+            .where('id = :id', { id: receipt.id })
+            .execute();
+        }
+
+        if (estabaConfirmado && service && service.serviceType !== 'grupal') {
+          if (receipt.tipoCobro === 'reserva') {
+            service.comprobantePendiente = true;
+          } else if (receipt.tipoCobro === 'final') {
+            service.cobroFinalPendiente = true;
+          }
+          await manager.getRepository(Servicios).save(service);
+        }
+
+        await manager.getRepository(PaymentReceiptEvent).save({
+          receiptId: receipt.id,
+          servicioId: receipt.servicioId ?? null,
+          estadoAnterior,
+          estadoNuevo: dto.estado,
+          nota: dto.nota?.trim() || null,
+          usuarioId: actor.id,
+        });
+        return receipt;
+      },
+    );
+  }
+
+  /**
+   * Resumen para el control de transferencias del admin: cuantos comprobantes
+   * hay por estado, cuales estan marcados o por revisar, y los ultimos cambios.
+   * Las fechas acotan por la de creacion del comprobante.
+   */
+  async receiptsControl(rango: { from?: string; to?: string }): Promise<{
+    porEstado: Array<{ estado: string; cantidad: number; monto: number }>;
+    marcados: Array<{
+      id: string;
+      servicioId: string | null;
+      estado: string;
+      monto: number | null;
+      montoEsperado: number | null;
+      cliente: string | null;
+      idSpei: string | null;
+      creadoAt: string;
+      actualizadoAt: string;
+    }>;
+    eventos: Array<{
+      id: string;
+      receiptId: string;
+      servicioId: string | null;
+      estadoAnterior: string | null;
+      estadoNuevo: string;
+      nota: string | null;
+      usuario: string | null;
+      creadoAt: string;
+    }>;
+  }> {
+    const desde = rango.from ? new Date(rango.from) : null;
+    const hasta = rango.to ? new Date(rango.to) : null;
+    if (
+      (desde && Number.isNaN(desde.getTime())) ||
+      (hasta && Number.isNaN(hasta.getTime()))
+    ) {
+      throw new BadRequestException('Rango de fechas inválido');
+    }
+    const manager = this.paymentReceiptValidationsRepository.manager;
+    const filtro = `($1::timestamptz IS NULL OR v.created_at >= $1)
+      AND ($2::timestamptz IS NULL OR v.created_at < $2)`;
+    const parametros = [desde, hasta];
+
+    const [porEstado, marcados, eventos] = await Promise.all([
+      manager.query(
+        `SELECT COALESCE(v.estado, 'SIN_ESTADO') AS estado,
+                COUNT(*)::int AS cantidad,
+                COALESCE(SUM(v.monto), 0)::float AS monto
+           FROM payment_receipt_validations v
+          WHERE ${filtro}
+          GROUP BY 1
+          ORDER BY 2 DESC`,
+        parametros,
+      ),
+      manager.query(
+        `SELECT v.id, v.servicio_id AS "servicioId", v.estado,
+                v.monto::float AS monto, v.monto_esperado::float AS "montoEsperado",
+                v.cliente_nombre AS cliente, v.id_spei AS "idSpei",
+                v.created_at AS "creadoAt", v.updated_at AS "actualizadoAt"
+           FROM payment_receipt_validations v
+          WHERE ${filtro}
+            AND v.estado IN ('DUPLICADO','REBOTADO','RECHAZADO',
+                             'PENDIENTE_REVISION','CUENTA_NO_AUTORIZADA')
+          ORDER BY v.updated_at DESC
+          LIMIT 100`,
+        parametros,
+      ),
+      manager.query(
+        `SELECT e.id, e.receipt_id AS "receiptId", e.servicio_id AS "servicioId",
+                e.estado_anterior AS "estadoAnterior", e.estado_nuevo AS "estadoNuevo",
+                e.nota, COALESCE(u.nombre, u.email) AS usuario,
+                e.created_at AS "creadoAt"
+           FROM payment_receipt_events e
+           LEFT JOIN usuarios u ON u.id = e.usuario_id
+          WHERE ($1::timestamptz IS NULL OR e.created_at >= $1)
+            AND ($2::timestamptz IS NULL OR e.created_at < $2)
+          ORDER BY e.created_at DESC
+          LIMIT 100`,
+        parametros,
+      ),
+    ]);
+    return { porEstado, marcados, eventos };
+  }
+
+  /**
    * El operador consultó un CEP en Banxico y contrastó sus datos. La IA solo
    * lee la foto: nunca debe quitar por sí misma las marcas de cobro pendiente.
    */
@@ -1142,6 +1381,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
 
             // La misma acción humana resuelve la revisión de imagen pendiente;
             // no puede quedar un botón de rechazo activo tras confirmar el pago.
+            const estadoAnterior = receipt.estado ?? null;
             if (receipt.estado === 'PENDIENTE_REVISION')
               receipt.estado = 'APROBADO';
             receipt.idSpei = key;
@@ -1157,6 +1397,14 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
             await manager
               .getRepository(PaymentReceiptValidations)
               .save(receipt);
+            await manager.getRepository(PaymentReceiptEvent).save({
+              receiptId: receipt.id,
+              servicioId: receipt.servicioId ?? null,
+              estadoAnterior,
+              estadoNuevo: 'APROBADO',
+              nota: `Pago confirmado con CEP, clave ${key}`,
+              usuarioId: actor.id,
+            });
 
             if (service.serviceType !== 'grupal') {
               if (
@@ -1184,6 +1432,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         'code' in error &&
         error.code === '23505'
       ) {
+        await this.registrarDuplicadoDetectado(validationId, key, actor);
         throw new ConflictException('Esta clave SPEI ya confirmó otro pago');
       }
       throw error;
@@ -1524,7 +1773,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           destino.direccion?.trim() ||
           `${latitud.toFixed(5)}, ${longitud.toFixed(5)}`,
         customerTransportCharge: await this.transportOperations
-          .externalLocationFee()
+          .cargoDeTransporte(latitud, longitud)
+          .then((cargo) => cargo.precio)
           .catch(() => Number(service.customerTransportCharge ?? 0)),
       };
     }
@@ -1781,6 +2031,10 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     await this.liquidationSync.syncCancelledRecord(service.id);
 
     await this.notifyServiceCancelled(service, estadoPrevio, viajesActivos);
+    await this.reabrirChatTrasCancelar(
+      service,
+      dto.note?.trim() || String(dto.reason),
+    );
 
     this.realtimeEventsService.emitToBoss(service.jefeId, {
       type: 'service_cancelled',
@@ -2146,6 +2400,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       type: 'employee_rejected_service',
       data: { serviceId: servicio.id },
     });
+    await this.reabrirChatTrasCancelar(servicio, 'modelo_no_disponible');
   }
 
   async markTransportAssigned(
@@ -3887,6 +4142,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         choferesYaNotificados: notificadosIds,
         viajeId,
       });
+      await this.avisarChoferesSinUbicacion(viajeId);
       await this.notifyNoDriversAvailable(viaje);
       return;
     }
@@ -3956,7 +4212,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         tag: `oferta-${viajeId}`,
         requireInteraction: true,
         relatedEntityId: viajeId,
-        dedupeKey: `driver:trip_offered:${viaje.servicioId}:event`,
+        dedupeKey: `driver:trip_offered:${viajeId}:${nearestDriver.id}`,
       });
     } catch (pushErr) {
       this.logger.error(
@@ -4003,6 +4259,46 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    * antes dejaba el viaje mudo sin avisar a nadie. El texto por defecto
    * mantiene el mensaje original para no cambiar el caso que ya funcionaba.
    */
+  /**
+   * Avisa a los choferes que estan libres y en jornada pero que el reparto no
+   * puede ver porque su ubicacion es vieja (portal cerrado o sin permiso).
+   *
+   * Es la causa mas comun de "no le llegan los viajes": el chofer cree que esta
+   * conectado y el reparto lo da por ilocalizable. Con un aviso por chofer y
+   * hora (la llave de dedupe) no se le insiste mientras el viaje sigue sin
+   * cubrirse. Nunca lanza: es accesorio del reparto.
+   */
+  private async avisarChoferesSinUbicacion(viajeId: string): Promise<void> {
+    try {
+      const filas: Array<{ usuario_id: string; id: string }> =
+        await this.choferesRepository.query(
+          `SELECT c.id, c.usuario_id
+             FROM choferes c
+             JOIN usuarios u ON u.id = c.usuario_id
+            WHERE c.disponible = true
+              AND u.activo = true
+              AND u.en_jornada = true
+              AND NOT ${sqlUbicacionFresca('c')}`,
+        );
+      const hora = new Date().toISOString().slice(0, 13);
+      for (const fila of filas) {
+        await this.avisar(fila.usuario_id, {
+          titulo: 'Abre tu portal para recibir viajes',
+          cuerpo:
+            'Hay un viaje sin cubrir y no podemos ver tu ubicación. Abre el portal y comparte tu ubicación.',
+          url: '/chofer/portal',
+          tag: 'ubicacion-chofer',
+          relatedEntityId: viajeId,
+          dedupeKey: `driver:abrir_portal:${fila.id}:${hora}`,
+        });
+      }
+    } catch (error) {
+      this.logger.error(
+        `No se pudo avisar a los choferes sin ubicacion reciente: ${describeError(error)}`,
+      );
+    }
+  }
+
   private async notifyNoDriversAvailable(
     viaje: Viajes,
     motivo: string = `No se encontraron choferes disponibles para el viaje de ${viaje.tipo}.`,
@@ -4560,6 +4856,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       servicio,
       textoAvisoCancelacionPorDemora(servicio.empleada?.nombreArtistico),
     );
+    await this.reabrirChatTrasCancelar(servicio, 'modelo_tardanza');
   }
 
   /**
@@ -4999,6 +5296,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     servicio.recordatoriosRegreso = 0;
     servicio.proximoRecordatorioRegresoAt = new Date(Date.now() + 5 * 60_000);
     await this.serviciosRepository.save(servicio);
+    // El primer servicio cumplido de un cliente referido cuenta para su referidor.
+    // No espera ni falla el cierre: contar un referido es accesorio.
+    void this.referrals?.alFinalizarServicio(servicio.clienteId, servicio.id);
 
     // El cierre del trabajo no cierra todavía el flujo operativo: primero hay
     // que resolver y completar el regreso. Las filas históricas sin estado

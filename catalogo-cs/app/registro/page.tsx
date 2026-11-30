@@ -5,6 +5,7 @@ import AuthShell from "@/components/cliente/AuthShell";
 import RegistroForm from "@/components/cliente/RegistroForm";
 import { getCurrentUser } from "@/lib/auth";
 import { destinoSeguroDelCliente } from "@/lib/destino-cliente";
+import { codigoDeInvitacion } from "@/lib/referidos";
 import { inicioParaRol } from "@/lib/roles";
 
 export const metadata: Metadata = {
@@ -15,9 +16,11 @@ export const metadata: Metadata = {
 export default async function RegistroPage({
   searchParams,
 }: {
-  searchParams: Promise<{ siguiente?: string }>;
+  searchParams: Promise<{ siguiente?: string; ref?: string }>;
 }) {
-  const destino = destinoSeguroDelCliente((await searchParams).siguiente);
+  const parametros = await searchParams;
+  const destino = destinoSeguroDelCliente(parametros.siguiente);
+  const codigoReferido = codigoDeInvitacion(parametros.ref);
   const usuario = await getCurrentUser();
   if (usuario) {
     redirect(
@@ -27,7 +30,7 @@ export default async function RegistroPage({
 
   return (
     <AuthShell etiqueta="Acceso exclusivo" titulo="Crear cuenta">
-      <RegistroForm siguiente={destino} />
+      <RegistroForm siguiente={destino} codigoReferido={codigoReferido} />
     </AuthShell>
   );
 }

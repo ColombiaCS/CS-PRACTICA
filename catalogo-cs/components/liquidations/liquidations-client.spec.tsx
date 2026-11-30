@@ -12,6 +12,7 @@ jest.mock("@/app/admin/liquidations/actions", () => ({
   confirmWeeklySettlement: jest.fn(),
   getActiveDrivers: jest.fn().mockResolvedValue([]),
   getDriverReport: jest.fn(),
+  getDebts: jest.fn().mockResolvedValue([]),
   getEmployeeRankingPositions: jest.fn().mockResolvedValue([]),
   getDriverRankingPositions: jest.fn().mockResolvedValue([]),
 }));
@@ -78,7 +79,7 @@ it("una confirmación tardía conserva la selección actual y confirma sólo la 
   await act(async () => { confirmation.resolve({}); });
   expect(screen.queryByText("Corte cargado: Persona QA 01")).toBeNull();
   expect(screen.getByText("Corte cargado: Persona QA 02")).toBeTruthy();
-  expect(confirmWeeklySettlement).toHaveBeenCalledWith(expect.any(String), expect.any(String), "person-1");
+  expect(confirmWeeklySettlement).toHaveBeenCalledWith(expect.any(String), expect.any(String), "person-1", 0);
 });
 
 it("consulta y confirma exactamente la semana del negocio usando la referencia del servidor", async () => {
@@ -95,7 +96,7 @@ it("consulta y confirma exactamente la semana del negocio usando la referencia d
   expect(getLiquidationEmployees).toHaveBeenCalledWith(start, end);
   expect(getLiquidationReport).toHaveBeenCalledWith(start, end, "person-1");
   fireEvent.click(await screen.findByRole("button", { name: "Confirmar liquidación semanal" }));
-  await waitFor(() => expect(confirmWeeklySettlement).toHaveBeenCalledWith(start, end, "person-1"));
+  await waitFor(() => expect(confirmWeeklySettlement).toHaveBeenCalledWith(start, end, "person-1", 0));
   fireEvent.click(screen.getByRole("button", { name: "Semana siguiente" }));
   await waitFor(() => expect(getLiquidationEmployees).toHaveBeenLastCalledWith(
     "2026-10-12T06:00:00.000Z", "2026-10-19T05:59:59.999Z",

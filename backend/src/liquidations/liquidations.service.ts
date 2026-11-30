@@ -10,7 +10,10 @@ import { DataSource, In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { Usuarios } from '../users/entities/user.entity';
 import { CreateLiquidationRecordDto } from './dto/create-liquidation-record.dto';
 import { CreateDebtDto, CreateDebtPaymentDto } from './dto/debt.dto';
-import { LiquidationPeriodQueryDto } from './dto/liquidation-query.dto';
+import {
+  ConfirmWeeklySettlementDto,
+  LiquidationPeriodQueryDto,
+} from './dto/liquidation-query.dto';
 import { UpdateLiquidationRecordDto } from './dto/update-liquidation-record.dto';
 import { LiquidationAudit } from './entities/liquidation-audit.entity';
 import { LiquidationDebt } from './entities/liquidation-debt.entity';
@@ -240,6 +243,9 @@ export class LiquidationsService {
         cashOutstanding,
         cashOffset,
         netEmployeePay,
+        // Lo que se descontó de la paga para su deuda con la empresa.
+        debtOffset: existing ? Number(existing.debtOffset) : 0,
+        debtPercentage: existing?.debtPercentage ?? 0,
         remainingCashDebt: existing
           ? Number(existing.remainingCashDebt)
           : Math.max(0, cashOutstanding - cashOffset),
@@ -352,9 +358,10 @@ export class LiquidationsService {
   }
 
   async confirmWeeklySettlement(
-    query: LiquidationPeriodQueryDto,
+    query: ConfirmWeeklySettlementDto,
     actor: Usuarios,
   ) {
+    const porcentajeADeuda = query.porcentajeADeuda ?? 0;
     if (!query.employeeId)
       throw new BadRequestException('employeeId es obligatorio');
     if (actor.rol !== 'admin')
@@ -438,16 +445,67 @@ export class LiquidationsService {
           remainingOffsetCents -= amountCents;
         }
       }
+      // La deuda con la empresa se descuenta de lo que queda despues del
+      // efectivo. Va en centavos y con un porcentaje entero: el producto se
+      // trunca hacia abajo, asi que nunca se descuenta mas de lo elegido.
+      const debts = await manager.getRepository(LiquidationDebt).find({
+        where: {
+          employeeId: query.employeeId!,
+          status: 'pending',
+          deletedAt: IsNull(),
+        },
+        relations: { payments: true },
+        order: { createdAt: 'ASC' },
+        lock: { mode: 'pessimistic_write', tables: ['liquidation_debts'] },
+      });
+      const remainingByDebt = debts.map((debt) => ({
+        debt,
+        remainingCents: Math.max(
+          0,
+          toCents(debt.amount) - this.activePaidTotal(debt.payments),
+        ),
+      }));
+      const debtBalanceCents = remainingByDebt.reduce(
+        (sum, item) => sum + item.remainingCents,
+        0,
+      );
+      const netAfterCashCents = toCents(grossEmployeePay) - cashOffsetCents;
+      const debtOffsetCents = Math.min(
+        Math.floor((netAfterCashCents * porcentajeADeuda) / 100),
+        debtBalanceCents,
+      );
+
       const settlement = await settlements.save({
         employeeId: query.employeeId!,
         weekStart,
         weekEnd,
         grossEmployeePay,
         cashOffset,
-        netEmployeePay: fromCents(toCents(grossEmployeePay) - cashOffsetCents),
+        debtOffset: fromCents(debtOffsetCents),
+        debtPercentage: porcentajeADeuda,
+        netEmployeePay: fromCents(netAfterCashCents - debtOffsetCents),
         remainingCashDebt: fromCents(outstandingCents - cashOffsetCents),
         confirmedByUserId: actor.id,
       });
+      let remainingDebtOffsetCents = debtOffsetCents;
+      for (const { debt, remainingCents } of remainingByDebt) {
+        if (remainingDebtOffsetCents <= 0) break;
+        const amountCents = Math.min(remainingDebtOffsetCents, remainingCents);
+        if (amountCents <= 0) continue;
+        await manager.getRepository(LiquidationPayment).save({
+          debtId: debt.id,
+          amount: fromCents(amountCents),
+          note: `Descuento del corte ${weekStart} (${porcentajeADeuda} %)`,
+          createdByUserId: actor.id,
+          settlementId: settlement.id,
+        });
+        if (amountCents >= remainingCents) {
+          debt.status = 'paid';
+          debt.updatedAt = new Date();
+          await manager.getRepository(LiquidationDebt).save(debt);
+        }
+        remainingDebtOffsetCents -= amountCents;
+      }
       await this.auditWithManager(
         manager,
         'weekly_settlement',
@@ -531,6 +589,23 @@ export class LiquidationsService {
         }
       }
 
+      // Los abonos de deuda que este corte genero se anulan y esas deudas
+      // vuelven a quedar pendientes: la empleada no recibio ese dinero.
+      const anulados: Array<{ debt_id: string }> = await manager.query(
+        `UPDATE liquidation_payments
+            SET deleted_at = now()
+          WHERE settlement_id = $1 AND deleted_at IS NULL
+        RETURNING debt_id`,
+        [settlement.id],
+      );
+      if (anulados.length > 0) {
+        await manager.query(
+          `UPDATE liquidation_debts
+              SET status = 'pending', updated_at = now()
+            WHERE id = ANY($1::uuid[]) AND status = 'paid'`,
+          [[...new Set(anulados.map((fila) => fila.debt_id))]],
+        );
+      }
       await manager
         .getRepository(EmployeeWeeklySettlement)
         .delete({ id: settlement.id });

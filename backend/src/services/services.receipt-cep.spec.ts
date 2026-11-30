@@ -2,6 +2,7 @@ import { ServicesService } from './services.service';
 import { PaymentReceiptValidations } from './entities/payment-receipt-validation.entity';
 import { Servicios } from './entities/service.entity';
 import { AuthorizedBankAccounts } from './entities/authorized-bank-account.entity';
+import { PaymentReceiptEvent } from './entities/payment-receipt-event.entity';
 
 describe('ServicesService.confirmReceiptWithCep', () => {
   const actor = { id: 'boss-1', rol: 'admin' } as any;
@@ -61,6 +62,8 @@ describe('ServicesService.confirmReceiptWithCep', () => {
               clabe: '000000000000000000',
             }),
           };
+        if (entity === PaymentReceiptEvent)
+          return { save: jest.fn().mockResolvedValue({}) };
         throw new Error('Repositorio inesperado');
       },
     };

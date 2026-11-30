@@ -4,10 +4,13 @@ import {
   IsArray,
   IsDateString,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 import {
@@ -35,4 +38,27 @@ export class CreateChallengeDto {
   @IsOptional() @IsDateString() startsAt?: string;
 
   @IsDateString() endsAt: string;
+
+  /**
+   * Lo que el personal tiene que cumplir para desbloquear el reto. Solo el
+   * admin puede ponerlas; con condiciones el reto pide desbloqueo.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MinLength(3, { each: true })
+  @MaxLength(300, { each: true })
+  conditions?: string[];
+
+  /** Para retos de choferes: encuestas de fin de viaje que deben contestar. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1000)
+  metaEncuestas?: number;
+}
+
+export class MarkConditionDto {
+  @IsOptional() cumplida?: boolean;
 }

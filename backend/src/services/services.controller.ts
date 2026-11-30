@@ -54,6 +54,7 @@ import {
 } from '../common/swagger/api-docs.decorators';
 import { SaveBankAccountDto } from './dto/bank-account.dto';
 import { ConfirmReceiptCepDto } from './dto/confirm-receipt-cep.dto';
+import { MarkReceiptDto } from './dto/mark-receipt.dto';
 import { ExtendServiceDto } from '../employees/dto/extend-service.dto';
 import { AddPortalServiceExtraDto } from '../employees/dto/portal-service-extra.dto';
 import { AdminServiceLifecycleService } from './admin-service-lifecycle.service';
@@ -161,6 +162,26 @@ export class ServicesController {
       from,
       to,
     });
+  }
+
+  /**
+   * Control de transferencias: cuantas hay por estado y que se marco como
+   * duplicada, rebotada o rechazada. Solo el admin: es la vista para saber en
+   * que paso no cuadro el dinero.
+   */
+  @Get('receipts/control')
+  @Roles('admin')
+  receiptsControl(@Query('from') from?: string, @Query('to') to?: string) {
+    return this.servicesService.receiptsControl({ from, to });
+  }
+
+  @Patch('receipts/:validationId/mark')
+  markReceipt(
+    @Param('validationId', ParseUUIDPipe) validationId: string,
+    @Body() dto: MarkReceiptDto,
+    @Req() req: any,
+  ) {
+    return this.servicesService.markReceipt(validationId, dto, req.user);
   }
 
   @Patch('receipts/:validationId/confirm-cep')

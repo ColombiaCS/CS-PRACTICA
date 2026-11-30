@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PresetServiceLocation } from './entities/preset-service-location.entity';
 import { TransportSetting } from './entities/transport-setting.entity';
+import { ZonaTarifa } from './entities/zona-tarifa.entity';
 import { TransportOperationsController } from './transport-operations.controller';
 import { TransportOperationsService } from './transport-operations.service';
 import { EmployeeCashObligation } from './entities/employee-cash-obligation.entity';
@@ -21,6 +22,7 @@ import { Choferes } from '../drivers/entities/driver.entity';
     NotificationsModule,
     TypeOrmModule.forFeature([
       TransportSetting,
+      ZonaTarifa,
       PresetServiceLocation,
       EmployeeCashObligation,
       EmployeeCashPayment,

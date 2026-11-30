@@ -57,10 +57,17 @@ export async function confirmWeeklySettlement(
   startDate: string,
   endDate: string,
   employeeId: string,
+  /** Porcentaje de la paga que se destina a liquidar su deuda (0 a 100). */
+  porcentajeADeuda = 0,
 ) {
   const result = await apiFetch("/liquidations/weekly-settlements/confirm", {
     method: "POST",
-    body: JSON.stringify({ startDate, endDate, employeeId }),
+    body: JSON.stringify({
+      startDate,
+      endDate,
+      employeeId,
+      ...(porcentajeADeuda > 0 ? { porcentajeADeuda } : {}),
+    }),
   });
   revalidatePath("/admin/liquidations");
   return result;

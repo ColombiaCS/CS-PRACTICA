@@ -1,14 +1,24 @@
 "use client";
 
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -24,7 +34,11 @@ import {
   EyeOff,
   GripVertical,
   LayoutGrid,
+  Minus,
+  Plus,
+  Rows3,
   RotateCcw,
+  Rows4,
 } from "lucide-react";
 
 import {
@@ -37,11 +51,21 @@ import {
  * Tablero reordenable del centro de mando.
  *
  * Se eligio dnd-kit y no la rejilla completa de react-grid-layout porque el
- * proyecto es mobile-first: dnd-kit responde al dedo y al teclado, pesa un
- * tercio, y redimensionar bloques en una pantalla de telefono no aporta nada.
+ * proyecto es mobile-first: dnd-kit responde al dedo y al teclado y pesa un
+ * tercio de la alternativa.
  *
  * El modo de edicion es explicito. Con el arrastre siempre activo, un desliz
  * para hacer scroll en el movil terminaba moviendo un bloque sin querer.
+ *
+ * Cada bloque tiene tres ajustes que se guardan por administrador:
+ *  - su lugar dentro de su grupo (arrastrando su barra de movimiento),
+ *  - su ancho, en pasos de una rejilla de doce columnas,
+ *  - su nivel de detalle: resumen o completo.
+ *
+ * Mientras se edita, el contenido de los bloques no recibe clics ni arrastres
+ * (mapas, tablas con scroll, enlaces): lo unico que reacciona es la barra del
+ * bloque. Antes el mapa en vivo se quedaba con el gesto y el bloque "no se
+ * dejaba mover".
  */
 
 export type BloqueTablero = {
@@ -56,15 +80,19 @@ export type BloqueTablero = {
 /**
  * Un grupo de bloques que se reordenan entre si.
  *
- * Existen dos: la fila de indicadores y los paneles. Se separan porque son
- * piezas de tamaños incompatibles --una tarjeta de KPI metida entre dos paneles
- * anchos queda ridicula-- pero comparten un unico ajuste guardado, de modo que
- * el administrador ve un solo tablero y no dos configuraciones sueltas.
+ * Existen varios: la fila de indicadores y los paneles, por ejemplo. Se separan
+ * porque son piezas de tamaños incompatibles --una tarjeta de KPI metida entre
+ * dos paneles anchos queda ridicula-- pero comparten un unico ajuste guardado,
+ * de modo que el administrador ve un solo tablero y no varias configuraciones
+ * sueltas.
  */
 export type GrupoTablero = {
   id: string;
   bloques: BloqueTablero[];
-  /** Clases de la rejilla del grupo. */
+  /**
+   * Clases de la rejilla del grupo. De aqui se deduce el ancho por defecto de
+   * cada bloque (una rejilla de tres columnas da bloques de un tercio).
+   */
   gridClassName: string;
   /**
    * Encabezado de la zona. Se omite en los grupos que continuan la zona
@@ -85,9 +113,8 @@ export type GrupoTablero = {
  *
  * El centro de mando se partio en dos porque el analisis a fondo quedaba al
  * final de una pagina muy larga: para llegar habia que bajar pasando por todo
- * lo demas, y con el tablero personalizado ni siquiera se sabia por donde
- * andaba. Cada pestaña es una intencion distinta --operar hoy, o investigar--
- * y no dos partes de la misma lectura.
+ * lo demas. Cada pestaña es una intencion distinta --operar hoy, o
+ * investigar-- y no dos partes de la misma lectura.
  */
 export type PestanaTablero = {
   id: string;
@@ -95,6 +122,81 @@ export type PestanaTablero = {
   /** Se pinta bajo la barra, solo en las pestañas que necesitan explicarse. */
   descripcion?: string;
 };
+
+/* -------------------------------------------------------------------------- */
+/* Anchos                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** Anchos posibles en doceavos de fila: un cuarto, un tercio, la mitad, dos tercios y todo. */
+const ANCHOS = [3, 4, 6, 8, 12] as const;
+type Ancho = (typeof ANCHOS)[number];
+
+/*
+ * Las clases van escritas completas: Tailwind solo genera las que encuentra
+ * literalmente en el codigo, asi que no se pueden armar con una plantilla.
+ * En pantallas medianas nada baja de la mitad de la fila, para que un bloque
+ * de un cuarto no quede aplastado.
+ */
+const CLASE_XL: Record<Ancho, string> = {
+  3: "xl:col-span-3",
+  4: "xl:col-span-4",
+  6: "xl:col-span-6",
+  8: "xl:col-span-8",
+  12: "xl:col-span-12",
+};
+const CLASE_MD: Record<Ancho, string> = {
+  3: "md:col-span-6",
+  4: "md:col-span-6",
+  6: "md:col-span-6",
+  8: "md:col-span-12",
+  12: "md:col-span-12",
+};
+
+const ETIQUETA_DE_ANCHO: Record<Ancho, string> = {
+  3: "1/4",
+  4: "1/3",
+  6: "1/2",
+  8: "2/3",
+  12: "Todo",
+};
+
+/** El ancho valido mas cercano a un numero de doceavos. */
+function anchoCercano(valor: number): Ancho {
+  return ANCHOS.reduce((mejor, candidato) =>
+    Math.abs(candidato - valor) < Math.abs(mejor - valor) ? candidato : mejor,
+  );
+}
+
+/**
+ * Ancho por defecto de un bloque, deducido de la rejilla de su grupo.
+ *
+ * Asi cada pagina sigue declarando su rejilla como siempre y el tablero respeta
+ * el aspecto que ya tenia: con `xl:grid-cols-2` los bloques miden la mitad.
+ */
+function anchoPorDefecto(grupo: GrupoTablero, bloque: BloqueTablero): Ancho {
+  if (bloque.anchoCompleto) return 12;
+  const columnas = [...grupo.gridClassName.matchAll(/(?:^|\s)(?:(sm|md|lg|xl):)?grid-cols-(\d+)/g)];
+  const orden = ["", "sm", "md", "lg", "xl"];
+  let mayor = 1;
+  let rango = -1;
+  for (const [, prefijo = "", numero] of columnas) {
+    const posicion = orden.indexOf(prefijo);
+    if (posicion >= rango) {
+      rango = posicion;
+      mayor = Number(numero);
+    }
+  }
+  return anchoCercano(12 / Math.max(1, mayor));
+}
+
+/** Gap de la rejilla original, para no cambiar el aire entre bloques. */
+function gapDelGrupo(grupo: GrupoTablero): string {
+  return /(?:^|\s)gap-(4|5|6|8)(?:\s|$)/.exec(grupo.gridClassName)?.[0].trim() ?? "gap-4";
+}
+
+/* -------------------------------------------------------------------------- */
+/* Orden                                                                      */
+/* -------------------------------------------------------------------------- */
 
 function ordenarBloques(
   bloques: BloqueTablero[],
@@ -121,70 +223,169 @@ function ordenarBloques(
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Bloque                                                                     */
+/* -------------------------------------------------------------------------- */
+
+const botonDeBarra =
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950 text-zinc-300 transition-colors hover:border-[#C5A55A]/50 hover:text-[#E8D5A3] disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-zinc-700 disabled:hover:text-zinc-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A55A]";
+
 function BloqueArrastrable({
   bloque,
   editando,
+  ancho,
+  anchoBase,
+  resumen,
   onOcultar,
+  onAncho,
+  onDetalle,
 }: {
   bloque: BloqueTablero;
   editando: boolean;
+  ancho: Ancho;
+  anchoBase: Ancho;
+  resumen: boolean;
   onOcultar: () => void;
+  onAncho: (paso: -1 | 1) => void;
+  onDetalle: () => void;
 }) {
   const {
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
   } = useSortable({ id: bloque.id, disabled: !editando });
 
+  const indice = ANCHOS.indexOf(ancho);
+
   return (
     <div
       ref={setNodeRef}
       style={{
-        transform: CSS.Transform.toString(transform),
+        transform: CSS.Translate.toString(transform),
         transition,
-        opacity: isDragging ? 0.4 : 1,
       }}
+      data-detalle={resumen ? "resumen" : "completo"}
       className={[
-        bloque.anchoCompleto ? "col-span-full" : "",
+        "min-w-0",
+        CLASE_MD[ancho],
+        CLASE_XL[ancho],
         editando
-          ? "relative rounded-2xl outline-dashed outline-1 outline-offset-4 outline-zinc-700"
+          ? "relative rounded-2xl border border-dashed border-zinc-700 bg-black/20 p-2"
           : "",
+        // Con el bloque en el aire queda un hueco tenue en su lugar, sin saltos.
+        isDragging ? "opacity-30" : "",
       ]
         .filter(Boolean)
         .join(" ")}
     >
       {editando ? (
-        <div className="absolute -top-3 right-3 z-10 flex items-center gap-1">
+        <div className="mb-2 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5">
+          {/*
+            La barra entera es la zona de arrastre: un objetivo grande se agarra
+            con el dedo y con el cursor. `touch-none` evita que el navegador
+            robe el gesto para hacer scroll mientras se mueve.
+          */}
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...attributes}
+            {...listeners}
+            title={`Mover ${bloque.titulo}`}
+            aria-label={`Mover ${bloque.titulo}`}
+            className="flex h-9 min-w-0 flex-1 cursor-grab touch-none select-none items-center gap-2 rounded-lg border border-[#C5A55A]/40 bg-[#C5A55A]/10 px-2.5 text-left text-[#E8D5A3] active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A55A]"
+          >
+            <GripVertical className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate text-[11px] font-semibold uppercase tracking-[0.05em]">
+              {bloque.titulo}
+            </span>
+          </button>
+
+          <div
+            className="flex shrink-0 items-center gap-1"
+            role="group"
+            aria-label={`Ancho de ${bloque.titulo}`}
+          >
+            <button
+              type="button"
+              onClick={() => onAncho(-1)}
+              disabled={indice === 0}
+              title="Hacer más angosto"
+              aria-label={`Hacer más angosto ${bloque.titulo}`}
+              className={botonDeBarra}
+            >
+              <Minus className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <span
+              className="w-9 text-center text-[10px] font-bold uppercase tracking-wider text-zinc-400 tabular-nums"
+              aria-live="polite"
+            >
+              {ETIQUETA_DE_ANCHO[ancho]}
+            </span>
+            <button
+              type="button"
+              onClick={() => onAncho(1)}
+              disabled={indice === ANCHOS.length - 1}
+              title="Hacer más ancho"
+              aria-label={`Hacer más ancho ${bloque.titulo}`}
+              className={botonDeBarra}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onDetalle}
+            aria-pressed={resumen}
+            title={resumen ? "Mostrar todo el detalle" : "Mostrar solo el resumen"}
+            aria-label={
+              resumen
+                ? `Mostrar todo el detalle de ${bloque.titulo}`
+                : `Mostrar solo el resumen de ${bloque.titulo}`
+            }
+            className={`${botonDeBarra} ${resumen ? "border-[#C5A55A]/60 text-[#E8D5A3]" : ""}`}
+          >
+            {resumen ? (
+              <Rows3 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Rows4 className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={onOcultar}
             title={`Ocultar ${bloque.titulo}`}
-            className="rounded-lg border border-zinc-700 bg-zinc-950 p-1.5 text-zinc-400 transition-colors hover:text-white"
+            aria-label={`Ocultar ${bloque.titulo}`}
+            className={botonDeBarra}
           >
-            <EyeOff className="h-3.5 w-3.5" />
-          </button>
-
-          {/*
-            El asa es lo unico que inicia el arrastre. Si el bloque entero
-            fuera arrastrable, no se podria seleccionar texto ni pulsar los
-            enlaces que llevan dentro mientras se ordena.
-          */}
-          <button
-            type="button"
-            {...attributes}
-            {...listeners}
-            title={`Mover ${bloque.titulo}`}
-            className="cursor-grab rounded-lg border border-[#C5A55A]/40 bg-[#C5A55A]/10 p-1.5 text-[#E8D5A3] active:cursor-grabbing"
-          >
-            <GripVertical className="h-3.5 w-3.5" />
+            <EyeOff className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       ) : null}
 
-      {bloque.contenido}
+      {/*
+        Al editar el contenido no recibe punteros: ni el mapa ni las tablas se
+        quedan con el gesto, y un clic suelto no navega a otra pantalla.
+        `inert` ademas lo saca del orden de tabulacion.
+      */}
+      <div
+        data-bloque-cuerpo=""
+        className={editando ? "pointer-events-none select-none" : undefined}
+        inert={editando}
+      >
+        {bloque.contenido}
+      </div>
+
+      {editando && ancho !== anchoBase ? (
+        <p className="mt-1.5 text-center text-[10px] text-zinc-600">
+          Ancho personalizado
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -217,6 +418,9 @@ function EncabezadoDeZona({
   );
 }
 
+/** Espera para guardar: varios clics seguidos en el ancho son un solo guardado. */
+const ESPERA_DE_GUARDADO_MS = 500;
+
 export default function TableroPersonalizable({
   grupos,
   pestanas = [],
@@ -241,15 +445,24 @@ export default function TableroPersonalizable({
    */
   const [pestanaActiva, setPestanaActiva] = useState(pestanas[0]?.id ?? "");
   const [layout, setLayout] = useState<DashboardLayout>(
-    layoutInicial ?? { orden: bloques.map((bloque) => bloque.id), ocultos: [] },
+    layoutInicial ?? {
+      orden: bloques.map((bloque) => bloque.id),
+      ocultos: [],
+    },
   );
   const [error, setError] = useState<string | null>(null);
-  const [guardando, startTransition] = useTransition();
+  const [guardando, setGuardando] = useState(false);
+  const [arrastrando, setArrastrando] = useState<{
+    id: string;
+    titulo: string;
+    ancho: number;
+    alto: number;
+  } | null>(null);
 
   const sensors = useSensors(
-    // Un umbral corto: sin el, un toque para pulsar dentro del bloque se
+    // Un umbral corto: sin el, un toque para pulsar un boton de la barra se
     // interpreta como arrastre en pantallas tactiles.
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
@@ -264,6 +477,15 @@ export default function TableroPersonalizable({
       })),
     [grupos, layout],
   );
+
+  /** A que grupo pertenece cada bloque, para limitar el arrastre a su grupo. */
+  const grupoDeBloque = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const grupo of grupos) {
+      for (const bloque of grupo.bloques) mapa.set(bloque.id, grupo.id);
+    }
+    return mapa;
+  }, [grupos]);
 
   /*
    * Los grupos de la pestaña abierta. Un grupo sin pestaña declarada vive en la
@@ -293,27 +515,88 @@ export default function TableroPersonalizable({
     (pestana) => pestana.id === pestanaActiva,
   )?.descripcion;
 
-  const persistir = (siguiente: DashboardLayout) => {
-    setLayout(siguiente);
-    setError(null);
-    startTransition(async () => {
-      try {
-        await saveDashboardLayout(siguiente);
-      } catch {
-        setError("No se pudo guardar la disposicion. Intenta de nuevo.");
-      }
+  /* ------------------------------ guardado ------------------------------ */
+
+  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendiente = useRef<DashboardLayout | null>(null);
+
+  const guardarAhora = useCallback(async () => {
+    const siguiente = pendiente.current;
+    if (!siguiente) return;
+    pendiente.current = null;
+    setGuardando(true);
+    try {
+      await saveDashboardLayout(siguiente);
+      setError(null);
+    } catch {
+      setError("No se pudo guardar la disposición. Intenta de nuevo.");
+    } finally {
+      setGuardando(false);
+    }
+  }, []);
+
+  /*
+   * La pantalla cambia al instante y el guardado va despues, una sola vez por
+   * rafaga de cambios. Antes cada gesto lanzaba su propia peticion y la
+   * respuesta de una podia llegar tarde y pisar a la siguiente.
+   */
+  const persistir = useCallback(
+    (siguiente: DashboardLayout) => {
+      setLayout(siguiente);
+      pendiente.current = siguiente;
+      if (temporizador.current) clearTimeout(temporizador.current);
+      temporizador.current = setTimeout(() => {
+        void guardarAhora();
+      }, ESPERA_DE_GUARDADO_MS);
+    },
+    [guardarAhora],
+  );
+
+  // Si se sale de la pantalla con un cambio sin guardar, se guarda antes.
+  useEffect(
+    () => () => {
+      if (temporizador.current) clearTimeout(temporizador.current);
+      void guardarAhora();
+    },
+    [guardarAhora],
+  );
+
+  /* ------------------------------ arrastre ------------------------------ */
+
+  /*
+   * Solo compiten por el destino los bloques del mismo grupo. Con todos en la
+   * lista, el centro mas cercano a veces era un bloque de otro grupo y el gesto
+   * se descartaba sin avisar: el bloque "no se dejaba mover".
+   */
+  const colision: CollisionDetection = useCallback(
+    (args) => {
+      const grupo = grupoDeBloque.get(String(args.active.id));
+      return closestCenter({
+        ...args,
+        droppableContainers: args.droppableContainers.filter(
+          (contenedor) => grupoDeBloque.get(String(contenedor.id)) === grupo,
+        ),
+      });
+    },
+    [grupoDeBloque],
+  );
+
+  const alEmpezar = (evento: DragStartEvent) => {
+    const id = String(evento.active.id);
+    const inicial = evento.active.rect.current.initial;
+    setArrastrando({
+      id,
+      titulo: bloques.find((bloque) => bloque.id === id)?.titulo ?? "",
+      ancho: inicial?.width ?? 280,
+      alto: Math.min(inicial?.height ?? 120, 120),
     });
   };
 
   const alSoltar = (evento: DragEndEvent) => {
+    setArrastrando(null);
     const { active, over } = evento;
     if (!over || active.id === over.id) return;
 
-    /*
-     * Un bloque solo se mueve dentro de su grupo: un indicador no tiene sentido
-     * intercalado entre dos paneles anchos. Si el destino cae en otro grupo se
-     * ignora el gesto en vez de dejar el tablero descuadrado.
-     */
     const grupo = gruposOrdenados.find((candidato) =>
       candidato.visibles.some((bloque) => bloque.id === String(active.id)),
     );
@@ -347,9 +630,12 @@ export default function TableroPersonalizable({
     persistir({ ...layout, orden: ordenGlobal });
   };
 
+  /* ------------------------------ ajustes ------------------------------- */
+
   const alternarVisibilidad = (id: string) => {
     const oculto = layout.ocultos.includes(id);
     persistir({
+      ...layout,
       orden: layout.orden.includes(id) ? layout.orden : [...layout.orden, id],
       ocultos: oculto
         ? layout.ocultos.filter((otro) => otro !== id)
@@ -357,20 +643,34 @@ export default function TableroPersonalizable({
     });
   };
 
+  const cambiarAncho = (id: string, base: Ancho, paso: -1 | 1) => {
+    const actual = anchoGuardado(layout, id) ?? base;
+    const indice = ANCHOS.indexOf(actual) + paso;
+    if (indice < 0 || indice >= ANCHOS.length) return;
+    const nuevo = ANCHOS[indice];
+    const tamanos = { ...(layout.tamanos ?? {}) };
+    // Volver al ancho original borra el ajuste: queda "sin personalizar".
+    if (nuevo === base) delete tamanos[id];
+    else tamanos[id] = nuevo;
+    persistir({ ...layout, tamanos });
+  };
+
+  const alternarDetalle = (id: string) => {
+    const actual = new Set(layout.resumen ?? []);
+    if (actual.has(id)) actual.delete(id);
+    else actual.add(id);
+    persistir({ ...layout, resumen: [...actual] });
+  };
+
   const restaurar = () => {
-    const porDefecto = {
-      orden: bloques.map((bloque) => bloque.id),
-      ocultos: [],
-    };
-    setLayout(porDefecto);
+    if (temporizador.current) clearTimeout(temporizador.current);
+    pendiente.current = null;
+    setLayout({ orden: bloques.map((bloque) => bloque.id), ocultos: [] });
     setError(null);
-    startTransition(async () => {
-      try {
-        await resetDashboardLayout();
-      } catch {
-        setError("No se pudo restaurar el tablero.");
-      }
-    });
+    setGuardando(true);
+    resetDashboardLayout()
+      .catch(() => setError("No se pudo restaurar el tablero."))
+      .finally(() => setGuardando(false));
   };
 
   return (
@@ -402,7 +702,9 @@ export default function TableroPersonalizable({
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {error ? (
-            <span className="text-[11px] text-red-400">{error}</span>
+            <span role="alert" className="text-[11px] text-red-400">
+              {error}
+            </span>
           ) : guardando ? (
             <span className="text-[11px] text-zinc-500">Guardando</span>
           ) : null}
@@ -420,7 +722,14 @@ export default function TableroPersonalizable({
 
           <button
             type="button"
-            onClick={() => setEditando((actual) => !actual)}
+            onClick={() => {
+              setEditando((actual) => !actual);
+              // Al terminar de editar se guarda sin esperar al temporizador.
+              if (editando) {
+                if (temporizador.current) clearTimeout(temporizador.current);
+                void guardarAhora();
+              }
+            }}
             className={`flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.05em] transition-colors ${
               editando
                 ? "border-[#C5A55A] bg-[#C5A55A] text-black"
@@ -448,6 +757,14 @@ export default function TableroPersonalizable({
         </p>
       ) : null}
 
+      {editando ? (
+        <p className="-mt-2 rounded-xl border border-zinc-800 bg-black/40 px-4 py-3 text-[12px] leading-relaxed text-zinc-400">
+          Arrastra la barra dorada de cada bloque para moverlo dentro de su zona.
+          Con los botones más y menos cambias su ancho, y con el último de la
+          barra eliges entre mostrar solo el resumen o todo el detalle.
+        </p>
+      ) : null}
+
       {editando && ocultos.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-800 bg-black/40 px-4 py-3">
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500">
@@ -458,7 +775,7 @@ export default function TableroPersonalizable({
               key={bloque.id}
               type="button"
               onClick={() => alternarVisibilidad(bloque.id)}
-              className="flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-[11px] text-zinc-400 transition-colors hover:border-[#C5A55A]/40 hover:text-[#E8D5A3]"
+              className="flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1 text-[11px] text-zinc-400 transition-colors hover:border-[#C5A55A]/40 hover:text-[#E8D5A3]"
             >
               <Eye className="h-3 w-3" />
               {bloque.titulo}
@@ -469,8 +786,10 @@ export default function TableroPersonalizable({
 
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCenter}
+        collisionDetection={colision}
+        onDragStart={alEmpezar}
         onDragEnd={alSoltar}
+        onDragCancel={() => setArrastrando(null)}
       >
         {gruposVisibles.map((grupo) => {
           if (grupo.visibles.length === 0) return null;
@@ -488,20 +807,49 @@ export default function TableroPersonalizable({
                 items={grupo.visibles.map((bloque) => bloque.id)}
                 strategy={rectSortingStrategy}
               >
-                <div className={grupo.gridClassName}>
-                  {grupo.visibles.map((bloque) => (
-                    <BloqueArrastrable
-                      key={bloque.id}
-                      bloque={bloque}
-                      editando={editando}
-                      onOcultar={() => alternarVisibilidad(bloque.id)}
-                    />
-                  ))}
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-12 ${gapDelGrupo(grupo)}`}
+                >
+                  {grupo.visibles.map((bloque) => {
+                    const base = anchoPorDefecto(grupo, bloque);
+                    return (
+                      <BloqueArrastrable
+                        key={bloque.id}
+                        bloque={bloque}
+                        editando={editando}
+                        ancho={anchoGuardado(layout, bloque.id) ?? base}
+                        anchoBase={base}
+                        resumen={layout.resumen?.includes(bloque.id) ?? false}
+                        onOcultar={() => alternarVisibilidad(bloque.id)}
+                        onAncho={(paso) => cambiarAncho(bloque.id, base, paso)}
+                        onDetalle={() => alternarDetalle(bloque.id)}
+                      />
+                    );
+                  })}
                 </div>
               </SortableContext>
             </div>
           );
         })}
+
+        {/*
+          Lo que acompana al cursor es una ficha ligera y no el bloque entero:
+          mover un mapa o una tabla de cientos de filas a cada fotograma es lo
+          que hacia el arrastre pesado y entrecortado.
+        */}
+        <DragOverlay dropAnimation={{ duration: 180, easing: "ease-out" }}>
+          {arrastrando ? (
+            <div
+              style={{ width: arrastrando.ancho, height: arrastrando.alto }}
+              className="flex cursor-grabbing items-center gap-2 rounded-2xl border border-[#C5A55A] bg-zinc-950/95 px-4 text-[#E8D5A3] shadow-2xl shadow-black/60"
+            >
+              <GripVertical className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate font-heading text-sm font-semibold">
+                {arrastrando.titulo}
+              </span>
+            </div>
+          ) : null}
+        </DragOverlay>
       </DndContext>
 
       {!hayVisibles ? (
@@ -512,4 +860,10 @@ export default function TableroPersonalizable({
       ) : null}
     </div>
   );
+}
+
+/** El ancho guardado de un bloque, si es uno de los permitidos. */
+function anchoGuardado(layout: DashboardLayout, id: string): Ancho | null {
+  const valor = layout.tamanos?.[id];
+  return ANCHOS.find((ancho) => ancho === valor) ?? null;
 }

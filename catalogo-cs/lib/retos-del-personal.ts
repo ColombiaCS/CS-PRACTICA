@@ -27,6 +27,12 @@ export type RetoDelPersonal = {
   miValor: number;
   gane: boolean;
   top: PuestoDelTop[];
+  /** Con condiciones el reto sigue bloqueado hasta que el admin lo desbloquea. */
+  requiereDesbloqueo?: boolean;
+  desbloqueado?: boolean;
+  condiciones?: { texto: string; cumplida: boolean }[];
+  /** Choferes: encuestas de viaje contestadas frente a la meta del reto. */
+  encuestas?: { respondidas: number; meta: number } | null;
 };
 
 export const ETIQUETA_DE_METRICA: Record<MetricaDeReto, string> = {
