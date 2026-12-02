@@ -23,7 +23,10 @@ import {
   getGodEyeActorsAction,
 } from "@/lib/actions/god-eye";
 import { getPendingAppeals } from "@/lib/actions/discipline";
-import { getWeeklySummary } from "@/app/admin/liquidations/actions";
+import {
+  getDebtSummary,
+  getWeeklySummary,
+} from "@/app/admin/liquidations/actions";
 import { getServices } from "@/lib/data/services";
 import { getConciliacion } from "@/lib/data/conciliacion";
 import { getControlDeTransferencias } from "@/lib/data/transferencias";
@@ -49,6 +52,7 @@ const OVERVIEW_VACIO = {
     pendingReceipts: 0,
     recentNegativeRatings: 0,
     cashInStreet: 0,
+    cashInStreetProvisional: 0,
     activeSanctions: 0,
     pendingAppeals: 0,
     pendingReports: 0,
@@ -74,6 +78,7 @@ export default async function DashboardPage() {
     appeals,
     services,
     summary,
+    deuda,
     offDuty,
     layout,
     mapEmployees,
@@ -90,6 +95,7 @@ export default async function DashboardPage() {
     optionalSource(getPendingAppeals(), [], contexto),
     optionalSource(getServices(), [], contexto),
     optionalSource(getWeeklySummary(startDate, endDate), [], contexto),
+    optionalSource(getDebtSummary(), null, contexto),
     optionalSource(getOffDutyStaff(), [], contexto),
     // Sin disposicion guardada se usa el orden por defecto, no un tablero vacio.
     optionalSource(getDashboardLayout(), null, contexto),
@@ -117,6 +123,7 @@ export default async function DashboardPage() {
   const semana = bloquesDeSemanaEnCurso({
     services: services ?? [],
     summary: summary ?? [],
+    deuda,
     startDate,
     endDate,
   });

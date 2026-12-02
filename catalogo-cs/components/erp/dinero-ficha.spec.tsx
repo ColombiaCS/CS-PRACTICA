@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import DineroFicha from "./dinero-ficha";
 import type { EmployeeMoneyDetail } from "./dinero/types";
 
@@ -86,5 +86,23 @@ describe("DineroFicha en modo lectura", () => {
       <DineroFicha detalle={detalle("preview")} startDate="2026-11-16" endDate="2026-11-22" esAdmin />,
     );
     expect(screen.getByRole("button", { name: /Marcar como pagada/ })).toBeTruthy();
+  });
+});
+
+describe("DineroFicha ante un fallo de la accion", () => {
+  it("muestra el mensaje en espanol que devolvio el servidor en vez de uno generico", async () => {
+    const { marcarComoPagada } = jest.requireMock("@/app/admin/dinero/actions");
+    const { toast } = jest.requireMock("sonner");
+    marcarComoPagada.mockResolvedValueOnce({
+      falloDeAccion: "El abono supera el saldo pendiente",
+    });
+    render(
+      <DineroFicha detalle={detalle("preview")} startDate="2026-11-16" endDate="2026-11-22" esAdmin />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Marcar como pagada/ }));
+    });
+    expect(toast.error).toHaveBeenCalledWith("El abono supera el saldo pendiente");
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });

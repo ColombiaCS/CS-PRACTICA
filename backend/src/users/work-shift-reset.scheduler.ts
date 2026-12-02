@@ -14,6 +14,13 @@ import { APP_TIME_ZONE } from '../common/locale';
 /** Se revisa cada quince minutos; el corte real lo decide la fecha, no el reloj. */
 const INTERVALO_MS = 15 * 60 * 1000;
 
+/**
+ * Roles que tienen jornada. El auditor y el cliente no operan: el auditor nace
+ * con `en_jornada` false y el barrido lo devolvia a true al arrancar el
+ * backend, dejandolo "dentro de jornada" sin que nadie lo hubiera abierto.
+ */
+const ROLES_CON_JORNADA = ['admin', 'jefe', 'empleada', 'chofer'];
+
 /** Primer barrido poco despues de arrancar, sin competir con el arranque. */
 const RETRASO_INICIAL_MS = 90_000;
 
@@ -82,13 +89,14 @@ export class WorkShiftResetScheduler implements OnModuleInit, OnModuleDestroy {
           SET en_jornada = true
         WHERE en_jornada = false
           AND activo = true
+          AND rol::text = ANY($2)
           AND (
             jornada_actualizada_at IS NULL
             OR (jornada_actualizada_at AT TIME ZONE $1)::date
                < (now() AT TIME ZONE $1)::date
           )
         RETURNING id`,
-      [APP_TIME_ZONE],
+      [APP_TIME_ZONE, ROLES_CON_JORNADA],
     );
 
     /*

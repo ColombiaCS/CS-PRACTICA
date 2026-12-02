@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { esFallo } from "@/lib/fallo-de-accion";
 
 import {
   Empty,
@@ -88,7 +89,11 @@ export default function PanelEfectivo({
     }
     iniciar(async () => {
       try {
-        await registrarEfectivo(employeeId, cantidad, nota.trim() || undefined);
+        const resultado = await registrarEfectivo(employeeId, cantidad, nota.trim() || undefined);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         setMonto("");
         setNota("");
         toast.success(`Registrados ${formatCurrency(cantidad)} en efectivo`);
@@ -103,7 +108,11 @@ export default function PanelEfectivo({
   function deshacer(paymentId: string) {
     iniciar(async () => {
       try {
-        await deshacerEfectivo(paymentId, employeeId);
+        const resultado = await deshacerEfectivo(paymentId, employeeId);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         setConfirmando(null);
         toast.success("Abono deshecho: el efectivo vuelve a estar pendiente");
       } catch (error) {
@@ -117,7 +126,11 @@ export default function PanelEfectivo({
   function cerrar(id: string) {
     iniciar(async () => {
       try {
-        await cerrarObligacion(id, employeeId);
+        const resultado = await cerrarObligacion(id, employeeId);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         toast.success("Entrega cerrada");
       } catch (error) {
         toast.error(

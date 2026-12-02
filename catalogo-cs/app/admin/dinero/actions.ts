@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { apiFetch } from "@/lib/api-server";
+import { isRedirectError } from "@/lib/auth";
+import type { FalloDeAccion } from "@/lib/fallo-de-accion";
 import type {
   EmployeeMoneyDetail,
   MoneyOverviewRow,
@@ -29,6 +31,25 @@ const RUTAS_DE_DINERO = [
 function refrescarDinero(employeeId?: string) {
   for (const ruta of RUTAS_DE_DINERO) revalidatePath(ruta);
   if (employeeId) revalidatePath(`/admin/dinero/${employeeId}`);
+}
+
+/**
+ * Ejecuta una mutacion y devuelve su fallo como valor (ver `FalloDeAccion`).
+ * Las redirecciones de sesion se reemiten: `apiFetch` corta la sesion con ellas.
+ */
+async function capturar<T>(
+  operacion: () => Promise<T>,
+  porDefecto: string,
+): Promise<T | FalloDeAccion> {
+  try {
+    return await operacion();
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      falloDeAccion:
+        error instanceof Error && error.message ? error.message : porDefecto,
+    };
+  }
 }
 
 const periodo = (startDate: string, endDate: string) =>
@@ -64,12 +85,14 @@ export async function registrarEfectivo(
   amount: number,
   note?: string,
 ) {
-  const resultado = await apiFetch("/transport-operations/cash-payments", {
-    method: "POST",
-    body: JSON.stringify({ employeeId, amount, note }),
-  });
-  refrescarDinero(employeeId);
-  return resultado;
+  return capturar(async () => {
+    const resultado = await apiFetch("/transport-operations/cash-payments", {
+      method: "POST",
+      body: JSON.stringify({ employeeId, amount, note }),
+    });
+    refrescarDinero(employeeId);
+    return resultado;
+  }, "No se pudo registrar la entrega");
 }
 
 /**
@@ -85,21 +108,25 @@ export async function deshacerEfectivo(
   employeeId: string,
   reason?: string,
 ) {
-  const resultado = await apiFetch(
-    `/transport-operations/cash-payments/${paymentId}/revert`,
-    { method: "POST", body: JSON.stringify({ reason }) },
-  );
-  refrescarDinero(employeeId);
-  return resultado;
+  return capturar(async () => {
+    const resultado = await apiFetch(
+      `/transport-operations/cash-payments/${paymentId}/revert`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+    );
+    refrescarDinero(employeeId);
+    return resultado;
+  }, "No se pudo deshacer el abono");
 }
 
 export async function cerrarObligacion(id: string, employeeId: string) {
-  const resultado = await apiFetch(
-    `/transport-operations/cash-obligations/${id}/close`,
-    { method: "POST" },
-  );
-  refrescarDinero(employeeId);
-  return resultado;
+  return capturar(async () => {
+    const resultado = await apiFetch(
+      `/transport-operations/cash-obligations/${id}/close`,
+      { method: "POST" },
+    );
+    refrescarDinero(employeeId);
+    return resultado;
+  }, "No se pudo cerrar la entrega");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -112,12 +139,14 @@ export async function marcarComoPagada(
   startDate: string,
   endDate: string,
 ) {
-  const resultado = await apiFetch("/liquidations/weekly-settlements/confirm", {
-    method: "POST",
-    body: JSON.stringify({ employeeId, startDate, endDate }),
-  });
-  refrescarDinero(employeeId);
-  return resultado;
+  return capturar(async () => {
+    const resultado = await apiFetch("/liquidations/weekly-settlements/confirm", {
+      method: "POST",
+      body: JSON.stringify({ employeeId, startDate, endDate }),
+    });
+    refrescarDinero(employeeId);
+    return resultado;
+  }, "No se pudo liquidar");
 }
 
 /**
@@ -134,12 +163,14 @@ export async function deshacerLiquidacion(
   endDate: string,
   reason?: string,
 ) {
-  const resultado = await apiFetch("/liquidations/weekly-settlements/undo", {
-    method: "POST",
-    body: JSON.stringify({ employeeId, startDate, endDate, reason }),
-  });
-  refrescarDinero(employeeId);
-  return resultado;
+  return capturar(async () => {
+    const resultado = await apiFetch("/liquidations/weekly-settlements/undo", {
+      method: "POST",
+      body: JSON.stringify({ employeeId, startDate, endDate, reason }),
+    });
+    refrescarDinero(employeeId);
+    return resultado;
+  }, "No se pudo deshacer la liquidación");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -151,21 +182,25 @@ export async function crearDeuda(
   amount: number,
   description: string,
 ) {
-  const deuda = await apiFetch(
-    `/liquidations/employees/${employeeId}/debts`,
-    { method: "POST", body: JSON.stringify({ amount, description }) },
-  );
-  refrescarDinero(employeeId);
-  return deuda;
+  return capturar(async () => {
+    const deuda = await apiFetch(
+      `/liquidations/employees/${employeeId}/debts`,
+      { method: "POST", body: JSON.stringify({ amount, description }) },
+    );
+    refrescarDinero(employeeId);
+    return deuda;
+  }, "No se pudo registrar la deuda");
 }
 
 /** Deshace el alta de una deuda. El backend la marca, no la borra. */
 export async function deshacerDeuda(employeeId: string, debtId: string) {
-  await apiFetch<void>(
-    `/liquidations/employees/${employeeId}/debts/${debtId}`,
-    { method: "DELETE" },
-  );
-  refrescarDinero(employeeId);
+  return capturar(async () => {
+    await apiFetch<void>(
+      `/liquidations/employees/${employeeId}/debts/${debtId}`,
+      { method: "DELETE" },
+    );
+    refrescarDinero(employeeId);
+  }, "No se pudo deshacer la deuda");
 }
 
 export async function abonarDeuda(
@@ -174,12 +209,14 @@ export async function abonarDeuda(
   amount: number,
   note?: string,
 ) {
-  const deuda = await apiFetch(
-    `/liquidations/employees/${employeeId}/debts/${debtId}/payments`,
-    { method: "POST", body: JSON.stringify({ amount, note }) },
-  );
-  refrescarDinero(employeeId);
-  return deuda;
+  return capturar(async () => {
+    const deuda = await apiFetch(
+      `/liquidations/employees/${employeeId}/debts/${debtId}/payments`,
+      { method: "POST", body: JSON.stringify({ amount, note }) },
+    );
+    refrescarDinero(employeeId);
+    return deuda;
+  }, "No se pudo abonar");
 }
 
 /** Deshace un abono a una deuda. */
@@ -188,9 +225,11 @@ export async function deshacerAbono(
   debtId: string,
   paymentId: string,
 ) {
-  await apiFetch<void>(
-    `/liquidations/employees/${employeeId}/debts/${debtId}/payments/${paymentId}`,
-    { method: "DELETE" },
-  );
-  refrescarDinero(employeeId);
+  return capturar(async () => {
+    await apiFetch<void>(
+      `/liquidations/employees/${employeeId}/debts/${debtId}/payments/${paymentId}`,
+      { method: "DELETE" },
+    );
+    refrescarDinero(employeeId);
+  }, "No se pudo deshacer el abono");
 }

@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api-server";
 import type {
   CreateDebtInput,
   CreatePaymentInput,
+  DebtSummary,
   DebtWithEmployee,
   DriverLiquidationDriver,
   DriverLiquidationReport,
@@ -41,6 +42,14 @@ export async function getWeeklySummary(startDate: string, endDate: string) {
   return await apiFetch<WeeklySettlementSummary[]>(
     `/liquidations/weekly-summary?${periodParams(startDate, endDate)}`,
   );
+}
+
+/**
+ * Deuda pendiente del personal, la misma cuenta que /admin/dinero. No sale del
+ * corte: quien no trabajo esta semana y arrastra deuda no tiene fila ahi.
+ */
+export async function getDebtSummary() {
+  return await apiFetch<DebtSummary>("/liquidations/debt-summary");
 }
 
 export async function getLiquidationReport(

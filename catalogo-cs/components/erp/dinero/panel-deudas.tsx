@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { esFallo } from "@/lib/fallo-de-accion";
 
 import { Panel, StatusBadge } from "@/components/erp/primitives";
 import { formatCurrency, formatDate } from "@/lib/calculations";
@@ -57,7 +58,11 @@ export default function PanelDeudas({
     }
     iniciar(async () => {
       try {
-        await crearDeuda(employeeId, cantidad, descripcion.trim());
+        const resultado = await crearDeuda(employeeId, cantidad, descripcion.trim());
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         setMonto("");
         setDescripcion("");
         toast.success("Deuda registrada");
@@ -77,7 +82,11 @@ export default function PanelDeudas({
     }
     iniciar(async () => {
       try {
-        await abonarDeuda(employeeId, debtId, cantidad);
+        const resultado = await abonarDeuda(employeeId, debtId, cantidad);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         setAbonos((previo) => ({ ...previo, [debtId]: "" }));
         toast.success(`Abonados ${formatCurrency(cantidad)}`);
       } catch (error) {
@@ -91,7 +100,11 @@ export default function PanelDeudas({
   function quitarDeuda(debtId: string) {
     iniciar(async () => {
       try {
-        await deshacerDeuda(employeeId, debtId);
+        const resultado = await deshacerDeuda(employeeId, debtId);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         setConfirmando(null);
         toast.success("Deuda deshecha");
       } catch (error) {
@@ -105,7 +118,11 @@ export default function PanelDeudas({
   function quitarAbono(debtId: string, paymentId: string) {
     iniciar(async () => {
       try {
-        await deshacerAbono(employeeId, debtId, paymentId);
+        const resultado = await deshacerAbono(employeeId, debtId, paymentId);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         toast.success("Abono deshecho");
       } catch (error) {
         toast.error(

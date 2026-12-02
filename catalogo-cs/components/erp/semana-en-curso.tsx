@@ -6,7 +6,10 @@ import { Panel, StatusBadge } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
 import { APP_TIME_ZONE } from "@/lib/locale";
 import type { Service } from "@/lib/types";
-import type { WeeklySettlementSummary } from "@/components/liquidations/types";
+import type {
+  DebtSummary,
+  WeeklySettlementSummary,
+} from "@/components/liquidations/types";
 import type { BloqueTablero } from "@/components/erp/tablero-personalizable";
 
 /**
@@ -94,11 +97,14 @@ function acumularModelo(
 export function bloquesDeSemanaEnCurso({
   services,
   summary,
+  deuda,
   startDate,
   endDate,
 }: {
   services: Service[];
   summary: WeeklySettlementSummary[];
+  /** Deuda pendiente de /admin/dinero; el corte solo sabe de lo que dejo cada confirmacion. */
+  deuda?: DebtSummary | null;
   startDate: string;
   endDate: string;
 }): BloqueTablero[] {
@@ -202,10 +208,6 @@ export function bloquesDeSemanaEnCurso({
   /* Cierre semanal: cuantos cortes estan confirmados y que falta por pagar. */
   const confirmadas = summary.filter((row) => row.status === "confirmed").length;
   const netoAPagar = summary.reduce((s, row) => s + num(row.netEmployeePay), 0);
-  const deudaRemanente = summary.reduce(
-    (s, row) => s + num(row.remainingCashDebt),
-    0,
-  );
   const efectivoPendiente = summary.reduce(
     (s, row) => s + num(row.cashOutstanding),
     0,
@@ -393,7 +395,7 @@ export function bloquesDeSemanaEnCurso({
               {[
                 { label: "Neto a pagar", valor: netoAPagar },
                 { label: "Efectivo por recaudar", valor: efectivoPendiente },
-                { label: "Deuda remanente", valor: deudaRemanente },
+                { label: "Deuda pendiente", valor: deuda?.total ?? 0 },
               ].map((fila) => (
                 <div
                   key={fila.label}

@@ -42,6 +42,7 @@ import {
 import { EmployeeWeeklySettlement } from './entities/employee-weekly-settlement.entity';
 import { LiquidationsRepository } from './liquidations.repository';
 import { fromCents, toCents } from '../common/money';
+import { deudaVivaPorEmpleada } from './debt-balance';
 import { fechaDelNegocio } from '../common/locale';
 import {
   esAuditor,
@@ -735,6 +736,37 @@ export class LiquidationsService {
           }
         : null,
     }));
+  }
+
+  /**
+   * Deuda pendiente total del personal que el actor puede ver.
+   *
+   * Alimenta la tarjeta del corte semanal con la misma cuenta que /admin/dinero
+   * (`deudaVivaPorEmpleada`) y el mismo alcance que la cartera. No sale de las
+   * filas del corte: quien no trabajo esta semana y arrastra deuda no tiene
+   * fila ahi, y la tarjeta decia 0 mientras la cartera sumaba miles.
+   */
+  async resumenDeudaPendiente(actor: Usuarios) {
+    const debts = await this.debts.find({
+      where: { deletedAt: IsNull(), status: 'pending' },
+      relations: { payments: true, employee: true },
+    });
+    const visibles = debts.filter(
+      (debt) =>
+        veTodoElDinero(actor) ||
+        (actor.rol === 'jefe' &&
+          [debt.employee?.jefeId, debt.employee?.jefeSecundarioId].includes(
+            actor.id,
+          )),
+    );
+    const porEmpleada = deudaVivaPorEmpleada(visibles);
+    let total = 0;
+    let empleadas = 0;
+    for (const cents of porEmpleada.values()) {
+      total += cents;
+      if (cents > 0) empleadas += 1;
+    }
+    return { total: fromCents(total), empleadas };
   }
 
   async createDebt(employeeId: string, dto: CreateDebtDto, actor: Usuarios) {

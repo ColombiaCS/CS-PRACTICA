@@ -1,5 +1,6 @@
 "use client";
 
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import {
   useCallback,
   useEffect,
@@ -1406,9 +1407,10 @@ function ServiceCard({
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C5A55A]">
             Notas internas
           </p>
-          <p className="mt-1 whitespace-pre-wrap text-sm text-zinc-300">
-            {service.notasJefe}
-          </p>
+          <NotaTruncada
+            texto={service.notasJefe}
+            className="mt-1 text-sm text-zinc-300"
+          />
         </div>
       )}
       <ReceiptEvidenceList service={service} />
@@ -1664,9 +1666,10 @@ function HistoryList({
                       <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#C5A55A]">
                         Notas internas
                       </p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-zinc-300">
-                        {service.notasJefe}
-                      </p>
+                      <NotaTruncada
+                        texto={service.notasJefe}
+                        className="mt-1 text-sm text-zinc-300"
+                      />
                     </div>
                   )}
                   <ServiceRating service={service} />

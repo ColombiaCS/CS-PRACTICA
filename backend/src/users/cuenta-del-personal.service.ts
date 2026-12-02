@@ -139,6 +139,14 @@ export class CuentaDelPersonalService {
       );
     }
 
+    return this.obtenerPerfil(usuarioId);
+  }
+
+  /**
+   * Perfil propio. Existe porque `GET /users/me` caia en `GET /users/:id` con
+   * id "me" y Postgres respondia 400 "Database Error" por el cast a uuid.
+   */
+  async obtenerPerfil(usuarioId: string): Promise<PerfilDelPersonal> {
     const perfil = await this.usuariosRepository.findOne({
       where: { id: usuarioId, rol: In([...ROLES_DEL_PERSONAL]) },
       select: {

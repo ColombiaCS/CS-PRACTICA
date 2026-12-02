@@ -123,6 +123,18 @@ export class UsersController {
     await this.cuentaDelPersonal.cambiarPassword(actor.id, sesion, dto);
   }
 
+  /**
+   * Perfil propio. Va antes de `@Get(':id')`, o "me" se lee como un id. El
+   * auditor tambien lo lee: es de solo lectura, no de ciego.
+   */
+  @Get('me')
+  @ApiOperation({ summary: 'Leer el perfil propio' })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'jefe', 'empleada', 'chofer', 'auditor')
+  miPerfil(@GetUser() actor: Usuarios): Promise<PerfilDelPersonal> {
+    return this.cuentaDelPersonal.obtenerPerfil(actor.id);
+  }
+
   /** Nombre, apellido y telefono propios; nunca email, rol ni `activo`. */
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Patch('me')

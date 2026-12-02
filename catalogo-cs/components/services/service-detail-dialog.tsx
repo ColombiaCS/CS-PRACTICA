@@ -1,5 +1,6 @@
 "use client";
 
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import { useEffect, useId, useState } from "react";
 import {
   Ban,
@@ -768,9 +769,10 @@ export default function ServiceDetailDialog({
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                         Instrucciones del Cliente
                       </p>
-                      <p className="mt-1 text-sm text-zinc-200 whitespace-pre-wrap">
-                        {service.notas}
-                      </p>
+                      <NotaTruncada
+                        texto={service.notas}
+                        className="mt-1 text-sm text-zinc-200"
+                      />
                     </div>
                   )}
                   {service.notasJefe && (
@@ -778,9 +780,10 @@ export default function ServiceDetailDialog({
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[#C5A55A]">
                         Notas Internas
                       </p>
-                      <p className="mt-1 text-sm text-zinc-200 whitespace-pre-wrap">
-                        {service.notasJefe}
-                      </p>
+                      <NotaTruncada
+                        texto={service.notasJefe}
+                        className="mt-1 text-sm text-zinc-200"
+                      />
                     </div>
                   )}
                 </div>

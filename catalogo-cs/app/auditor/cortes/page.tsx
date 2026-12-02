@@ -5,7 +5,10 @@ import { optionalSource } from "@/lib/optional-source";
 import { ErpPageHeader } from "@/components/erp/primitives";
 import CorteSemanal from "@/components/erp/corte-semanal";
 import LiquidationsClient from "@/components/liquidations/liquidations-client";
-import { getWeeklySummary } from "@/app/admin/liquidations/actions";
+import {
+  getDebtSummary,
+  getWeeklySummary,
+} from "@/app/admin/liquidations/actions";
 import { getOperationalWeekPeriod } from "@/lib/week-range";
 
 export const dynamic = "force-dynamic";
@@ -24,11 +27,14 @@ export default async function CortesAuditorPage() {
   const reference = new Date();
   const { startDate, endDate, start, end } = getOperationalWeekPeriod(reference);
 
-  const summary = await optionalSource(
-    getWeeklySummary(start.toISOString(), end.toISOString()),
-    [],
-    "el corte semanal del auditor",
-  );
+  const [summary, deuda] = await Promise.all([
+    optionalSource(
+      getWeeklySummary(start.toISOString(), end.toISOString()),
+      [],
+      "el corte semanal del auditor",
+    ),
+    optionalSource(getDebtSummary(), null, "la deuda pendiente del auditor"),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -39,6 +45,7 @@ export default async function CortesAuditorPage() {
 
       <CorteSemanal
         summary={summary ?? []}
+        deuda={deuda}
         startDate={startDate}
         endDate={endDate}
         rutaBase="/auditor"

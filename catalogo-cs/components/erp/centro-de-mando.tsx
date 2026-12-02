@@ -398,7 +398,13 @@ export function bloquesDeCentroDeMando({
           value={formatCurrency(metrics.cashInStreet)}
           footnote={
             metrics.cashInStreet > 0 ? (
-              <Down>Pendiente de conciliar</Down>
+              <Down>
+                {metrics.cashInStreetProvisional > 0
+                  ? `Pendiente de conciliar - Provisional: ${formatCurrency(metrics.cashInStreetProvisional)}`
+                  : "Pendiente de conciliar"}
+              </Down>
+            ) : metrics.cashInStreetProvisional > 0 ? (
+              `Provisional: ${formatCurrency(metrics.cashInStreetProvisional)}`
             ) : (
               "Todo conciliado"
             )

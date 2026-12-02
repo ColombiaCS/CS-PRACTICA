@@ -142,6 +142,12 @@ export interface WeeklySettlementSummary {
   confirmedAt: string | null;
 }
 
+/** Respuesta de GET /liquidations/debt-summary: la deuda pendiente de /admin/dinero. */
+export interface DebtSummary {
+  total: number;
+  empleadas: number;
+}
+
 /** Deuda tal como la devuelve GET /liquidations/debts, con la empleada resuelta. */
 export interface DebtWithEmployee extends LiquidationDebt {
   employee: { id: string; name: string; realName: string } | null;

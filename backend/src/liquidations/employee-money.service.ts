@@ -14,6 +14,7 @@ import { EmployeeWeeklySettlement } from './entities/employee-weekly-settlement.
 import { LiquidationDebt } from './entities/liquidation-debt.entity';
 import { LiquidationRecord } from './entities/liquidation-record.entity';
 import { calculateCut } from './liquidation-calculator';
+import { deudaVivaPorEmpleada } from './debt-balance';
 import { LiquidationsService } from './liquidations.service';
 
 /** Cuantos periodos hacia atras dibuja la tendencia de la ficha. */
@@ -89,18 +90,7 @@ export class EmployeeMoneyService {
       relations: { payments: true },
     });
 
-    const porEmpleada = new Map<string, number>();
-    for (const deuda of deudas) {
-      const abonado = (deuda.payments ?? [])
-        .filter((pago) => !pago.deletedAt)
-        .reduce((suma, pago) => suma + toCents(pago.amount), 0);
-      const vivo = Math.max(0, toCents(deuda.amount) - abonado);
-      porEmpleada.set(
-        deuda.employeeId,
-        (porEmpleada.get(deuda.employeeId) ?? 0) + vivo,
-      );
-    }
-    return porEmpleada;
+    return deudaVivaPorEmpleada(deudas);
   }
 
   /** Efectivo cobrado al cliente que la empleada todavia no ha entregado. */

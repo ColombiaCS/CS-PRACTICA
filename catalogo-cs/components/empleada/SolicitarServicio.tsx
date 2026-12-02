@@ -90,6 +90,9 @@ export default function SolicitarServicio() {
   const [cliente, setCliente] = useState("");
   const [ubicacion, setUbicacion] = useState("");
   const [motivo, setMotivo] = useState("");
+  // Aviso junto al campo: el toast dura poco y a 500 px quedaba bajo el dialogo,
+  // y con el formulario sin enviar nada nadie sabia que faltaba el motivo (MAN-03).
+  const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!abierto || opciones) return;
@@ -148,13 +151,15 @@ export default function SolicitarServicio() {
       return;
     }
     if (motivo.trim().length < 5) {
-      toast.error(
+      const aviso =
         tipo === "inmediato"
           ? "Cuéntale a tu jefe cómo conseguiste el cliente."
-          : "Explica por qué no se registró en su momento.",
-      );
+          : "Explica por qué no se registró en su momento.";
+      setErrorMotivo(aviso);
+      toast.error(aviso);
       return;
     }
+    setErrorMotivo(null);
 
     setEnviando(true);
     try {
@@ -414,7 +419,11 @@ export default function SolicitarServicio() {
           >
             <textarea
               value={motivo}
-              onChange={(evento) => setMotivo(evento.target.value)}
+              onChange={(evento) => {
+                setMotivo(evento.target.value);
+                setErrorMotivo(null);
+              }}
+              aria-invalid={errorMotivo ? true : undefined}
               rows={3}
               placeholder={
                 tipo === "inmediato"
@@ -423,6 +432,11 @@ export default function SolicitarServicio() {
               }
               className="w-full resize-none rounded-xl border border-white/10 bg-black px-3.5 py-3 text-sm text-gray-100 outline-none placeholder:text-gray-600 focus:border-[#C5A55A]"
             />
+            {errorMotivo ? (
+              <p role="alert" className="mt-1.5 text-xs text-red-400">
+                {errorMotivo}
+              </p>
+            ) : null}
           </Campo>
 
           <button

@@ -14,6 +14,8 @@ export type GodEyeOverview = {
     pendingReceipts: number;
     recentNegativeRatings: number;
     cashInStreet: number;
+    /** Efectivo cuyo importe puede cambiar (Uber sin confirmar); no suma a cashInStreet. */
+    cashInStreetProvisional: number;
     activeSanctions: number;
     pendingAppeals: number;
     pendingReports: number;

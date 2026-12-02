@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { APP_TIME_ZONE } from '../common/locale';
+import { resumirEfectivoPendiente } from '../transport-operations/cash-obligation-balance';
 
 /** Respuesta cacheada del resumen del panel. */
 type OverviewPayload = {
@@ -19,7 +20,6 @@ type OverviewMetricsRow = {
   drivers_active: number;
   pending_receipts: number;
   recent_negative_ratings: number;
-  cash_in_street: string | number;
   active_sanctions: number;
   pending_appeals: number;
   pending_reports: number;
@@ -57,9 +57,10 @@ export class GodEyeService {
       return cached.value;
     }
 
-    const [metricsRow, pendingReportsList, activeServicesList] =
+    const [metricsRow, efectivo, pendingReportsList, activeServicesList] =
       await Promise.all([
         this.queryOverviewMetrics(),
+        this.queryEfectivoEnCalle(),
         this.queryPendingReports(),
         this.queryActiveServices(),
       ]);
@@ -74,7 +75,9 @@ export class GodEyeService {
         driversActive: metricsRow.drivers_active ?? 0,
         pendingReceipts: metricsRow.pending_receipts ?? 0,
         recentNegativeRatings: metricsRow.recent_negative_ratings ?? 0,
-        cashInStreet: Number(metricsRow.cash_in_street ?? 0),
+        // Solo lo `ready` es exigible; lo provisional se informa aparte.
+        cashInStreet: efectivo.exigible,
+        cashInStreetProvisional: efectivo.provisional,
         activeSanctions: metricsRow.active_sanctions ?? 0,
         pendingAppeals: metricsRow.pending_appeals ?? 0,
         pendingReports: metricsRow.pending_reports ?? 0,
@@ -94,7 +97,33 @@ export class GodEyeService {
     return value;
   }
 
-  /** Los dieciseis contadores del panel en una sola pasada. */
+  /**
+   * Efectivo en calle con la misma cuenta que el portal, la ficha y
+   * /admin/dinero (`resumirEfectivoPendiente`). El tablero sumaba con SQL todas
+   * las obligaciones pendientes, provisionales incluidas, y mostraba 1.022.519
+   * donde el resto de pantallas decia 100: lo provisional espera al Uber y su
+   * importe todavia puede cambiar, asi que no es deuda exigible.
+   */
+  private async queryEfectivoEnCalle() {
+    const filas: Array<{
+      amount: string;
+      paid_amount: string;
+      calculation_status: 'provisional' | 'ready' | 'paid';
+    }> = await this.dataSource.query(`
+      SELECT amount, paid_amount, calculation_status
+        FROM employee_cash_obligations
+       WHERE status = 'pending' AND administratively_excluded = false
+    `);
+    return resumirEfectivoPendiente(
+      filas.map((fila) => ({
+        amount: fila.amount,
+        paidAmount: fila.paid_amount,
+        calculationStatus: fila.calculation_status,
+      })),
+    );
+  }
+
+  /** Los quince contadores del panel en una sola pasada. */
   private async queryOverviewMetrics(): Promise<OverviewMetricsRow> {
     const [row]: OverviewMetricsRow[] = await this.dataSource.query(`
       SELECT
@@ -114,8 +143,6 @@ export class GodEyeService {
           WHERE estado IN ('PENDIENTE', 'REVISION_MANUAL', 'pending')) AS pending_receipts,
         (SELECT COUNT(*)::int FROM interaction_ratings
           WHERE stars <= 2 AND created_at >= NOW() - INTERVAL '24 hours') AS recent_negative_ratings,
-        (SELECT COALESCE(SUM(amount - paid_amount), 0)::numeric FROM employee_cash_obligations
-          WHERE status = 'pending' AND administratively_excluded = false) AS cash_in_street,
         (SELECT COUNT(*)::int FROM disciplinary_sanctions
           WHERE status = 'active') AS active_sanctions,
         (SELECT COUNT(*)::int FROM interaction_ratings

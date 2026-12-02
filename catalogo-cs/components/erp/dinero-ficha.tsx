@@ -3,6 +3,7 @@
 import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { esFallo } from "@/lib/fallo-de-accion";
 import {
   ArrowLeft,
   Banknote,
@@ -107,7 +108,11 @@ export default function DineroFicha({
   function liquidar() {
     iniciar(async () => {
       try {
-        await marcarComoPagada(employee.id, startDate, endDate);
+        const resultado = await marcarComoPagada(employee.id, startDate, endDate);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         toast.success(`${employee.name} queda marcada como pagada`);
       } catch (error) {
         toast.error(
@@ -120,7 +125,11 @@ export default function DineroFicha({
   function deshacer() {
     iniciar(async () => {
       try {
-        await deshacerLiquidacion(employee.id, startDate, endDate);
+        const resultado = await deshacerLiquidacion(employee.id, startDate, endDate);
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
         setConfirmandoDeshacer(false);
         toast.success("Liquidación deshecha y efectivo devuelto al saldo");
       } catch (error) {

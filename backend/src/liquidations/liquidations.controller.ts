@@ -193,6 +193,13 @@ export class LiquidationsController {
     return this.service.listAllDebts(actor);
   }
 
+  // Total de deuda pendiente para la tarjeta del corte; ver `resumenDeudaPendiente`.
+  @Get('debt-summary')
+  @Roles('admin', 'jefe', 'auditor')
+  getDebtSummary(@GetUser() actor: Usuarios) {
+    return this.service.resumenDeudaPendiente(actor);
+  }
+
   @Get('employees/:employeeId/debts')
   @Roles('admin', 'jefe', 'auditor')
   getDebts(

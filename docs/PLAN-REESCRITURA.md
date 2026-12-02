@@ -2171,3 +2171,23 @@ Reproducidos contra PostgreSQL real (e2e `backend/test/*.e2e-spec.ts`) antes de 
 - GRP-03 (participantes `activa` en un grupo agendado y horas absolutas), CHO-16 (ventana de 24 h, tambien en la lista de clientes de la empleada), CHO-08 (409), SRV-09, UI-10 (404 desde el middleware porque `loading.tsx` hace que `notFound()` salga con 200), Toasters (`ToasterDelPanel`, abajo con margen), rol auditor (perfil de solo lectura, nace fuera de jornada, sin nombres de jefes ni ids de cuentas, jefes no listan auditores), e2e golden path (el chofer avanza el viaje interno), REG-10 y REG-15 (mensaje propio del limite).
 
 Pendiente de decision de producto: ninguno bloqueante. Valor conservador aplicado en SRV-09 (cliente, nombre libre o notas) y en el limite de codigos (texto "en poco tiempo", no "hoy").
+
+## Cierre de la verificacion final del QA (Z4, 3 de diciembre de 2026)
+
+Reproducidos contra PostgreSQL real (`backend/test/cierre-qa-final.e2e-spec.ts`) antes de corregir:
+
+- Deuda remanente de /admin/liquidations y /auditor/cortes: la tarjeta sumaba `remainingCashDebt` de las filas del corte (efectivo sin entregar tras confirmar) y decia 0 con 2,600 de deuda. Una sola cuenta ahora: `liquidations/debt-balance.ts#deudaVivaPorEmpleada`, usada por /admin/dinero y por `GET liquidations/debt-summary` (alcance de la cartera: admin y auditor todo, jefe lo suyo). La tarjeta se llama "Deuda pendiente"; la columna por fila pasa a "Efectivo por entregar" porque eso es lo que midia. El bloque "Cierre semanal" del tablero usa la misma cifra.
+- Efectivo en calle del tablero (1,022,519.12 frente a 100): el SQL del tablero sumaba las obligaciones provisionales. Ahora usa `resumirEfectivoPendiente`; lo provisional sale aparte como `cashInStreetProvisional`.
+- Toast sobre el boton del dialogo: `ToasterDelPanel` observa el DOM y, con un dialogo modal abierto (`dialog[open]`, `role=dialog aria-modal`, `alertdialog`), sube el aviso a arriba al centro. Cubre todos los paneles; no se probo a 390 px en navegador.
+- Auditor con `en_jornada` true: el login no toca la jornada; era `WorkShiftResetScheduler`, que a cada arranque y cada dia devolvia a true a todos los usuarios activos con false. Ahora solo a admin, jefe, empleada y chofer.
+- `GET /users/me` caia en `users/:id` (uuid "me"): ruta real que devuelve el perfil propio, tambien al auditor.
+- FIN-05: las acciones de /admin/dinero devuelven el fallo como valor (`{ falloDeAccion }`, `lib/fallo-de-accion.ts`) y la interfaz lo muestra en espanol; antes Next ocultaba el mensaje. FIN-18 queda cubierto por el punto del efectivo en calle.
+- DIS-10: `/admin/reports` monta ahora `ReportsDashboard` (los reportes de `employee_reports`, del cliente y del chofer), que existia sin ninguna ruta.
+- MAN-03: el motivo vacio muestra el aviso junto al campo, ademas del toast. JEF-08: `NotaTruncada` recorta las notas de servicio a 600 caracteres con "Ver completa".
+
+Pendiente de decision de producto:
+
+- Grupo, base y total que no suman: es un defecto del calculo, no de presentacion. `calcular_total_servicio` (redefinida en 1810000900000 y 1900000000004) recalcula `total_base` como horas por la tarifa de la responsable en todos los servicios y pisa la suma de participantes que escribe `actualizar_total_participantes`; un grupo de 5 h con participantes de 12,500 y 15,000 queda con base 15,000. Reproducido en e2e (base 12,500 tras cambiar duracion). No se corrigio: restituir la rama grupal del trigger deja al descubierto que 7 sitios de `GroupServicesService` guardan `Servicios` con totales obsoletos tras mutar participantes (el trigger actual lo enmascara), y habria que recargar totales en cada uno mas reparar importes de grupos abiertos. Propuesta: migracion que restituya la rama grupal y pending_balance, y recarga de totales antes de cada `save(Servicios)`.
+- PERM-18: aceptar una oferta ajena responde 409 (perdida de carrera, indistinguible de "no era tuya"); rechazar sigue en 200 idempotente a proposito. No se cambio a 403.
+- REGL-04: retomar directo en la pregunta es el comportamiento actual; mostrar "Tienes un intento a medias." antes de continuar es decision de UX.
+- Notas libres de abonos y descripciones de deuda pueden contener nombres propios de jefes escritos por una persona; no se filtran para el auditor.

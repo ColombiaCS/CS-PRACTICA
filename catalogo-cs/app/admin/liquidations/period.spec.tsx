@@ -12,6 +12,7 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/lib/auth", () => ({ getCurrentUser: jest.fn(async () => ({ rol: "admin" })) }));
 jest.mock("./actions", () => ({
   getWeeklySummary: jest.fn(async () => []),
+  getDebtSummary: jest.fn(async () => ({ total: 0, empleadas: 0 })),
   getLiquidationReport: jest.fn(async () => ({ employee: { id: "person-1" } })),
 }));
 jest.mock("@/lib/actions/evidence", () => ({

@@ -15,7 +15,10 @@ import {
 } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
 import { rutasDeDinero } from "@/lib/rutas-de-dinero";
-import type { WeeklySettlementSummary } from "@/components/liquidations/types";
+import type {
+  DebtSummary,
+  WeeklySettlementSummary,
+} from "@/components/liquidations/types";
 
 /**
  * Corte semanal con todas las empleadas del periodo.
@@ -26,11 +29,18 @@ import type { WeeklySettlementSummary } from "@/components/liquidations/types";
  */
 export default function CorteSemanal({
   summary,
+  deuda,
   startDate,
   endDate,
   rutaBase = "/admin",
 }: {
   summary: WeeklySettlementSummary[];
+  /**
+   * Deuda pendiente del personal, la misma cuenta que /admin/dinero. Va aparte
+   * del corte porque quien no trabajo esta semana y debe no tiene fila en la
+   * tabla, y la tarjeta decia 0 con la cartera en miles. Null si no se pudo leer.
+   */
+  deuda?: DebtSummary | null;
   startDate: string;
   endDate: string;
   /** Area que lo muestra: decide a donde llevan sus enlaces. */
@@ -45,7 +55,7 @@ export default function CorteSemanal({
       bruto: acc.bruto + fila.grossEmployeePay,
       retenido: acc.retenido + fila.cashOffset,
       neto: acc.neto + fila.netEmployeePay,
-      deuda: acc.deuda + fila.remainingCashDebt,
+      efectivo: acc.efectivo + fila.remainingCashDebt,
       comision: acc.comision + fila.companyCommission,
       multas: acc.multas + fila.finesTotal,
     }),
@@ -54,14 +64,13 @@ export default function CorteSemanal({
       bruto: 0,
       retenido: 0,
       neto: 0,
-      deuda: 0,
+      efectivo: 0,
       comision: 0,
       multas: 0,
     },
   );
 
   const confirmadas = summary.filter((fila) => fila.status === "confirmed").length;
-  const conDeuda = summary.filter((fila) => fila.remainingCashDebt > 0).length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -87,16 +96,10 @@ export default function CorteSemanal({
           footnote={`${confirmadas} de ${summary.length} cortes confirmados`}
         />
         <KpiCard
-          label="Deuda remanente"
+          label="Deuda pendiente"
           icon={AlertTriangle}
-          value={formatCurrency(totales.deuda)}
-          footnote={
-            conDeuda > 0
-              ? `${conDeuda} ${
-                  conDeuda === 1 ? "empleada" : "empleadas"
-                } con saldo abierto`
-              : "Sin saldos abiertos"
-          }
+          value={deuda ? formatCurrency(deuda.total) : "No disponible"}
+          footnote={notaDeDeuda(deuda, totales.efectivo)}
         />
       </KpiGrid>
 
@@ -122,7 +125,7 @@ export default function CorteSemanal({
               <Th numeric>Bruto</Th>
               <Th numeric>Efectivo retenido</Th>
               <Th numeric>Neto a pagar</Th>
-              <Th numeric>Deuda remanente</Th>
+              <Th numeric>Efectivo por entregar</Th>
               <Th>Estado</Th>
             </tr>
           </thead>
@@ -205,7 +208,7 @@ export default function CorteSemanal({
                 <Td numeric>{formatCurrency(totales.bruto)}</Td>
                 <Td numeric>{formatCurrency(totales.retenido)}</Td>
                 <Td numeric>{formatCurrency(totales.neto)}</Td>
-                <Td numeric>{formatCurrency(totales.deuda)}</Td>
+                <Td numeric>{formatCurrency(totales.efectivo)}</Td>
                 <Td />
               </TFootRow>
             </tfoot>
@@ -251,4 +254,14 @@ export default function CorteSemanal({
       ) : null}
     </div>
   );
+}
+
+/** Pie de la tarjeta de deuda: cuantas personas deben y, aparte, el efectivo sin entregar. */
+function notaDeDeuda(deuda: DebtSummary | null | undefined, efectivo: number) {
+  if (!deuda) return "No se pudo leer la cartera";
+  const base =
+    deuda.empleadas > 0
+      ? `${deuda.empleadas} ${deuda.empleadas === 1 ? "empleada" : "empleadas"} con saldo abierto`
+      : "Sin saldos abiertos";
+  return efectivo > 0 ? `${base} - Efectivo por entregar: ${formatCurrency(efectivo)}` : base;
 }
