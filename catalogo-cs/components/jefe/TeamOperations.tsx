@@ -398,6 +398,22 @@ export default function TeamOperations({
             if (action && aviso[action]) toast.info(aviso[action]);
           }
 
+          /*
+            Un viaje que nadie va a cubrir se dice en pantalla.
+
+            El evento ya llegaba (con el motivo: ubicacion faltante, sin choferes
+            libres...) pero solo movia las tablas, y el unico aviso era un push
+            que no siempre esta activo: el viaje se quedaba sin chofer y el jefe
+            sin enterarse hasta que la modelo preguntara.
+          */
+          if (payload.type === "no_drivers_available") {
+            toast.error(
+              payload.data?.motivo ??
+                "Un viaje no tiene chofer disponible. Asígnalo a mano.",
+              { duration: 12000 },
+            );
+          }
+
           if (payload.type === "chat_message") {
             void reloadServices();
           } else {

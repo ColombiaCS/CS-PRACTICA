@@ -232,6 +232,11 @@ describe("middleware: area del cliente", () => {
 
   describe("perfil publico de una modelo", () => {
     it("sin sesion se sirve, sin mandar al login", async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [{ slugCatalogo: "valentina" }],
+      }) as unknown as typeof fetch;
+
       const respuesta = await middleware(peticion("/modelos/valentina"));
 
       expect(destino(respuesta)).toBeNull();
@@ -258,14 +263,65 @@ describe("middleware: area del cliente", () => {
     });
 
     it("no le pregunta el rol al backend: un empleado tambien puede verlo", async () => {
-      global.fetch = jest.fn() as unknown as typeof fetch;
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [{ slugCatalogo: "valentina" }],
+      }) as unknown as typeof fetch;
 
       const respuesta = await middleware(
         peticion("/modelos/valentina", { access_token: "s:valor.firma" }),
       );
 
       expect(destino(respuesta)).toBeNull();
-      expect(global.fetch).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalledWith(
+        expect.objectContaining({ pathname: `${BACKEND_API_PREFIX}/auth/me` }),
+        expect.anything(),
+      );
+    });
+  });
+
+  describe("perfil de una modelo que no existe (UI-10)", () => {
+    // Cada prueba carga un middleware nuevo: la lista de slugs vive en memoria
+    // del modulo y una prueba no debe heredar la de otra.
+    function middlewareNuevo() {
+      let cargado!: typeof middleware;
+      jest.isolateModules(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        cargado = require("./middleware").middleware;
+      });
+      return cargado;
+    }
+
+    it("responde con una reescritura a una ruta inexistente, que da 404 real", async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [{ slugCatalogo: "valentina" }],
+      }) as unknown as typeof fetch;
+
+      const respuesta = await middlewareNuevo()(peticion("/modelos/no-existe"));
+
+      expect(destinoReescrito(respuesta)).toMatch(/\/_perfil-no-encontrado$/);
+    });
+
+    it("no toca un perfil que si existe", async () => {
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => [{ slugCatalogo: "valentina" }],
+      }) as unknown as typeof fetch;
+
+      const respuesta = await middlewareNuevo()(peticion("/modelos/valentina"));
+
+      expect(destinoReescrito(respuesta)).toBeNull();
+    });
+
+    it("con el backend caido deja pasar en vez de negar un perfil real", async () => {
+      global.fetch = jest
+        .fn()
+        .mockRejectedValue(new Error("sin red")) as unknown as typeof fetch;
+
+      const respuesta = await middlewareNuevo()(peticion("/modelos/valentina"));
+
+      expect(destinoReescrito(respuesta)).toBeNull();
     });
   });
 });
@@ -375,6 +431,55 @@ describe("middleware: login unico y cambio de contraseña obligatorio", () => {
     },
   );
 
+  describe("area del auditor", () => {
+    it("sin sesion manda al login unico", async () => {
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const respuesta = await middleware(peticion("/auditor/cortes"));
+      expect(destino(respuesta)).toBe("/ingresar");
+    });
+
+    it("deja pasar al auditor y al admin", async () => {
+      for (const rol of ["auditor", "admin"]) {
+        backendResponde({ rol, debeCambiarPassword: false });
+        const respuesta = await middleware(peticion("/auditor/cortes", conSesion));
+        expect(destino(respuesta)).toBeNull();
+      }
+    });
+
+    it.each(["jefe", "empleada", "chofer", "cliente"])(
+      "devuelve a %s a su propio inicio",
+      async (rol) => {
+        backendResponde({ rol, debeCambiarPassword: false });
+        const respuesta = await middleware(peticion("/auditor/dinero", conSesion));
+        expect(destino(respuesta)).not.toBe("/auditor");
+        expect(destino(respuesta)).not.toBeNull();
+      },
+    );
+
+    it.each(["/admin/dashboard", "/admin/liquidaciones", "/jefe"])(
+      "el auditor que pide %s vuelve a /auditor",
+      async (ruta) => {
+        backendResponde({ rol: "auditor", debeCambiarPassword: false });
+        const respuesta = await middleware(peticion(ruta, conSesion));
+        expect(destino(respuesta)).toBe("/auditor");
+      },
+    );
+
+    it("con contraseña temporal va primero al cambio", async () => {
+      backendResponde({ rol: "auditor", debeCambiarPassword: true });
+      const respuesta = await middleware(peticion("/auditor/cortes", conSesion));
+      expect(destino(respuesta)).toBe("/cambiar-contrasena");
+    });
+
+    it("el matcher cubre /auditor", () => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { config } = require("./middleware") as {
+        config: { matcher: string[] };
+      };
+      expect(config.matcher).toContain("/auditor/:path*");
+    });
+  });
+
   it("/admin con la sesion rechazada por el backend manda al login unico", async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: false,
@@ -392,6 +497,7 @@ describe("middleware: login unico y cambio de contraseña obligatorio", () => {
     ["jefe", "/jefe"],
     ["empleada", "/empleada/portal"],
     ["chofer", "/chofer/portal"],
+    ["auditor", "/auditor"],
   ])("/admin con sesion de %s lleva a su inicio", async (rol, inicio) => {
     backendResponde({ rol, debeCambiarPassword: false });
 

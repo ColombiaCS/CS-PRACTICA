@@ -11,6 +11,7 @@ import {
   METHOD_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
+import { ESCRITURA_DEL_AUDITOR_KEY } from '../auth/decorators/escritura-del-auditor.decorator';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { CsrfGuard } from '../auth/guards/csrf.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -32,7 +33,7 @@ describe('UsersController: acceso del personal (Fase 5)', () => {
   const meta = (clave: string, nombre: string): unknown =>
     Reflect.getMetadata(clave, prototipo[nombre]);
 
-  const PERSONAL = ['admin', 'jefe', 'empleada', 'chofer'];
+  const PERSONAL = ['admin', 'jefe', 'empleada', 'chofer', 'auditor'];
   const CONTRATO = [
     {
       nombre: 'cambiarMiPassword',
@@ -46,7 +47,8 @@ describe('UsersController: acceso del personal (Fase 5)', () => {
       nombre: 'actualizarMiPerfil',
       metodo: RequestMethod.PATCH,
       ruta: 'me',
-      roles: PERSONAL,
+      // El auditor es de solo lectura: editar el perfil no le corresponde.
+      roles: PERSONAL.filter((rol) => rol !== 'auditor'),
       codigo: undefined,
       ritmo: { limit: 10, ttl: 60_000 },
     },
@@ -88,6 +90,19 @@ describe('UsersController: acceso del personal (Fase 5)', () => {
       limit: meta('THROTTLER:LIMITdefault', nombre),
       ttl: meta('THROTTLER:TTLdefault', nombre),
     }).toEqual(ritmo);
+  });
+
+  it('solo la contraseña propia admite escritura del auditor', () => {
+    expect(meta(ESCRITURA_DEL_AUDITOR_KEY, 'cambiarMiPassword')).toBe(true);
+    for (const nombre of [
+      'actualizarMiPerfil',
+      'create',
+      'update',
+      'remove',
+      'restablecerPassword',
+    ]) {
+      expect(meta(ESCRITURA_DEL_AUDITOR_KEY, nombre)).toBeUndefined();
+    }
   });
 
   it('PATCH me se declara antes que PATCH :id para que no lo capture', () => {

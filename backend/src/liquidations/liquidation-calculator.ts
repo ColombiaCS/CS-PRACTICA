@@ -1,4 +1,4 @@
-import { fromCents, toCents } from '../common/money';
+import { fromCents, percentOfCents, toCents } from '../common/money';
 import { LiquidationRecord } from './entities/liquidation-record.entity';
 
 /**
@@ -216,12 +216,11 @@ export function calculateCut(
     }
 
     const companyPercentage = Number(record.companyPercentage) || 40;
-    companyCommission += Math.round(
-      (serviceTotal + promotion) * (companyPercentage / 100),
+    companyCommission += percentOfCents(
+      serviceTotal + promotion,
+      companyPercentage,
     );
-    employeeShareTotal += Math.round(
-      serviceTotal * (1 - companyPercentage / 100),
-    );
+    employeeShareTotal += percentOfCents(serviceTotal, 100 - companyPercentage);
   }
 
   const resultCents =

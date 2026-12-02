@@ -17,9 +17,15 @@ import type { LiquidationDebt } from "./types";
 interface Props {
   employeeId: string;
   employeeName: string;
+  /** Perfil de auditor: se ocultan el alta, los abonos y los borrados. */
+  soloLectura?: boolean;
 }
 
-export default function DebtManager({ employeeId, employeeName }: Props) {
+export default function DebtManager({
+  employeeId,
+  employeeName,
+  soloLectura = false,
+}: Props) {
   const [debts, setDebts] = useState<LiquidationDebt[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -120,15 +126,17 @@ export default function DebtManager({ employeeId, employeeName }: Props) {
             Saldos a favor de la empresa correspondientes a {employeeName}.
           </p>
         </div>
-        <Button
-          onClick={() => setShowForm((visible) => !visible)}
-          className="rounded-full bg-brand-gold text-black hover:bg-brand-gold/80"
-        >
-          Nuevo préstamo
-        </Button>
+        {soloLectura ? null : (
+          <Button
+            onClick={() => setShowForm((visible) => !visible)}
+            className="rounded-full bg-brand-gold text-black hover:bg-brand-gold/80"
+          >
+            Nuevo préstamo
+          </Button>
+        )}
       </header>
 
-      {showForm && (
+      {showForm && !soloLectura && (
         <div className="grid gap-4 border-b border-zinc-800 bg-zinc-900/50 p-5 sm:p-6 lg:grid-cols-[1fr_2fr_auto] lg:items-end">
           <InputField
             label="Monto total"
@@ -186,6 +194,7 @@ export default function DebtManager({ employeeId, employeeName }: Props) {
                           Resta: {formatCurrency(debt.remainingAmount)}
                         </p>
                       </div>
+                      {soloLectura ? null : (
                       <button
                         type="button"
                         onClick={() => handleDeleteDebt(debt.id)}
@@ -196,6 +205,7 @@ export default function DebtManager({ employeeId, employeeName }: Props) {
                       >
                         <Trash2 className="size-4" />
                       </button>
+                      )}
                     </div>
                   </div>
 
@@ -207,6 +217,7 @@ export default function DebtManager({ employeeId, employeeName }: Props) {
                           <span>{formatDateTime(payment.createdAt)} - {payment.note || "Abono"}</span>
                           <div className="flex shrink-0 items-center gap-2">
                             <span className="font-medium text-green-400">{formatCurrency(payment.amount)}</span>
+                            {soloLectura ? null : (
                             <button
                               type="button"
                               onClick={() => handleDeletePayment(debt.id, payment.id)}
@@ -217,6 +228,7 @@ export default function DebtManager({ employeeId, employeeName }: Props) {
                             >
                               <Trash2 className="size-3.5" />
                             </button>
+                            )}
                           </div>
                         </div>
                       ))
@@ -225,7 +237,7 @@ export default function DebtManager({ employeeId, employeeName }: Props) {
                     )}
                   </div>
 
-                  {!paid && (
+                  {!paid && !soloLectura && (
                     <div className="mt-4 border-t border-zinc-800 pt-4">
                       {paymentDebtId === debt.id ? (
                         <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">

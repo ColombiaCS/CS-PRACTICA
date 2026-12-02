@@ -331,6 +331,25 @@ describe('ServicesService extras de servicio', () => {
       expect(extrasServicioRepository.save).not.toHaveBeenCalled();
     });
 
+    it('rechaza un monto libre por encima del tope configurable', async () => {
+      // EMP-14: un extra de 500.000 con tarjeta entraba sin tope ni aviso.
+      serviciosRepository.findOne.mockResolvedValue(enCurso());
+      const pedir = (precioCobrado: number, forceByBoss = false) =>
+        service.addServiceExtra({
+          servicioId: 'srv-1',
+          metodoPago: 'tarjeta',
+          actorUserId: USUARIO,
+          precioCobrado,
+          forceByBoss,
+        });
+
+      await expect(pedir(500000)).rejects.toThrow(/no puede superar 5,000/);
+      expect(extrasServicioRepository.save).not.toHaveBeenCalled();
+
+      (service as any).configService = { get: jest.fn().mockReturnValue(800) };
+      await expect(pedir(801)).rejects.toThrow(/no puede superar 800/);
+    });
+
     it('exige elegir un extra o escribir un precio', async () => {
       await expect(
         service.addServiceExtra({

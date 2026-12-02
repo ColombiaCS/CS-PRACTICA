@@ -256,6 +256,11 @@ export default function ModelosDashboard({
       <AnimatePresence>
         {showModal && (
           <ModelModal
+            /* El formulario guarda su estado inicial en useState y solo lo lee al
+               montarse: sin `key`, abrir otra modelo antes de que termine la
+               animacion de salida reutiliza la instancia y deja el titulo de una
+               modelo con los campos de otra. */
+            key={editingModelo?._id ?? "nueva"}
             modelo={editingModelo}
             modelos={modelos}
             onClose={() => {

@@ -488,14 +488,14 @@ export default function DisciplinaClient({
           startsAt: startsAt.toISOString(),
           endsAt,
         }));
-        toast.success("Sancion aplicada");
+        toast.success("Sanción aplicada");
         setSanctionData(null);
         setSelected(await getDossier(dossier.subjectType, dossier.subjectId));
       } catch (error) {
         toast.error(
           error instanceof Error
             ? error.message
-            : "No se pudo aplicar la sancion",
+            : "No se pudo aplicar la sanción",
         );
       }
     });
@@ -544,14 +544,14 @@ export default function DisciplinaClient({
     startTransition(async () => {
       try {
         await desenvolver(revokeSanction(item.id, reason));
-        toast.success("Sancion revocada");
+        toast.success("Sanción revocada");
         setRevokeData(null);
         setSelected(await getDossier(dossier.subjectType, dossier.subjectId));
       } catch (error) {
         toast.error(
           error instanceof Error
             ? error.message
-            : "No se pudo revocar la sancion",
+            : "No se pudo revocar la sanción",
         );
       }
     });
@@ -1294,9 +1294,9 @@ export default function DisciplinaClient({
               }`
             : "Aplicar baneo permanente"
         }
-        description="Ingresa el motivo que justificara esta sancion en el expediente."
+        description="Ingresa el motivo que justificará esta sanción en el expediente."
         placeholder="Ej: Falta reiterada en el protocolo de atencion y quejas formales de clientes..."
-        labelConfirm="Confirmar sancion"
+        labelConfirm="Confirmar sanción"
         variant="red"
         minLength={3}
         maxLength={2000}
@@ -1307,8 +1307,8 @@ export default function DisciplinaClient({
 
       <PromptDialog
         isOpen={!!revokeData}
-        title="Revocar sancion disciplinaria"
-        description="Ingresa el motivo por el cual se revoca la sancion; queda registrado en el expediente."
+        title="Revocar sanción disciplinaria"
+        description="Ingresa el motivo por el cual se revoca la sanción; queda registrado en el expediente."
         placeholder="Ej: Cumplimiento de compromisos acordados o aclaracion de malentendido..."
         labelConfirm="Confirmar revocacion"
         variant="emerald"

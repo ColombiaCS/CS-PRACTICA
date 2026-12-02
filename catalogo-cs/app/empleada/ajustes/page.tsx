@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Toaster } from "sonner";
+import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 
 import SeccionSeguridad from "@/components/cuenta/SeccionSeguridad";
 import PaginaDeAvisos from "@/components/ui/PaginaDeAvisos";
@@ -24,7 +24,7 @@ export default async function EmpleadaAjustesPage() {
       <PaginaDeAvisos volverA="/empleada/portal" volverTexto="Mi portal">
         <SeccionSeguridad email={sesion.email} />
       </PaginaDeAvisos>
-      <Toaster theme="dark" position="bottom-right" richColors />
+      <ToasterDelPanel />
     </div>
   );
 }

@@ -30,6 +30,7 @@ import { Usuarios } from './entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { EscrituraPermitidaAlAuditor } from '../auth/decorators/escritura-del-auditor.decorator';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { SesionActual } from '../auth/decorators/sesion-actual.decorator';
 import { CsrfGuard } from '../auth/guards/csrf.guard';
@@ -69,8 +70,8 @@ export class UsersController {
   @ApiFindAllDocs({ tag: 'users', entity: Usuarios, protected: true })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'jefe')
-  findAll(@Query('rol') rol?: Usuarios['rol']) {
-    return this.usersService.findAll(rol);
+  findAll(@Query('rol') rol?: Usuarios['rol'], @GetUser() actor?: Usuarios) {
+    return this.usersService.findAll(rol, 200, 0, actor);
   }
 
   /**
@@ -111,7 +112,8 @@ export class UsersController {
   // Sin `ApiActionDocs`: ese decorador documenta un `:id` que aqui no hay.
   @ApiOperation({ summary: 'Cambiar la contraseña propia' })
   @UseGuards(JwtAuthGuard, RolesGuard, CsrfGuard)
-  @Roles('admin', 'jefe', 'empleada', 'chofer')
+  @EscrituraPermitidaAlAuditor()
+  @Roles('admin', 'jefe', 'empleada', 'chofer', 'auditor')
   @HttpCode(HttpStatus.NO_CONTENT)
   async cambiarMiPassword(
     @GetUser() actor: Usuarios,
@@ -126,6 +128,7 @@ export class UsersController {
   @Patch('me')
   @ApiOperation({ summary: 'Actualizar el perfil propio' })
   @UseGuards(JwtAuthGuard, RolesGuard, CsrfGuard)
+  // El auditor es de solo lectura: lo unico que escribe es su contraseña.
   @Roles('admin', 'jefe', 'empleada', 'chofer')
   actualizarMiPerfil(
     @GetUser() actor: Usuarios,
@@ -146,8 +149,8 @@ export class UsersController {
   @ApiFindOneDocs({ tag: 'users', entity: Usuarios, protected: true })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'jefe')
-  findOne(@Param('id') id: string) {
-    return this.usersService.findOne(id);
+  findOne(@Param('id') id: string, @GetUser() actor: Usuarios) {
+    return this.usersService.findOne(id, actor);
   }
 
   @Patch(':id')

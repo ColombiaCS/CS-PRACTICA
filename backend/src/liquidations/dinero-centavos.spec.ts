@@ -27,8 +27,13 @@ describe('abonos de una deuda: aritmetica en centavos', () => {
           ? {
               findOne: jest.fn().mockResolvedValue(deuda),
               save: jest.fn((valor: unknown) => valor),
+              update: jest.fn().mockResolvedValue(undefined),
             }
           : {
+              // Los abonos se leen aparte de la deuda bloqueada.
+              find: jest
+                .fn()
+                .mockResolvedValue(pagos.map((p) => ({ ...p, debtId: 'd-1' }))),
               create: (valor: Record<string, unknown>) => valor,
               save: jest.fn((valor: Record<string, unknown>) =>
                 Promise.resolve({ id: 'nuevo', ...valor }),

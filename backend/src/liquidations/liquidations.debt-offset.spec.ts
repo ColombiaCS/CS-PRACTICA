@@ -54,15 +54,28 @@ function armar(deudas: ReturnType<typeof deuda>[]) {
       LiquidationDebt,
       {
         find: jest.fn().mockResolvedValue(deudas),
-        save: jest.fn((datos: Record<string, unknown>) => {
-          deudasGuardadas.push(datos);
-          return Promise.resolve(datos);
-        }),
+        // Un UPDATE del estado y no `save(deuda)`: guardar la entidad con sus
+        // abonos cargados borraba los abonos que el corte acababa de insertar.
+        update: jest.fn(
+          (criterio: { id: string }, cambios: Record<string, unknown>) => {
+            deudasGuardadas.push({ id: criterio.id, ...cambios });
+            return Promise.resolve();
+          },
+        ),
       },
     ],
     [
       LiquidationPayment,
       {
+        // Los abonos se leen aparte de las deudas bloqueadas: FOR UPDATE no
+        // admite el LEFT JOIN de `relations`.
+        find: jest
+          .fn()
+          .mockResolvedValue(
+            deudas.flatMap((d) =>
+              d.payments.map((p) => ({ ...p, debtId: d.id })),
+            ),
+          ),
         save: jest.fn((datos: Record<string, unknown>) => {
           abonos.push(datos);
           return Promise.resolve(datos);

@@ -1277,8 +1277,8 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
    * problemático se queda vacío justo para quien tiene que decidir si vuelve a
    * atenderlo.
    *
-   * La ventana de siete días es deliberada: pasada una semana ya no se acuerda
-   * de cómo fue, y una nota puesta por inercia vale menos que ninguna.
+   * La ventana es la de 24 horas que hace cumplir `resolveInteractionForPerson`:
+   * con siete días se ofrecían servicios que el backend rechazaba al calificar.
    */
   async listarClientesPorCalificar(actor: Actor) {
     const identity = await this.identityForActor(actor);
@@ -1294,7 +1294,8 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
        WHERE s.empleada_id = $1
          AND s.estado = 'finalizado'
          AND s.cliente_id IS NOT NULL
-         AND s.hora_fin_servicio > now() - interval '7 days'
+         AND s.hora_fin_servicio > now() - ($2::int * interval '1 millisecond')
+         AND s.hora_fin_servicio <= now()
          AND NOT EXISTS (
            SELECT 1 FROM interaction_ratings r
            WHERE r.direction = 'employee_to_client'
@@ -1303,7 +1304,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
          )
        ORDER BY s.hora_fin_servicio DESC
        LIMIT 5`,
-      [identity.id],
+      [identity.id, DisciplineService.WINDOW_MS],
     );
   }
 
@@ -1316,8 +1317,10 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
    * viaje. Quien cerraba desde el portal --o no veia el mensaje a tiempo-- ya no
    * podia calificar nunca.
    *
-   * Se calcula igual que el de la empleada: viajes finalizados de la ultima
-   * semana sin una calificacion suya. La direccion es la del chofer a la
+   * Se calcula igual que el de la empleada: viajes finalizados dentro de la
+   * ventana de 24 horas que hace cumplir `resolveInteractionForPerson`, sin una
+   * calificacion suya. Con la semana de antes la encuesta ofrecia viajes que el
+   * backend rechazaba al contestar. La direccion es la del chofer a la
    * empleada, la unica que puede dar.
    */
   async listarEmpleadasPorCalificar(actor: Actor) {
@@ -1335,7 +1338,8 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
        JOIN empleadas e ON e.id = s.empleada_id
        WHERE v.chofer_id = $1
          AND v.estado = 'finalizado'
-         AND v.hora_fin_viaje > now() - interval '7 days'
+         AND v.hora_fin_viaje > now() - ($2::int * interval '1 millisecond')
+         AND v.hora_fin_viaje <= now()
          AND NOT EXISTS (
            SELECT 1 FROM interaction_ratings r
            WHERE r.direction = 'driver_to_employee'
@@ -1344,7 +1348,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
          )
        ORDER BY v.hora_fin_viaje DESC
        LIMIT 5`,
-      [identity.id],
+      [identity.id, DisciplineService.WINDOW_MS],
     );
   }
 

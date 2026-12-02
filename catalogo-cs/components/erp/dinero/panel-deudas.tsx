@@ -25,10 +25,13 @@ export default function PanelDeudas({
   employeeId,
   deudas,
   esAdmin,
+  soloLectura = false,
 }: {
   employeeId: string;
   deudas: LiquidationDebt[];
   esAdmin: boolean;
+  /** Perfil de auditor: se ocultan registrar, abonar y deshacer. */
+  soloLectura?: boolean;
 }) {
   const [pendiente, iniciar] = useTransition();
   const [monto, setMonto] = useState("");
@@ -119,6 +122,7 @@ export default function PanelDeudas({
         total > 0 ? `${formatCurrency(total)} pendientes` : "Sin deuda viva"
       }
     >
+      {soloLectura ? null : (
       <div className="flex flex-wrap items-end gap-2 border-b border-zinc-800 pb-5">
         <label className="flex flex-col gap-1">
           <span className="text-[11px] uppercase tracking-[0.08em] text-zinc-500">
@@ -155,6 +159,7 @@ export default function PanelDeudas({
           Registrar deuda
         </button>
       </div>
+      )}
 
       <div className="flex flex-col gap-3">
         {deudas.map((deuda) => {
@@ -196,6 +201,7 @@ export default function PanelDeudas({
 
               {desplegada ? (
                 <div className="border-t border-zinc-800 p-4">
+                  {soloLectura ? null : (
                   <div className="flex flex-wrap items-end gap-2">
                     <input aria-label="Monto a abonar"
                       value={abonos[deuda.id] ?? ""}
@@ -249,6 +255,7 @@ export default function PanelDeudas({
                       </button>
                     )}
                   </div>
+                  )}
 
                   <ul className="mt-4 flex flex-col gap-2">
                     {deuda.payments.map((pago) => (
@@ -264,6 +271,7 @@ export default function PanelDeudas({
                           <span className="tabular-nums text-zinc-200">
                             {formatCurrency(pago.amount)}
                           </span>
+                          {soloLectura ? null : (
                           <button
                             type="button"
                             onClick={() => quitarAbono(deuda.id, pago.id)}
@@ -273,6 +281,7 @@ export default function PanelDeudas({
                           >
                             Deshacer
                           </button>
+                          )}
                         </span>
                       </li>
                     ))}

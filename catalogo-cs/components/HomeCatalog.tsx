@@ -100,7 +100,7 @@ export default function HomeCatalog({
                   Nuestras modelos
                 </span>
                 <h2 className="font-heading text-3xl sm:text-4xl lg:text-5xl font-semibold text-white tracking-wide">
-                  Catalogo
+                  Catálogo
                 </h2>
                 <div className="w-12 h-px line-gold mt-1" />
               </div>

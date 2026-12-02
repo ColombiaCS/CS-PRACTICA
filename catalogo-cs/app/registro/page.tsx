@@ -21,6 +21,9 @@ export default async function RegistroPage({
   const parametros = await searchParams;
   const destino = destinoSeguroDelCliente(parametros.siguiente);
   const codigoReferido = codigoDeInvitacion(parametros.ref);
+  // Un enlace con `ref` que no es un codigo valido se ignoraba sin decir nada:
+  // quien lo uso creia estar vinculado a quien lo invito.
+  const codigoInvalido = Boolean(parametros.ref?.trim()) && !codigoReferido;
   const usuario = await getCurrentUser();
   if (usuario) {
     redirect(
@@ -30,7 +33,11 @@ export default async function RegistroPage({
 
   return (
     <AuthShell etiqueta="Acceso exclusivo" titulo="Crear cuenta">
-      <RegistroForm siguiente={destino} codigoReferido={codigoReferido} />
+      <RegistroForm
+        siguiente={destino}
+        codigoReferido={codigoReferido}
+        codigoInvalido={codigoInvalido}
+      />
     </AuthShell>
   );
 }

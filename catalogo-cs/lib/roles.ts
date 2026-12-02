@@ -6,12 +6,17 @@
  * otra no le deja entrar.
  */
 
-export type Rol = "admin" | "jefe" | "empleada" | "chofer" | "cliente";
+export type Rol = "admin" | "jefe" | "empleada" | "chofer" | "cliente" | "auditor";
 
 /** Roles admitidos en cada area protegida. El admin entra en todas. */
-export const ROLES_POR_AREA: Record<"admin" | "jefe", readonly string[]> = {
+export const ROLES_POR_AREA: Record<
+  "admin" | "jefe" | "auditor",
+  readonly string[]
+> = {
   admin: ["admin"],
   jefe: ["jefe", "admin"],
+  // El admin entra para previsualizar lo que ve el auditor.
+  auditor: ["auditor", "admin"],
 };
 
 /** Pagina de inicio de cada rol. */
@@ -20,6 +25,7 @@ const INICIO_POR_ROL: Record<string, string> = {
   jefe: "/jefe",
   empleada: "/empleada/portal",
   chofer: "/chofer/portal",
+  auditor: "/auditor",
   // Las publicaciones son la portada del cliente; los chats y la cuenta quedan
   // a un toque en su barra de navegacion.
   cliente: "/feed",
@@ -42,7 +48,7 @@ export function inicioParaRol(rol: string | null | undefined): string {
 
 /** ¿Este rol puede entrar en esta area? */
 export function puedeEntrarEn(
-  area: "admin" | "jefe",
+  area: "admin" | "jefe" | "auditor",
   rol: string | null | undefined,
 ): boolean {
   return Boolean(rol && ROLES_POR_AREA[area].includes(rol));

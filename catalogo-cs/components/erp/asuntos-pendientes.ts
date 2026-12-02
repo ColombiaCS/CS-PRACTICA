@@ -279,7 +279,7 @@ export function asuntosPendientes({
       area: "disciplina",
       titulo:
         metrics.activeSanctions === 1
-          ? "Una sancion vigente en curso"
+          ? "Una sanción vigente en curso"
           : `${metrics.activeSanctions} sanciones vigentes en curso`,
       detalle:
         metrics.pendingAppeals > 0

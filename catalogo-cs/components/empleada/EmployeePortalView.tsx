@@ -466,8 +466,12 @@ export default function EmployeePortalView({
                 <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-2">
                   <Info size={14} className="shrink-0" />
                   <span>
-                    Hay servicios con deducciones de transporte en estado
-                    provisional, en espera de confirmación de Uber por tu jefe.
+                    {(data.cashDelivery.provisionalPending ?? 0) > 0
+                      ? `${formatCurrency(data.cashDelivery.provisionalPending ?? 0)} más están `
+                      : "Hay servicios "}
+                    con deducciones de transporte en estado provisional, en
+                    espera de confirmación de Uber por tu jefe; no se suman a
+                    lo que debes entregar hasta entonces.
                   </span>
                 </div>
               )}

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsDateString,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -9,6 +10,7 @@ import {
   IsUUID,
   IsEnum,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -31,6 +33,9 @@ export class CreateServiceDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(120, {
+    message: 'El nombre del cliente no puede pasar de 120 caracteres',
+  })
   clienteNombreLibre?: string;
 
   @ApiPropertyOptional()
@@ -66,11 +71,15 @@ export class CreateServiceDto {
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsNumber()
+  @Min(-90, { message: 'La latitud debe estar entre -90 y 90' })
+  @Max(90, { message: 'La latitud debe estar entre -90 y 90' })
   ubicacionClienteLat?: number | null;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsNumber()
+  @Min(-180, { message: 'La longitud debe estar entre -180 y 180' })
+  @Max(180, { message: 'La longitud debe estar entre -180 y 180' })
   ubicacionClienteLng?: number | null;
 
   // Un precio de cero o negativo da un servicio que no cobra, o que resta al
@@ -84,6 +93,8 @@ export class CreateServiceDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  // Sin tope, una nota de 100 KB se guardaba y el historial la pintaba entera.
+  @MaxLength(2000, { message: 'Las notas no pueden pasar de 2000 caracteres' })
   notas?: string;
 
   @ApiPropertyOptional({
@@ -91,6 +102,7 @@ export class CreateServiceDto {
     example: '2026-08-21T18:00:00.000Z',
   })
   @IsOptional()
+  @IsDateString({}, { message: 'La fecha programada no es válida' })
   fechaProgramada?: Date | string;
 
   @ApiPropertyOptional({

@@ -108,7 +108,10 @@ export interface EmployeePortalCashObligationItem {
 }
 
 export interface EmployeePortalCashDelivery {
+  /** Efectivo exigible hoy: solo obligaciones ya calculadas. */
   totalPending: number;
+  /** Efectivo a la espera de confirmar el Uber; no se cobra todavia. */
+  provisionalPending: number;
   pendingServicesCount: number;
   hasProvisional: boolean;
   obligations: EmployeePortalCashObligationItem[];

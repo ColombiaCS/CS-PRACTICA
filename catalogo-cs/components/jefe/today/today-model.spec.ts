@@ -90,6 +90,14 @@ describe("modelo de estado operacional", () => {
     expect(canAssignTransport(waiting)).toBe(true);
   });
 
+  it("no ofrece autorizar un servicio que ya esta en curso aunque su estado operativo no avance", () => {
+    // SRV-15: un servicio en curso con operativo `preparacion` mostraba
+    // "Confirmar y enviar a empleada".
+    const enCurso = service({ estado: "en_curso", operationalState: "preparacion" });
+
+    expect(canBossAuthorizeService(enCurso)).toBe(false);
+  });
+
   it("mantiene autorización para estados previos al envío", () => {
     expect(
       canBossAuthorizeService(

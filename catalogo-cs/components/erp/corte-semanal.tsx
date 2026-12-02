@@ -14,6 +14,7 @@ import {
   Th,
 } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
+import { rutasDeDinero } from "@/lib/rutas-de-dinero";
 import type { WeeklySettlementSummary } from "@/components/liquidations/types";
 
 /**
@@ -27,11 +28,17 @@ export default function CorteSemanal({
   summary,
   startDate,
   endDate,
+  rutaBase = "/admin",
 }: {
   summary: WeeklySettlementSummary[];
   startDate: string;
   endDate: string;
+  /** Area que lo muestra: decide a donde llevan sus enlaces. */
+  rutaBase?: string;
+  /** La hoja no tiene controles de escritura; se acepta para pasarla igual que al resto. */
+  soloLectura?: boolean;
 }) {
+  const rutas = rutasDeDinero(rutaBase);
   const totales = summary.reduce(
     (acc, fila) => ({
       servicios: acc.servicios + fila.servicesCount,
@@ -95,7 +102,7 @@ export default function CorteSemanal({
 
       <Panel
         title="Corte semanal por empleada"
-        subtitle={`empleadas_liquidacion_semanal - del ${startDate} al ${endDate}`}
+        subtitle={`Del ${startDate} al ${endDate}`}
         flush
         action={
           <StatusBadge tone={confirmadas === summary.length ? "green" : "amber"}>
@@ -138,7 +145,7 @@ export default function CorteSemanal({
                           ? `Multas: ${formatCurrency(fila.finesTotal)}`
                           : "Sin multas"
                       }
-                      href={`/admin/liquidations/${fila.employeeId}?start=${startDate}&end=${endDate}`}
+                      href={rutas.corte(fila.employeeId, startDate, endDate)}
                     />
                   </Td>
 
@@ -212,12 +219,15 @@ export default function CorteSemanal({
           subtitle="descontadas del bruto de la empleada"
           flush
           action={
-            <Link
-              href="/admin/reports"
-              className="text-[11px] font-bold uppercase tracking-wider text-[#C5A55A] transition-colors hover:text-[#E8D5A3]"
-            >
-              Ver disciplina
-            </Link>
+            // La disciplina es del panel de admin: el auditor no la tiene.
+            rutaBase === "/admin" ? (
+              <Link
+                href="/admin/reports"
+                className="text-[11px] font-bold uppercase tracking-wider text-[#C5A55A] transition-colors hover:text-[#E8D5A3]"
+              >
+                Ver disciplina
+              </Link>
+            ) : undefined
           }
         >
           <div className="flex flex-col">

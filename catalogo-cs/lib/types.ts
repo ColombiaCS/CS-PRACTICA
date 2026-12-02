@@ -3,7 +3,7 @@ import type { CancellationReason } from "@/lib/cancellation-reasons";
 export type AuthUser = {
   id: string;
   email: string;
-  rol: "jefe" | "empleada" | "chofer" | "admin" | "cliente";
+  rol: "jefe" | "empleada" | "chofer" | "admin" | "cliente" | "auditor";
   nombre?: string | null;
   apellido?: string | null;
   /**
@@ -900,7 +900,9 @@ export type EmployeePortalCashObligationItem = {
 };
 
 export type EmployeePortalCashDelivery = {
+  /** Solo el efectivo exigible; lo provisional va aparte. */
   totalPending: number;
+  provisionalPending?: number;
   pendingServicesCount: number;
   hasProvisional: boolean;
   obligations: EmployeePortalCashObligationItem[];

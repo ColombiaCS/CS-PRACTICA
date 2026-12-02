@@ -23,6 +23,7 @@ export const ROLES_DEL_PERSONAL = [
   'jefe',
   'empleada',
   'chofer',
+  'auditor',
 ] as const;
 
 export type PerfilDelPersonal = Pick<

@@ -15,11 +15,14 @@ import Campo, {
 export default function RegistroForm({
   siguiente,
   codigoReferido,
+  codigoInvalido = false,
 }: {
   /** Pantalla del cliente a la que volver; la accion la valida otra vez. */
   siguiente?: string | null;
   /** Codigo de quien lo invito, si llego por un enlace de invitacion. */
   codigoReferido?: string | null;
+  /** El enlace traia un codigo, pero no tiene el formato de uno valido. */
+  codigoInvalido?: boolean;
 }) {
   const [mostrar, setMostrar] = useState(false);
   const [errorServidor, setErrorServidor] = useState("");
@@ -115,6 +118,16 @@ export default function RegistroForm({
         placeholder="Cómo quieres que te llamemos"
         error="Escribe un nombre de hasta 255 caracteres."
       />
+
+      {codigoInvalido ? (
+        <p
+          role="status"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-amber-200"
+        >
+          El código de invitación del enlace no es válido, así que no se
+          vinculará a quien te invitó. Puedes crear tu cuenta igual.
+        </p>
+      ) : null}
 
       {codigoReferido ? (
         <p className="rounded-lg border border-[#C5A55A]/30 bg-[#C5A55A]/5 px-4 py-3 text-xs leading-relaxed text-zinc-300">

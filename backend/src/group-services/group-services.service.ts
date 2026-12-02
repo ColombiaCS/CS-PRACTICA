@@ -1441,22 +1441,31 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           'Resuelve el saldo pendiente antes de otro cambio',
         );
       const delta = dto.durationHours - currentHours;
-      const statuses =
-        service.estado === 'en_curso'
-          ? ['activa']
-          : ['reservada', 'pendiente_pago'];
+      const iniciado = service.estado === 'en_curso';
+      /*
+       * Antes de iniciar, todas las filas vivas comparten las horas del grupo, y
+       * se fijan a ese valor en vez de sumarles la diferencia: una fila que ya
+       * venia descuadrada (3 h en un grupo de 4) seguia descuadrada para siempre.
+       * Tambien se incluyen las `activa`, que el filtro anterior dejaba fuera y
+       * hacia que el total del grupo cambiara sin tocar a nadie. Con el servicio
+       * en curso si se suma la diferencia, porque quien entro tarde paga solo
+       * las horas que le quedan.
+       */
       const participants = await manager.find(ServiceParticipant, {
-        where: { serviceId, status: In(statuses) },
+        where: {
+          serviceId,
+          status: In(
+            iniciado ? ['activa'] : ['reservada', 'pendiente_pago', 'activa'],
+          ),
+        },
       });
       for (const participant of participants) {
-        participant.billableHours = Number(
-          (Number(participant.billableHours) + delta).toFixed(2),
-        );
+        const horas = iniciado
+          ? Number((Number(participant.billableHours) + delta).toFixed(2))
+          : dto.durationHours;
+        participant.billableHours = horas;
         participant.confirmedSubtotal = Number(
-          (
-            Number(participant.confirmedSubtotal) +
-            Number(participant.hourlyRateSnapshot) * delta
-          ).toFixed(2),
+          (Number(participant.hourlyRateSnapshot) * horas).toFixed(2),
         );
       }
       await manager.save(ServiceParticipant, participants);
@@ -1468,6 +1477,11 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       } else {
         service.duracionPactadaHoras = dto.durationHours;
         service.pendingDurationHours = null;
+        await this.sincronizarHorasDeLaSolicitud(
+          manager,
+          serviceId,
+          dto.durationHours,
+        );
       }
       await manager.save(Servicios, service);
       await manager.save(
@@ -1521,9 +1535,21 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
             servicioId: serviceId,
             tipo: In(configuredDirections),
           },
-          relations: { passengers: true },
           lock: { mode: 'pessimistic_write' },
         });
+        // Los pasajeros se leen aparte: FOR UPDATE no se puede aplicar al lado
+        // nulable del LEFT JOIN que genera `relations`, asi que el bloqueo va
+        // solo sobre los viajes.
+        if (existingTrips.length > 0) {
+          const pasajeros = await manager.find(TripPassenger, {
+            where: { tripId: In(existingTrips.map((trip) => trip.id)) },
+          });
+          for (const trip of existingTrips) {
+            trip.passengers = pasajeros.filter(
+              (item) => item.tripId === trip.id,
+            );
+          }
+        }
         const requestedKeys = new Set(
           dto.transportUnits.map(
             (unit) => `${unit.direction}:${unit.unitNumber}`,
@@ -2150,6 +2176,23 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /*
+   * La cabecera del organizador lee `durationHours` de la solicitud, no del
+   * servicio: al cambiar las horas comunes solo se movia el servicio y la
+   * cabecera seguia mostrando las horas del pedido original aun tras recargar.
+   */
+  private async sincronizarHorasDeLaSolicitud(
+    manager: EntityManager,
+    serviceId: string,
+    horas: number,
+  ) {
+    await manager.update(
+      GroupServiceRequest,
+      { serviceId },
+      { durationHours: horas },
+    );
+  }
+
   private async applyPaidPendingChanges(
     manager: EntityManager,
     service: Servicios,
@@ -2158,6 +2201,11 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       service.duracionPactadaHoras = Number(service.pendingDurationHours);
       service.pendingDurationHours = null;
       await manager.save(Servicios, service);
+      await this.sincronizarHorasDeLaSolicitud(
+        manager,
+        service.id,
+        Number(service.duracionPactadaHoras),
+      );
     }
     const pending = await manager.find(ServiceParticipant, {
       where: { serviceId: service.id, status: 'pendiente_pago' },

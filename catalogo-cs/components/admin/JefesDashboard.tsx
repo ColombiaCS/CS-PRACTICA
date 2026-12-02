@@ -95,7 +95,9 @@ export default function JefesDashboard({
         toast.success(
           rol === "admin"
             ? "Administrador creado correctamente."
-            : "Jefe creado correctamente.",
+            : rol === "auditor"
+              ? "Auditor creado correctamente."
+              : "Jefe creado correctamente.",
         );
       }
       setShowModal(false);
@@ -234,7 +236,7 @@ export default function JefesDashboard({
                     <label className="block text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
                       Rol de la cuenta
                     </label>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       {(
                         [
                           {
@@ -246,6 +248,11 @@ export default function JefesDashboard({
                             valor: "admin" as const,
                             titulo: "Administrador",
                             nota: "Acceso completo al panel",
+                          },
+                          {
+                            valor: "auditor" as const,
+                            titulo: "Auditor",
+                            nota: "Consulta cortes y dinero, sin modificar",
                           },
                         ]
                       ).map((opcion) => (
@@ -297,7 +304,9 @@ export default function JefesDashboard({
                       ? "Guardar Cambios"
                       : rol === "admin"
                         ? "Crear Administrador"
-                        : "Crear Jefe"}
+                        : rol === "auditor"
+                          ? "Crear Auditor"
+                          : "Crear Jefe"}
                 </button>
               </form>
             </motion.div>
@@ -379,12 +388,12 @@ export default function JefesDashboard({
                   <td className="px-6 py-4">
                     <span
                       className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        jefe.rol === "admin"
+                        jefe.rol === "admin" || jefe.rol === "auditor"
                           ? "border-[#C5A55A]/50 bg-[#C5A55A]/10 text-[#E8D5A3]"
                           : "border-zinc-700 bg-zinc-900/60 text-zinc-400"
                       }`}
                     >
-                      {jefe.rol === "admin" ? "Administrador" : "Jefe"}
+                      {jefe.rol === "admin" ? "Administrador" : jefe.rol === "auditor" ? "Auditor" : "Jefe"}
                     </span>
                   </td>
                   <td className="px-6 py-4">

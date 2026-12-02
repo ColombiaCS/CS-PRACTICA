@@ -104,6 +104,7 @@ const U = {
   empleada3: id(6),
   chofer1: id(7),
   chofer2: id(8),
+  auditor: id(9),
 };
 const APTO = { norte: id(10), centro: id(11) };
 const EMP = { uno: id(20), dos: id(21), tres: id(22) };
@@ -154,11 +155,12 @@ export const TABLAS_EN_ORDEN_DE_BORRADO = [
   'employee_cash_payment_allocations',
   'employee_cash_payments',
   'employee_cash_obligations',
-  'driver_settlements',
   'driver_shift_assignments',
   'driver_shifts',
   'trip_passengers',
   'viajes',
+  // Despues de `viajes`: cada viaje apunta a su corte por driver_settlement_id.
+  'driver_settlements',
   'service_payments',
   'service_participants',
   'service_group_audit',
@@ -346,6 +348,13 @@ export async function sembrar(qr: QueryRunner): Promise<void> {
       'chofer',
       'Hugo',
       'Demo',
+    ),
+    usuarioBase(
+      U.auditor,
+      'demo.auditor@ejemplo.local',
+      'auditor',
+      'Irene',
+      'Demo Auditora',
     ),
   ]);
 
@@ -2164,7 +2173,9 @@ export async function sembrar(qr: QueryRunner): Promise<void> {
       text: '¿Has trabajado antes en algo parecido?',
       active: true,
       display_order: 0,
-      options: json(['Sí', 'No']),
+      // Objetos con `text`, como los guarda el banco: cadenas sueltas se pintaban
+      // como botones vacios en la evaluacion de la candidata.
+      options: json([{ text: 'Sí' }, { text: 'No' }]),
       created_at: dias(-60),
     },
     {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateRecord } from "@/app/admin/liquidations/actions";
@@ -19,7 +20,8 @@ const PAYMENT_METHODS: Array<{
 interface Props {
   record: LiquidationRecord;
   locked: boolean;
-  onUpdated: () => void;
+  /** Opcional: el padre cliente que guarda el reporte en estado lo refresca aqui. */
+  onUpdated?: () => void;
 }
 
 export default function LiquidationRecordEditor({
@@ -27,6 +29,7 @@ export default function LiquidationRecordEditor({
   locked,
   onUpdated,
 }: Props) {
+  const router = useRouter();
   const [percentage, setPercentage] = useState(record.companyPercentage);
   const [paymentMethod, setPaymentMethod] = useState(record.paymentMethod);
   const [savingPercentage, startPercentageSave] = useTransition();
@@ -37,7 +40,8 @@ export default function LiquidationRecordEditor({
       try {
         await updateRecord(record.id, { companyPercentage: percentage });
         toast.success("Porcentaje actualizado");
-        onUpdated();
+        router.refresh();
+        onUpdated?.();
       } catch (error) {
         toast.error(
           error instanceof Error
@@ -53,7 +57,8 @@ export default function LiquidationRecordEditor({
       try {
         await updateRecord(record.id, { paymentMethod });
         toast.success("Método de pago actualizado");
-        onUpdated();
+        router.refresh();
+        onUpdated?.();
       } catch (error) {
         toast.error(
           error instanceof Error

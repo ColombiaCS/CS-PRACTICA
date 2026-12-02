@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -67,8 +68,9 @@ export class DriverPortalController {
    * Toma una oferta de viaje.
    *
    * La misma oferta se manda a varios choferes, asi que puede perderse la
-   * carrera. Eso no es un error del que avisar con un fallo: se responde que
-   * ya no esta disponible, que es lo que ha pasado.
+   * carrera o vencer. Se responde 409 con el motivo: un 200 con `aceptado:
+   * false` obligaba a cada cliente a mirar el cuerpo para saber que no habia
+   * pasado nada, y las trazas y metricas lo contaban como exito.
    */
   @Post('trips/:tripId/accept')
   @HttpCode(200)
@@ -77,16 +79,18 @@ export class DriverPortalController {
     @Param('tripId', new ParseUUIDPipe()) tripId: string,
   ) {
     const choferId = await this.driverTripsService.choferDeUsuario(userId);
-    const { aceptado } = await this.driverTripsService.aceptarOferta(
+    const { aceptado, motivo } = await this.driverTripsService.aceptarOferta(
       tripId,
       choferId,
     );
-    return {
-      aceptado,
-      mensaje: aceptado
-        ? 'Viaje asignado.'
-        : 'Otro chofer tomó este viaje primero.',
-    };
+    if (!aceptado) {
+      throw new ConflictException(
+        motivo === 'expirada'
+          ? 'La oferta expiró.'
+          : 'Otro chofer tomó este viaje primero.',
+      );
+    }
+    return { aceptado, mensaje: 'Viaje asignado.' };
   }
 
   /** Deja pasar una oferta, que se reofrece al siguiente chofer. */

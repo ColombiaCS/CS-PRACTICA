@@ -29,7 +29,7 @@ export default function Footer() {
               Colombia Sexys
             </p>
             <p className="text-[10px] text-zinc-600 font-light tracking-widest uppercase">
-              Catalogo Premium de Modelos
+              Catálogo Premium de Modelos
             </p>
           </div>
 

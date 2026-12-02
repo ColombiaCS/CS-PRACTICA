@@ -74,7 +74,7 @@ export class LiquidationsController {
    * el corte, la cartera y el efectivo de transporte.
    */
   @Get('money-overview')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   moneyOverview(
     @Query() query: LiquidationPeriodQueryDto,
     @GetUser() actor: Usuarios,
@@ -84,7 +84,7 @@ export class LiquidationsController {
 
   /** Ficha de dinero de una empleada: corte, saldos, historial y rendimiento. */
   @Get('employees/:employeeId/money')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   employeeMoney(
     @Param('employeeId', new ParseUUIDPipe()) employeeId: string,
     @Query() query: LiquidationPeriodQueryDto,
@@ -141,7 +141,7 @@ export class LiquidationsController {
   }
 
   @Get('employees')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   getEmployees(
     @Query() query: LiquidationPeriodQueryDto,
     @GetUser() actor: Usuarios,
@@ -150,7 +150,7 @@ export class LiquidationsController {
   }
 
   @Get('report')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   getReport(
     @Query() query: LiquidationPeriodQueryDto,
     @GetUser() actor: Usuarios,
@@ -160,7 +160,7 @@ export class LiquidationsController {
 
   // Corte semanal de todas las empleadas, para la tabla del ERP.
   @Get('weekly-summary')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   getWeeklySummary(
     @Query() query: LiquidationPeriodQueryDto,
     @GetUser() actor: Usuarios,
@@ -188,13 +188,13 @@ export class LiquidationsController {
 
   // Cartera completa: evita que la vista de deudas pida una peticion por empleada.
   @Get('debts')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   getAllDebts(@GetUser() actor: Usuarios) {
     return this.service.listAllDebts(actor);
   }
 
   @Get('employees/:employeeId/debts')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   getDebts(
     @Param('employeeId', new ParseUUIDPipe()) employeeId: string,
     @GetUser() actor: Usuarios,

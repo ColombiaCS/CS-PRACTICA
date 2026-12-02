@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { Toaster } from "sonner";
+import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 
 import ServicioAhora from "@/components/empleada/ServicioAhora";
 import ActualizarEnVivo from "@/components/ui/ActualizarEnVivo";
@@ -55,7 +55,7 @@ export default async function EmpleadaServicioPage() {
         <ActualizarEnVivo canal="empleada" />
         <ServicioAhora servicio={resultado.data.activeService} />
       </main>
-      <Toaster theme="dark" position="bottom-right" richColors />
+      <ToasterDelPanel />
     </div>
   );
 }

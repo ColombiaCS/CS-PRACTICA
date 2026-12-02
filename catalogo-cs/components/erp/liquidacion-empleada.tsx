@@ -22,6 +22,7 @@ import ComprobantesTransferencia from "@/components/erp/comprobantes-transferenc
 import ConciliacionOficinaEmpleada from "@/components/erp/conciliacion-oficina-empleada";
 import CutComparison from "@/components/liquidations/cut-comparison";
 import type { EvidenceItem } from "@/lib/types";
+import { rutasDeDinero } from "@/lib/rutas-de-dinero";
 
 /**
  * Detalle del corte de una empleada en una semana.
@@ -50,6 +51,8 @@ export default function LiquidacionEmpleada({
   endDate,
   puedeEditarComision = false,
   comprobantes = [],
+  soloLectura = false,
+  rutaBase = "/admin",
 }: {
   report: LiquidationReport;
   startDate: string;
@@ -58,7 +61,13 @@ export default function LiquidacionEmpleada({
   puedeEditarComision?: boolean;
   /** Comprobantes de transferencia de sus servicios en el periodo. */
   comprobantes?: EvidenceItem[];
+  /** Perfil de auditor: sin simulador de porcentaje ni edicion de registros. */
+  soloLectura?: boolean;
+  /** Area que lo muestra: decide a donde llevan sus enlaces. */
+  rutaBase?: string;
 }) {
+  // La solo lectura gana sobre cualquier permiso que llegue de fuera.
+  const puedeEditar = puedeEditarComision && !soloLectura;
   const { weeklySettlement: corte, finalCut: cut } = report;
   const registros = report.officeRecords ?? [];
 
@@ -87,7 +96,7 @@ export default function LiquidacionEmpleada({
             </StatusBadge>
 
             <Link
-              href="/admin/liquidations"
+              href={rutasDeDinero(rutaBase).cortes}
               className="rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-xs font-bold uppercase tracking-[0.05em] text-zinc-300 transition-colors hover:text-white"
             >
               Volver al corte
@@ -133,11 +142,13 @@ export default function LiquidacionEmpleada({
         />
       </KpiGrid>
 
-      <CorteSimulacion report={report} isAdmin={puedeEditarComision} />
+      {soloLectura ? null : (
+        <CorteSimulacion report={report} isAdmin={puedeEditar} />
+      )}
 
       <CutComparison 
         report={report} 
-        isAdmin={puedeEditarComision} 
+        isAdmin={puedeEditar}
         locked={corte.status === "confirmed"} 
       />
 
@@ -146,12 +157,14 @@ export default function LiquidacionEmpleada({
         contabiliza: cuadrar una transferencia obligaba a salir a Evidencias y
         emparejarla a mano por fecha y monto.
       */}
-      <ComprobantesTransferencia
-        comprobantes={capturas}
-        subtitle={`transferencias de sus servicios del ${startDate} al ${endDate}`}
-        mostrarServicio
-        vacio="No se recibieron comprobantes de transferencia en este periodo."
-      />
+      {soloLectura ? null : (
+        <ComprobantesTransferencia
+          comprobantes={capturas}
+          subtitle={`transferencias de sus servicios del ${startDate} al ${endDate}`}
+          mostrarServicio
+          vacio="No se recibieron comprobantes de transferencia en este periodo."
+        />
+      )}
 
       <ConciliacionOficinaEmpleada report={report} />
     </div>

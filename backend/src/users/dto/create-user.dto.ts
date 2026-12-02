@@ -32,14 +32,14 @@ export class CreateUserDto {
 
   @ApiProperty({
     description: 'Rol operativo del usuario',
-    enum: ['jefe', 'empleada', 'chofer', 'admin'],
+    enum: ['jefe', 'empleada', 'chofer', 'admin', 'auditor'],
     example: 'jefe',
   })
-  @IsEnum(['jefe', 'empleada', 'chofer', 'admin'], {
+  @IsEnum(['jefe', 'empleada', 'chofer', 'admin', 'auditor'], {
     message:
-      'El rol debe ser uno de los siguientes: jefe, empleada, chofer, admin',
+      'El rol debe ser uno de los siguientes: jefe, empleada, chofer, admin, auditor',
   })
-  readonly rol: 'jefe' | 'empleada' | 'chofer' | 'admin';
+  readonly rol: 'jefe' | 'empleada' | 'chofer' | 'admin' | 'auditor';
 
   @ApiPropertyOptional({
     description: 'Indica si el usuario esta activo',

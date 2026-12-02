@@ -257,13 +257,13 @@ export default function Hero({ onViewCatalog, modelos, onSelectModelo }: HeroPro
 
           <div
             ref={carouselRef}
-            className="flex items-center gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory customized-scrollbar pb-6 justify-start"
+            className="flex items-center gap-3.5 sm:gap-5 overflow-x-auto customized-scrollbar pb-6 justify-start"
           >
             {modelos.slice(0, 12).map((m) => (
               <button
                 key={m._id}
                 onClick={() => onSelectModelo?.(m)}
-                className="relative flex-shrink-0 w-36 h-48 sm:w-48 sm:h-64 md:w-56 md:h-72 lg:w-64 lg:h-80 xl:w-72 xl:h-96 snap-center overflow-hidden rounded-xl border border-zinc-800 hover:border-[#C5A55A] transition-all duration-500 group cursor-pointer shadow-2xl shadow-black/80 transform-gpu"
+                className="relative flex-shrink-0 w-36 h-48 sm:w-48 sm:h-64 md:w-56 md:h-72 lg:w-64 lg:h-80 xl:w-72 xl:h-96 overflow-hidden rounded-xl border border-zinc-800 hover:border-[#C5A55A] transition-all duration-500 group cursor-pointer shadow-2xl shadow-black/80 transform-gpu"
                 aria-label={`Ver perfil de ${m.nombre}`}
               >
                 <Image

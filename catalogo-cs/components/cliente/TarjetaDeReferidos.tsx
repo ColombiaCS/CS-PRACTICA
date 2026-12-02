@@ -37,7 +37,7 @@ export default function TarjetaDeReferidos({
   return (
     <TarjetaDePerfil id="perfil-referidos" titulo="Invita a tus amigos">
       <p className="text-sm leading-relaxed text-zinc-400">
-        Cuando tres amigos que te invitaste terminen su primer servicio, ganas un servicio gratis.
+        Cuando tres amigos a los que invitaste terminen su primer servicio, ganas un servicio gratis.
         {resumen.premiosGanados > 0
           ? ` Ya ganaste ${resumen.premiosGanados} ${resumen.premiosGanados === 1 ? "servicio gratis" : "servicios gratis"}.`
           : ""}

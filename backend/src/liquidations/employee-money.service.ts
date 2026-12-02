@@ -4,6 +4,7 @@ import { In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 
 import { Empleadas } from '../employees/entities/employee.entity';
 import { Usuarios } from '../users/entities/user.entity';
+import { veTodoElDinero, esAuditor, recortarFichaParaAuditor } from './alcance';
 import { fromCents, toCents } from '../common/money';
 import { fechaDelNegocio } from '../common/locale';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
@@ -182,7 +183,7 @@ export class EmployeeMoneyService {
     });
     const visibles = empleadas.filter(
       (empleada) =>
-        actor.rol === 'admin' ||
+        veTodoElDinero(actor) ||
         (actor.rol === 'jefe' &&
           [empleada.jefeId, empleada.jefeSecundarioId].includes(actor.id)),
     );
@@ -226,7 +227,7 @@ export class EmployeeMoneyService {
         return {
           employeeId: empleada.id,
           employeeName: empleada.nombreArtistico,
-          realName: empleada.nombreReal,
+          realName: esAuditor(actor) ? null : empleada.nombreReal,
           active: empleada.usuario?.activo ?? true,
           servicesCount: cut.count,
           salesTotal: cut.salesTotal,
@@ -394,7 +395,7 @@ export class EmployeeMoneyService {
     );
     const netoEmpleada = reporte.weeklySettlement.netEmployeePay;
 
-    return {
+    const ficha = {
       ...reporte,
       performance: this.rendimiento(registros),
       paymentMix: {
@@ -428,5 +429,7 @@ export class EmployeeMoneyService {
         total: fromCents(toCents(netoEmpleada) - deudaViva),
       },
     };
+    // El auditor lee las mismas cifras sin los ids de las cuentas del personal.
+    return esAuditor(actor) ? recortarFichaParaAuditor(ficha) : ficha;
   }
 }

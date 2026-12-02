@@ -4,8 +4,8 @@ import { apiFetch } from "@/lib/api-server";
 import { isRedirectError } from "@/lib/auth";
 import { getStaffTrustScores } from "@/lib/staff-reliability";
 
-/** Personal de oficina: jefes y administradores. */
-export type RolDeOficina = "jefe" | "admin";
+/** Personal de oficina: jefes, administradores y auditores (solo lectura). */
+export type RolDeOficina = "jefe" | "admin" | "auditor";
 
 /**
  * Jefes y admins en la misma lista.
@@ -15,22 +15,27 @@ export type RolDeOficina = "jefe" | "admin";
  */
 export async function getJefesAction(): Promise<{ id: string; email: string; nombre?: string | null; apellido?: string | null; rol: RolDeOficina; trustScore?: number | null }[]> {
   try {
-    const [jefes, admins, trustScores] = await Promise.all([
+    const [jefes, admins, auditores, trustScores] = await Promise.all([
       apiFetch<any[]>("/users?rol=jefe", {
         authenticated: true,
       }),
       apiFetch<any[]>("/users?rol=admin", {
         authenticated: true,
       }),
+      apiFetch<any[]>("/users?rol=auditor", {
+        authenticated: true,
+      }),
       getStaffTrustScores(),
     ]);
 
-    return [...jefes, ...admins].map((u: any) => ({
+    return [...jefes, ...admins, ...auditores].map((u: any) => ({
       id: u.id,
       email: u.email,
       nombre: u.nombre,
       apellido: u.apellido,
-      rol: (u.rol === "admin" ? "admin" : "jefe") as RolDeOficina,
+      // Se conserva el rol real: aplanar todo lo que no sea admin a "jefe"
+      // mostraria a un auditor como jefe y dejaria editarlo como tal.
+      rol: (u.rol === "admin" || u.rol === "auditor" ? u.rol : "jefe") as RolDeOficina,
       trustScore: trustScores[u.id] ?? null,
     }));
   } catch (error) {
@@ -45,7 +50,7 @@ export async function createJefeAction(
   apellido: string,
   email: string,
   password: string,
-  /* El backend solo deja crear un admin a otro admin; aqui solo se pide. */
+  /* El backend solo deja crear un admin o un auditor a otro admin; aqui solo se pide. */
   rol: RolDeOficina = "jefe"
 ): Promise<{ success: boolean; error?: string }> {
   try {

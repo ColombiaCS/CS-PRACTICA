@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { User, Lock, Mail, CheckCircle2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +30,17 @@ export default function EditProfileModal({
   const email = currentUser?.email || "";
   const [saving, setSaving] = useState(false);
   const tituloId = useId();
+  /*
+   * El modal vive montado desde que carga el panel, antes de que llegue el
+   * perfil: `useState(currentUser?.nombre)` solo lee su valor la primera vez, asi
+   * que Nombre y Apellido se abrian vacios aunque el usuario ya estuviera
+   * cargado. Se vuelven a leer cada vez que se abre.
+   */
+  useEffect(() => {
+    if (!isOpen) return;
+    setNombre(currentUser?.nombre || "");
+    setApellido(currentUser?.apellido || "");
+  }, [isOpen, currentUser?.nombre, currentUser?.apellido]);
   const panel = useModalAccesible<HTMLDivElement>({
     activo: isOpen,
     bloqueado: saving,

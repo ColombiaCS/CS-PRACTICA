@@ -198,14 +198,14 @@ export class TransportOperationsController {
       dto.motivo,
     );
   }
-  @Get('driver-settlements/active-drivers') activeDrivers(
-    @Query() period: SettlementPeriodDto,
-  ) {
+  @Get('driver-settlements/active-drivers')
+  @Roles('admin', 'auditor')
+  activeDrivers(@Query() period: SettlementPeriodDto) {
     return this.settlements.getActiveDrivers(period.startDate, period.endDate);
   }
-  @Get('driver-settlements/report') driverIndividualReport(
-    @Query() query: DriverReportQueryDto,
-  ) {
+  @Get('driver-settlements/report')
+  @Roles('admin', 'auditor')
+  driverIndividualReport(@Query() query: DriverReportQueryDto) {
     return this.settlements.getDriverReport(
       query.driverId,
       query.startDate,

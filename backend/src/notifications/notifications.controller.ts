@@ -178,5 +178,6 @@ export function portalDeRol(rol: string): string {
   if (rol === 'empleada') return '/empleada/portal';
   if (rol === 'chofer') return '/chofer/portal';
   if (rol === 'admin') return '/admin/dashboard';
+  if (rol === 'auditor') return '/auditor';
   return '/jefe';
 }

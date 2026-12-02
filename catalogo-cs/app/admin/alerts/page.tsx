@@ -4,7 +4,7 @@ export default function AlertsPage() {
   return (
     <PageHeader
       title="Centro de Alertas"
-      description="Las alertas operativas se conectaran cuando el modulo de alertas del backend este disponible."
+      description="Las alertas operativas se conectarán cuando el módulo de alertas del backend esté disponible."
     />
   );
 }

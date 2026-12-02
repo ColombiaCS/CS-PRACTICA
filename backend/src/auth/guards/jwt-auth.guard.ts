@@ -1,11 +1,29 @@
 import { ExecutionContext, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { Observable } from 'rxjs';
 import { CsrfGuard } from './csrf.guard';
+import { SoloLecturaDelAuditor } from './solo-lectura-del-auditor';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
   private readonly csrfGuard = new CsrfGuard();
+  private readonly soloLecturaDelAuditor: SoloLecturaDelAuditor;
+
+  constructor(reflector: Reflector) {
+    super();
+    this.soloLecturaDelAuditor = new SoloLecturaDelAuditor(reflector);
+  }
+
+  // Corre despues de autenticar (hace falta `request.user`) y junto al CSRF.
+  private despuesDeAutenticar(
+    context: ExecutionContext,
+    authenticated: boolean,
+  ): boolean {
+    if (!authenticated) return false;
+    this.soloLecturaDelAuditor.verificar(context);
+    return this.csrfGuard.canActivate(context);
+  }
 
   canActivate(
     context: ExecutionContext,
@@ -15,17 +33,19 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       return new Observable<boolean>((subscriber) => {
         result.subscribe({
           next: (authenticated) => {
-            subscriber.next(
-              authenticated && this.csrfGuard.canActivate(context),
-            );
-            subscriber.complete();
+            try {
+              subscriber.next(this.despuesDeAutenticar(context, authenticated));
+              subscriber.complete();
+            } catch (error) {
+              subscriber.error(error);
+            }
           },
           error: (error: unknown) => subscriber.error(error),
         });
       });
     }
-    return Promise.resolve(result).then(
-      (authenticated) => authenticated && this.csrfGuard.canActivate(context),
+    return Promise.resolve(result).then((authenticated) =>
+      this.despuesDeAutenticar(context, authenticated),
     );
   }
 }

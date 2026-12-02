@@ -7,8 +7,8 @@ import type { CutResult, LiquidationRecord, LiquidationReport } from "./types";
 
 jest.mock("./liquidation-record-editor", () => ({
   __esModule: true,
-  default: ({ record, locked }: { record: LiquidationRecord; locked: boolean }) => (
-    <button data-testid="record-editor" disabled={locked}>Editar {record.id}</button>
+  default: ({ record, locked, onUpdated }: { record: LiquidationRecord; locked: boolean; onUpdated?: () => void }) => (
+    <button data-testid="record-editor" data-callback={typeof onUpdated} disabled={locked}>Editar {record.id}</button>
   ),
 }));
 
@@ -114,6 +114,13 @@ describe("hoja de corte: comparación de registros existentes", () => {
     expect(editors).toHaveLength(1);
     expect(editors[0].textContent).toBe("Editar office-1");
     expect((editors[0] as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("no fabrica un callback por defecto: una funcion no cruza de servidor a cliente", () => {
+    // Regresion FIN-07: la pagina de detalle es un Server Component y el
+    // callback por defecto rompia la ruta con "Event handlers cannot be passed".
+    render(<CutComparison report={report()} isAdmin />);
+    expect(screen.getByTestId("record-editor").getAttribute("data-callback")).toBe("undefined");
   });
 
   it("mantiene visibles cancelaciones y multas independientes", () => {

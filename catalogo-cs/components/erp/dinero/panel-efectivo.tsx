@@ -50,25 +50,35 @@ export default function PanelEfectivo({
   obligaciones,
   abonos,
   esAdmin,
+  soloLectura = false,
 }: {
   employeeId: string;
   obligaciones: CashObligation[];
   abonos: CashPayment[];
   esAdmin: boolean;
+  /** Perfil de auditor: se ocultan registrar, dar por entregada y deshacer. */
+  soloLectura?: boolean;
 }) {
   const [pendiente, iniciar] = useTransition();
   const [monto, setMonto] = useState("");
   const [nota, setNota] = useState("");
   const [confirmando, setConfirmando] = useState<string | null>(null);
 
-  const pendienteTotal = useMemo(
-    () =>
-      obligaciones.reduce(
-        (suma, fila) => suma + Math.max(0, fila.amount - fila.paidAmount),
-        0,
-      ),
-    [obligaciones],
-  );
+  /*
+   * Solo las calculadas son deuda exigible: el backend rechaza abonos a las
+   * provisionales y la cabecera de la ficha tampoco las cuenta. Sumarlas aqui
+   * pintaba un saldo que ningun abono podia saldar.
+   */
+  const { pendienteTotal, provisionalTotal } = useMemo(() => {
+    let exigible = 0;
+    let provisional = 0;
+    for (const fila of obligaciones) {
+      const vivo = Math.max(0, Math.round((fila.amount - fila.paidAmount) * 100));
+      if (fila.calculationStatus === "ready") exigible += vivo;
+      else if (fila.calculationStatus === "provisional") provisional += vivo;
+    }
+    return { pendienteTotal: exigible / 100, provisionalTotal: provisional / 100 };
+  }, [obligaciones]);
 
   function registrar() {
     const cantidad = Number(monto);
@@ -121,9 +131,10 @@ export default function PanelEfectivo({
     <div className="grid gap-6 lg:grid-cols-2">
       <Panel
         title="Efectivo por entregar"
-        subtitle={`${formatCurrency(pendienteTotal)} pendientes`}
+        subtitle={`${formatCurrency(pendienteTotal)} pendientes${provisionalTotal > 0 ? ` y ${formatCurrency(provisionalTotal)} provisionales` : ""}`}
         flush
       >
+        {soloLectura ? null : (
         <div className="border-b border-zinc-800 p-5">
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1">
@@ -162,6 +173,7 @@ export default function PanelEfectivo({
             </button>
           </div>
         </div>
+        )}
 
         <ErpTable>
           <thead>
@@ -202,7 +214,9 @@ export default function PanelEfectivo({
                     ) : null}
                   </Td>
                   <Td>
-                    {restante > 0 && fila.calculationStatus === "ready" ? (
+                    {!soloLectura &&
+                    restante > 0 &&
+                    fila.calculationStatus === "ready" ? (
                       <button
                         type="button"
                         onClick={() => cerrar(fila.id)}
@@ -231,7 +245,11 @@ export default function PanelEfectivo({
 
       <Panel
         title="Entregas registradas"
-        subtitle="Cada una se puede deshacer; queda marcada, no desaparece"
+        subtitle={
+          soloLectura
+            ? "Las deshechas quedan marcadas, no desaparecen"
+            : "Cada una se puede deshacer; queda marcada, no desaparece"
+        }
         flush
       >
         <ErpTable>
@@ -274,7 +292,7 @@ export default function PanelEfectivo({
                           ? ` el ${formatDate(abono.revertedAt)}`
                           : ""}
                       </span>
-                    ) : abono.origin === "weekly_offset" ? (
+                    ) : soloLectura ? null : abono.origin === "weekly_offset" ? (
                       /*
                        * Este abono lo creo la confirmacion del corte. Deshacerlo
                        * por su cuenta dejaria la liquidacion diciendo que se pago

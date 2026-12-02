@@ -182,6 +182,9 @@ function servicioNoEnCurso(estado: string): ConflictException {
   );
 }
 
+/** Cuanto en el pasado se tolera una cita al crearla desde el panel. */
+const MARGEN_CITA_PASADA_MS = 5 * 60_000;
+
 @Injectable()
 export class ServicesService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ServicesService.name);
@@ -496,6 +499,24 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     if (!createData.empleadaId) {
       throw new BadRequestException('Falta la empleada');
     }
+    /*
+     * Sin esta lectura, un id que no existe llegaba hasta el bloqueo de la fila
+     * y salia como 500 (EntityNotFoundError). Una empleada fuera del catalogo
+     * tampoco puede recibir servicios: nadie la ve ni la atiende, y el servicio
+     * se quedaba abierto en su portal.
+     */
+    const empleada = await this.empleadasRepository.findOne({
+      where: { id: createData.empleadaId },
+      select: { id: true, catalogoActivo: true },
+    });
+    if (!empleada) {
+      throw new NotFoundException('La empleada no existe');
+    }
+    if (!empleada.catalogoActivo) {
+      throw new ConflictException(
+        'La empleada esta inactiva y no puede recibir servicios',
+      );
+    }
     await this.disciplineService.assertOperationallyAllowed(
       'employee',
       createData.empleadaId,
@@ -682,6 +703,37 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async create(createServiceDto: any): Promise<Servicios> {
+    /*
+     * Un servicio sin ninguna pista de para quien es no se puede atender ni
+     * cobrar con criterio: el panel lo aceptaba con 201 y quedaba huerfano. Se
+     * exige al menos un cliente, un nombre libre o un motivo en las notas; el
+     * flujo "sin cliente" del panel del jefe sigue valiendo con su motivo.
+     */
+    if (
+      !createServiceDto.clienteId &&
+      !String(createServiceDto.clienteNombreLibre ?? '').trim() &&
+      !String(createServiceDto.notas ?? '').trim()
+    ) {
+      throw new BadRequestException(
+        'Indica el cliente, un nombre para el cliente o el motivo del servicio en las notas',
+      );
+    }
+    /*
+     * Una cita programada en el pasado no es una cita: el panel la aceptaba y
+     * el servicio nacia vencido. Se deja un margen de cinco minutos para el
+     * desfase del reloj y para quien la escribe justo antes de enviar.
+     */
+    if (createServiceDto.fechaProgramada) {
+      const programada = new Date(createServiceDto.fechaProgramada).getTime();
+      if (
+        Number.isNaN(programada) ||
+        programada < Date.now() - MARGEN_CITA_PASADA_MS
+      ) {
+        throw new BadRequestException(
+          'La fecha programada debe ser una fecha y hora futura',
+        );
+      }
+    }
     /*
      * Un servicio creado desde el panel no viene de una conversacion con la
      * IA. Sin esto quedaba con el valor por defecto de la columna (activa), y
@@ -3288,6 +3340,17 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       relations: { usuario: true },
     });
     if (!nuevo) throw new NotFoundException('Chofer no encontrado');
+    /*
+     * El viaje queda `aceptado` sin pasar por oferta, asi que el destino tiene
+     * que poder tomarlo de verdad: uno no disponible (en otro viaje, sin
+     * jornada) o con la cuenta apagada se quedaba con un viaje que nadie iba a
+     * atender y sin que nadie se enterara.
+     */
+    if (!nuevo.disponible || nuevo.usuario?.activo === false) {
+      throw new ConflictException(
+        'Ese chofer no está disponible. Elige otro o espera a que termine su viaje.',
+      );
+    }
 
     const anteriorId = viaje.choferId;
     const anteriorUsuarioId = viaje.chofer?.usuarioId ?? null;
@@ -4950,7 +5013,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       );
     }
     if (input.precioCobrado !== undefined) {
-      this.assertPrecioDeExtra(input.precioCobrado);
+      this.assertPrecioDeExtra(input.precioCobrado, input.forceByBoss);
     }
 
     const servicio = await this.serviciosRepository.findOne({
@@ -5066,7 +5129,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    * Mismo criterio que el resto de importes de la casa: positivo y con dos
    * decimales como mucho, porque debajo se opera en centavos enteros.
    */
-  private assertPrecioDeExtra(precio: number): void {
+  private assertPrecioDeExtra(precio: number, porJefe = false): void {
     if (
       !Number.isFinite(precio) ||
       precio <= 0 ||
@@ -5074,6 +5137,18 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     ) {
       throw new BadRequestException(
         'El precio debe ser mayor que cero y admite máximo dos decimales',
+      );
+    }
+    /*
+     * Tope de un monto libre. Sin el, un extra de 500.000 con tarjeta entraba
+     * sin confirmacion y multiplicaba el total del servicio de un clic, tanto
+     * por un error de dedo como por un abuso. El tope solo frena a la empleada:
+     * el jefe que registra el extra desde el servicio es la confirmacion.
+     */
+    const tope = this.configService?.get<number>('EXTRA_MAX_AMOUNT') ?? 5000;
+    if (!porJefe && precio > tope) {
+      throw new BadRequestException(
+        `Un extra no puede superar ${tope.toLocaleString(APP_LOCALE)}. Si el monto es correcto, pide a tu jefe que lo registre.`,
       );
     }
   }

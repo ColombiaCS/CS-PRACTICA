@@ -1,10 +1,13 @@
+import { elegirServicioActivo } from './servicio-activo-del-portal';
 import {
   APP_LOCALE,
   APP_TIME_ZONE,
   mismaSemanaOperativa,
 } from '../common/locale';
-import { fromCents, multiplyMoney, sumMoney, toCents } from '../common/money';
-import { EMPLOYEE_SERVICE_PERCENTAGE } from '../services/service-financial-calculator';
+import { fromCents, sumMoney, toCents } from '../common/money';
+import { calculateEmployeeNetShare } from '../services/service-financial-calculator';
+import { calculateCut } from '../liquidations/liquidation-calculator';
+import { LiquidationRecord } from '../liquidations/entities/liquidation-record.entity';
 import { describeError } from '../common/errors/error-message';
 import {
   Injectable,
@@ -32,6 +35,7 @@ import { EmployeeOnboarding } from '../employee-onboarding/entities/employee-onb
 import { Servicios } from '../services/entities/service.entity';
 import { WeeklyContentService } from '../weekly-content/weekly-content.service';
 import { TeamChannelService } from '../team-channel/team-channel.service';
+import { resumirEfectivoPendiente } from '../transport-operations/cash-obligation-balance';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
 import {
   employeeOperationActions,
@@ -866,11 +870,16 @@ export class EmployeesService {
         const revenueBonus =
           maxRevenue > 0 ? Math.round((revenue90Days / maxRevenue) * 10) : 0;
         const availabilityBonus = employee.disponible ? 5 : 0;
-        score = Math.max(
-          0,
-          Math.round((promedio / 5) * 100 - confirmedReports90Days * 8) +
-            revenueBonus +
-            availabilityBonus,
+        // Tope de 100: los bonos sumados a una calificacion perfecta daban
+        // 115/100 en el panel de indicadores.
+        score = Math.min(
+          100,
+          Math.max(
+            0,
+            Math.round((promedio / 5) * 100 - confirmedReports90Days * 8) +
+              revenueBonus +
+              availabilityBonus,
+          ),
         );
       }
       return {
@@ -1085,10 +1094,25 @@ export class EmployeesService {
     // ultimos siete dias, que arrastraban la semana anterior ya liquidada.
     const isSameWeek = mismaSemanaOperativa;
 
-    let todayNet = 0;
-    let weekNet = 0;
-    let monthNet = 0;
-    let totalHistoricalNet = 0;
+    // Las ganancias salen de los mismos registros y de la misma funcion que el
+    // corte semanal del admin (`calculateCut`): sumar solo el 60 % por servicio
+    // dejaba fuera multas y reembolsos de Uber, y el portal mostraba 350 mas que
+    // el corte del mismo periodo.
+    const registrosDeDinero = await this.dataSource
+      .getRepository(LiquidationRecord)
+      .find({ where: { employeeId: empleada.id } });
+    const gananciaDe = (dentro: (fecha: Date) => boolean) =>
+      toCents(
+        calculateCut(
+          registrosDeDinero.filter((registro) =>
+            dentro(new Date(registro.occurredAt)),
+          ),
+        ).employeeGrossPay,
+      );
+    const todayNet = gananciaDe((fecha) => isSameDay(fecha, now));
+    const weekNet = gananciaDe((fecha) => isSameWeek(fecha, now));
+    const monthNet = gananciaDe((fecha) => isSameMonth(fecha, now));
+    const totalHistoricalNet = gananciaDe(() => true);
 
     let todayHours = 0;
     let weekHours = 0;
@@ -1113,31 +1137,22 @@ export class EmployeesService {
       const totalBase = Number(s.totalBase) || baseHourly * duration;
       const totalExtras = Number(s.totalExtras) || 0;
 
-      // 60% estándar de la tarifa base para la empleada + 100% de extras
-      const netShare = sumMoney([
-        multiplyMoney(totalBase, EMPLOYEE_SERVICE_PERCENTAGE / 100),
+      // 60% de la tarifa base + extras, menos la comision de la casa sobre los
+      // extras de tarjeta: la misma cuenta que hace el corte del admin.
+      const netShare = calculateEmployeeNetShare({
+        totalBase,
         totalExtras,
-      ]);
-      const netShareCents = toCents(netShare);
+        extras: s.extrasServicios ?? [],
+      });
       const sDate = s.horaFinServicio || s.horaInicioServicio || s.createdAt;
 
-      totalHistoricalNet += netShareCents;
       totalHistoricalHours += duration;
 
       if (sDate) {
         const d = new Date(sDate);
-        if (isSameDay(d, now)) {
-          todayNet += netShareCents;
-          todayHours += duration;
-        }
-        if (isSameWeek(d, now)) {
-          weekNet += netShareCents;
-          weekHours += duration;
-        }
-        if (isSameMonth(d, now)) {
-          monthNet += netShareCents;
-          monthHours += duration;
-        }
+        if (isSameDay(d, now)) todayHours += duration;
+        if (isSameWeek(d, now)) weekHours += duration;
+        if (isSameMonth(d, now)) monthHours += duration;
       }
 
       // Reviews
@@ -1181,7 +1196,7 @@ export class EmployeesService {
      * que es justo cuando esos dos avisos importan. El servicio no esta cerrado
      * de verdad hasta que ese viaje termina.
      */
-    const activeOrUpcoming = services.find((s) => {
+    const candidatosActivos = services.filter((s) => {
       const operationalState =
         s.operationalState ?? operationStateFromLegacy(s);
       if (s.estado === 'finalizado') return this.regresoSinCerrar(s);
@@ -1192,6 +1207,7 @@ export class EmployeesService {
         operationalState,
       );
     });
+    const activeOrUpcoming = elegirServicioActivo(candidatosActivos);
 
     let activeServiceDto: EmployeePortalActiveService | null = null;
     if (activeOrUpcoming) {
@@ -1204,10 +1220,11 @@ export class EmployeesService {
       const totalBase =
         Number(activeOrUpcoming.totalBase) || baseHourly * duration;
       const totalExtras = Number(activeOrUpcoming.totalExtras) || 0;
-      const estimatedNet = sumMoney([
-        multiplyMoney(totalBase, EMPLOYEE_SERVICE_PERCENTAGE / 100),
+      const estimatedNet = calculateEmployeeNetShare({
+        totalBase,
         totalExtras,
-      ]);
+        extras: activeOrUpcoming.extrasServicios ?? [],
+      });
 
       /*
        * Que viaje enseña la tarjeta.
@@ -1331,15 +1348,17 @@ export class EmployeesService {
       };
     });
 
-    const totalCashPending = sumMoney(
-      obligations.map((item) => item.pendingAmount),
-    );
+    // Exigible y provisional por separado: el encabezado del portal tiene que
+    // coincidir con lo que el admin puede cobrar, que solo cuenta las listas.
+    const { exigible: totalCashPending, provisional: provisionalCashPending } =
+      resumirEfectivoPendiente(cashObligationEntities);
     const hasProvisionalCash = obligations.some(
       (item) => item.calculationStatus === 'provisional',
     );
 
     const cashDelivery = {
       totalPending: totalCashPending,
+      provisionalPending: provisionalCashPending,
       pendingServicesCount: obligations.length,
       hasProvisional: hasProvisionalCash,
       obligations,

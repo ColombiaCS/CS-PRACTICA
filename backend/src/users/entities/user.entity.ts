@@ -44,14 +44,14 @@ export class Usuarios {
 
   @Column('enum', {
     name: 'rol',
-    enum: ['jefe', 'empleada', 'chofer', 'admin', 'cliente'],
+    enum: ['jefe', 'empleada', 'chofer', 'admin', 'cliente', 'auditor'],
   })
   @ApiProperty({
     description: 'Rol',
-    enum: ['jefe', 'empleada', 'chofer', 'admin', 'cliente'],
+    enum: ['jefe', 'empleada', 'chofer', 'admin', 'cliente', 'auditor'],
     example: 'jefe',
   })
-  rol: 'jefe' | 'empleada' | 'chofer' | 'admin' | 'cliente';
+  rol: 'jefe' | 'empleada' | 'chofer' | 'admin' | 'cliente' | 'auditor';
 
   @Column('character varying', { name: 'nombre', nullable: true, length: 255 })
   @ApiPropertyOptional({ description: 'Nombre', example: 'Juan' })

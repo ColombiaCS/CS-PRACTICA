@@ -522,11 +522,16 @@ export class DriversService {
         const revenueBonus =
           maxRevenue > 0 ? Math.round((revenue90Days / maxRevenue) * 10) : 0;
         const availabilityBonus = driver.disponible ? 5 : 0;
-        score = Math.max(
-          0,
-          Math.round((ratingAverage / 5) * 100 - confirmedReports90Days * 8) +
-            revenueBonus +
-            availabilityBonus,
+        // Tope de 100: los bonos sumados a una calificacion perfecta daban
+        // 115/100 en el panel de indicadores.
+        score = Math.min(
+          100,
+          Math.max(
+            0,
+            Math.round((ratingAverage / 5) * 100 - confirmedReports90Days * 8) +
+              revenueBonus +
+              availabilityBonus,
+          ),
         );
       }
       return {

@@ -145,6 +145,8 @@ import { ServiceFeedbackModule } from './service-feedback/service-feedback.modul
          * amigos: el beneficio dice 100 %, pero el descuento nunca pasa de aqui.
          */
         REFERIDOS_TOPE_DESCUENTO: Joi.number().positive().default(1000),
+        // Tope de un extra de monto libre; protege contra montos por error o abuso.
+        EXTRA_MAX_AMOUNT: Joi.number().positive().default(5000),
         RESEND_API_KEY: Joi.string().allow('').optional(),
         MAIL_FROM: Joi.string().allow('').optional(),
         TWILIO_ACCOUNT_SID: Joi.string().allow('').optional(),

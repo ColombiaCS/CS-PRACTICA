@@ -160,7 +160,7 @@ export default function ExpedienteModelo({
               </StatusBadge>
 
               <StatusBadge tone={employee.catalogoActivo ? "gold" : "red"}>
-                {employee.catalogoActivo ? "Catalogo activo" : "Fuera de catalogo"}
+                {employee.catalogoActivo ? "Catálogo activo" : "Fuera de catálogo"}
               </StatusBadge>
             </div>
 
@@ -245,7 +245,7 @@ export default function ExpedienteModelo({
               tone={sancionesVigentes.length > 0 ? "red" : "green"}
             >
               {sancionesVigentes.length > 0
-                ? `${sancionesVigentes.length} sancion vigente`
+                ? `${sancionesVigentes.length} sanción vigente`
                 : "Sin sanciones"}
             </StatusBadge>
           }

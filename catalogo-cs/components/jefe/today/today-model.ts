@@ -120,6 +120,14 @@ export function operationStateForService(service: Service): ServiceOperationStat
 
 /** El jefe solo autoriza servicios que aún no fueron enviados a la empleada. */
 export function canBossAuthorizeService(service: Service): boolean {
+  /*
+   * El estado operativo no basta: un servicio sembrado o corregido a mano puede
+   * estar en curso con el operativo todavia en `preparacion`, y ofrecer
+   * "Confirmar y enviar a empleada" sobre algo que ya empezo es una trampa.
+   */
+  if (["en_curso", "finalizado", "cancelado"].includes(service.estado)) {
+    return false;
+  }
   return BOSS_AUTHORIZATION_STATES.has(operationStateForService(service));
 }
 

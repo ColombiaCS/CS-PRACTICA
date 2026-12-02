@@ -780,6 +780,7 @@ export default function OperacionClient({
 
       <CreateServiceDialog
         open={creando}
+        initialEmployees={employees}
         onClose={() => setCreando(false)}
         onCreated={refrescar}
       />

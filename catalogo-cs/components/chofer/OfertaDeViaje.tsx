@@ -51,6 +51,7 @@ export default function OfertaDeViaje({
       error?: string;
       aceptado?: boolean;
       rechazado?: boolean;
+      mensaje?: string;
     }>,
   ) {
     startTransition(async () => {
@@ -60,13 +61,11 @@ export default function OfertaDeViaje({
         return;
       }
       /*
-       * Ni `aceptado: false` ni `rechazado: false` son fallos: la misma oferta
-       * va a varios choferes y puede haber dejado de ser suya. Se dice tal
-       * cual, que es menos confuso que un error.
+       * Perder la oferta al aceptar (vencida o tomada por otro chofer) llega
+       * como 409 y ya se mostro arriba con el motivo del backend. Rechazar una
+       * oferta que ya no era suya no es un fallo: se dice tal cual.
        */
-      if (resultado.aceptado === false) {
-        toast.error("Otro chofer tomó este viaje primero.");
-      } else if (resultado.aceptado) {
+      if (resultado.aceptado) {
         toast.success("Viaje asignado. Ya avisamos a la empleada.");
       } else if (resultado.rechazado === false) {
         toast.error("Esa oferta ya no está disponible.");

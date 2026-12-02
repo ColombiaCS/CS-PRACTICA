@@ -106,13 +106,14 @@ function aSnake(propiedad: string): string {
 interface Peticion {
   tabla: string;
   columnas: string[];
+  valores?: unknown[];
 }
 
 /** `QueryRunner` de mentira: en vez de ejecutar, apunta. */
 function runnerQueApunta(): { qr: QueryRunner; peticiones: Peticion[] } {
   const peticiones: Peticion[] = [];
   const qr = {
-    query: (sql: string) => {
+    query: (sql: string, valores?: unknown[]) => {
       const insert = /INSERT INTO "([^"]+)" \(([^)]*)\)/.exec(sql);
       if (insert) {
         peticiones.push({
@@ -121,6 +122,7 @@ function runnerQueApunta(): { qr: QueryRunner; peticiones: Peticion[] } {
             .split(',')
             .map((c) => c.trim().replace(/"/g, ''))
             .filter(Boolean),
+          valores,
         });
         return Promise.resolve([]);
       }
@@ -145,6 +147,25 @@ describe('Siembra de datos de demostración', () => {
     const { qr, peticiones: registradas } = runnerQueApunta();
     await sembrar(qr);
     peticiones = registradas;
+  });
+
+  it('siembra al auditor sin jornada y con la clave demo del resto', () => {
+    const usuarios = peticiones.filter((p) => p.tabla === 'usuarios');
+    const filas = usuarios.flatMap((p) => {
+      const ncol = p.columnas.length;
+      const valores = p.valores ?? [];
+      const salida: Array<Record<string, unknown>> = [];
+      for (let i = 0; i + ncol <= valores.length; i += ncol) {
+        salida.push(
+          Object.fromEntries(p.columnas.map((c, j) => [c, valores[i + j]])),
+        );
+      }
+      return salida;
+    });
+    const auditor = filas.find((f) => f.email === 'demo.auditor@ejemplo.local');
+    expect(auditor).toMatchObject({ rol: 'auditor', en_jornada: false });
+    const admin = filas.find((f) => f.email === 'demo.admin@ejemplo.local');
+    expect(auditor?.password_hash).toBe(admin?.password_hash);
   });
 
   it('escribe en unas cuantas decenas de tablas', () => {
@@ -195,6 +216,17 @@ describe('Siembra de datos de demostración', () => {
       }
     }
     expect(faltantes).toEqual([]);
+  });
+
+  /*
+   * `viajes.driver_settlement_id` apunta al corte del chofer: borrar los cortes
+   * antes que los viajes hacia fallar la limpieza con FK_viajes_driver_settlement
+   * y la siembra no se podia repetir sobre una base con datos.
+   */
+  it('borra los viajes antes que los cortes de chofer a los que apuntan', () => {
+    const orden = (tabla: string) => TABLAS_EN_ORDEN_DE_BORRADO.indexOf(tabla);
+    expect(orden('viajes')).toBeGreaterThan(-1);
+    expect(orden('driver_settlements')).toBeGreaterThan(orden('viajes'));
   });
 
   it('siembra en tablas que la limpieza sabe vaciar después', () => {

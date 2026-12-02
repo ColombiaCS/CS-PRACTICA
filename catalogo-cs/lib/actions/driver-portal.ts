@@ -85,13 +85,19 @@ export async function marcarRecogidaDelViaje(
 /**
  * Toma una oferta de viaje.
  *
- * La misma oferta va a varios choferes, asi que puede perderse la carrera. Eso
- * llega como `aceptado: false`, no como error: es una respuesta valida y la
- * pantalla debe decirlo con esas palabras.
+ * La misma oferta va a varios choferes, asi que puede perderse la carrera o
+ * vencer. El backend lo responde con 409 y el motivo ("La oferta expiro.",
+ * "Otro chofer tomo este viaje primero."), que llega aqui como `error` y la
+ * pantalla muestra tal cual.
  */
 export async function aceptarOfertaDeViaje(
   tripId: string,
-): Promise<{ success: boolean; error?: string; aceptado?: boolean }> {
+): Promise<{
+  success: boolean;
+  error?: string;
+  aceptado?: boolean;
+  mensaje?: string;
+}> {
   const resultado = await avanzarViaje(tripId, "accept");
   return resultado;
 }
@@ -118,6 +124,7 @@ async function avanzarViaje(
   error?: string;
   aceptado?: boolean;
   rechazado?: boolean;
+  mensaje?: string;
 }> {
   try {
     const cookie = await getBackendCookieHeader();
@@ -146,18 +153,21 @@ async function avanzarViaje(
       };
     }
     /*
-     * `accept` responde si se gano la carrera y `reject` si la oferta seguia
-     * siendo suya; los demas pasos no dicen nada. Los dos casos negativos son
-     * respuestas normales, no fallos.
+     * `accept` responde `aceptado: true` (perder la carrera es un 409 y no
+     * llega hasta aqui) y `reject` si la oferta seguia siendo suya; los demas
+     * pasos no dicen nada. Un rechazo sobre una oferta ya ajena es una respuesta
+     * normal, no un fallo.
      */
     const cuerpo = (await response.json().catch(() => ({}))) as {
       aceptado?: boolean;
       rechazado?: boolean;
+      mensaje?: string;
     };
     return {
       success: true,
       aceptado: cuerpo.aceptado,
       rechazado: cuerpo.rechazado,
+      mensaje: cuerpo.mensaje,
     };
   } catch (error: any) {
     console.error("Error al marcar el avance del viaje:", error);

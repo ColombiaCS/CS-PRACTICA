@@ -39,6 +39,18 @@ describe('RolesGuard', () => {
     );
   });
 
+  it('cierra al auditor salvo donde la ruta lo nombra', () => {
+    expect(guardConRoles(undefined).canActivate(contexto('auditor'))).toBe(
+      false,
+    );
+    expect(
+      guardConRoles(['admin', 'jefe']).canActivate(contexto('auditor')),
+    ).toBe(false);
+    expect(guardConRoles(['auditor']).canActivate(contexto('auditor'))).toBe(
+      true,
+    );
+  });
+
   it('rechaza una ruta con roles cuando no hay usuario', () => {
     expect(guardConRoles(['jefe']).canActivate(contexto(undefined))).toBe(
       false,

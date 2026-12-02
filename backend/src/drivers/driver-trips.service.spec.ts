@@ -480,4 +480,27 @@ describe('DriverTripsService.aceptarOferta', () => {
     expect(resultado).toBeNull();
     expect(managerUpdate).not.toHaveBeenCalled();
   });
+
+  it('responde 404 si el viaje no existe', async () => {
+    // CHO-07: antes decia "otro chofer lo tomo" para un id inventado.
+    const { service } = montar(null, 0);
+
+    await expect(service.aceptarOferta('viaje-x', CHOFER)).rejects.toThrow(
+      'Viaje no encontrado',
+    );
+  });
+
+  it('distingue la oferta vencida de la que tomo otro chofer', async () => {
+    // CHO-08: la oferta soltada (sin dueno) o vencida es "expirada"; si ya la
+    // tiene otro chofer, es la carrera perdida de siempre.
+    const vencida = montar(viaje({ estado: 'notificado', choferId: null }), 0);
+    await expect(
+      vencida.service.aceptarOferta('viaje-1', CHOFER),
+    ).resolves.toMatchObject({ aceptado: false, motivo: 'expirada' });
+
+    const ajena = montar(viaje({ estado: 'aceptado', choferId: AJENO }), 0);
+    await expect(
+      ajena.service.aceptarOferta('viaje-1', CHOFER),
+    ).resolves.toMatchObject({ aceptado: false, motivo: 'otro_chofer' });
+  });
 });

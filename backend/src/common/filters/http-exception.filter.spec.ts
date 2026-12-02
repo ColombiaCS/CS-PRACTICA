@@ -1,5 +1,6 @@
 import { HttpExceptionFilter } from './http-exception.filter';
 import { ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import { QueryFailedError } from 'typeorm';
 
 describe('HttpExceptionFilter', () => {
@@ -212,6 +213,47 @@ describe('HttpExceptionFilter', () => {
     filter.catch(interno, mockArgumentsHost);
 
     expect(mockResponse.status).toHaveBeenCalledWith(500);
+  });
+
+  it('traduce el limite de peticiones a un mensaje en espanol', () => {
+    // AUTH-09, REG-10 y REG-15: llegaba "ThrottlerException: Too Many Requests".
+    filter.catch(new ThrottlerException(), mockArgumentsHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(429);
+    const cuerpo = mockResponse.json.mock.calls[0][0];
+    expect(cuerpo.message).toMatch(/demasiados intentos/);
+    expect(cuerpo.message).not.toMatch(/Throttler/);
+  });
+
+  it.each([
+    [
+      '/api/v1/client-accounts/me/phone/send-code',
+      /demasiados códigos.*una hora/,
+    ],
+    [
+      '/api/v1/client-accounts/resend-verification',
+      /demasiados enlaces.*una hora/,
+    ],
+  ])(
+    'REG-10 y REG-15: el limite de %s dice que no se puede pedir',
+    (url, esperado) => {
+      mockRequest.url = url;
+
+      filter.catch(new ThrottlerException(), mockArgumentsHost);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(429);
+      expect(mockResponse.json.mock.calls[0][0].message).toMatch(esperado);
+    },
+  );
+
+  it('el resto de limites conserva la frase generica', () => {
+    mockRequest.url = '/api/v1/auth/login';
+
+    filter.catch(new ThrottlerException(), mockArgumentsHost);
+
+    expect(mockResponse.json.mock.calls[0][0].message).toMatch(
+      /demasiados intentos/,
+    );
   });
 
   it('deja subir la excepcion en contextos que no son HTTP', () => {

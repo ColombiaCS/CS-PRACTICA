@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
 
@@ -42,6 +43,25 @@ function esErrorDeCliente(
   );
 }
 
+/**
+ * Frases propias de los limites que protegen un envio con costo o un correo:
+ * el cliente que se pasa de intentos tiene que saber QUE no puede pedir ahora,
+ * no solo que fue demasiado rapido. Se reconoce por el final de la ruta y el
+ * resto de limites (login, etc.) conserva la frase generica.
+ */
+const LIMITES_CON_MENSAJE_PROPIO: Array<{ ruta: RegExp; mensaje: string }> = [
+  {
+    ruta: /\/phone\/send-code(?:\?|$)/,
+    mensaje:
+      'Pediste demasiados códigos en poco tiempo. Espera una hora antes de pedir otro.',
+  },
+  {
+    ruta: /\/resend-verification(?:\?|$)/,
+    mensaje:
+      'Pediste demasiados enlaces en poco tiempo. Espera una hora antes de pedir otro.',
+  },
+];
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -63,7 +83,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let message: any = 'Internal server error';
     let error = 'Internal Server Error';
 
-    if (exception instanceof HttpException) {
+    if (exception instanceof ThrottlerException) {
+      // El texto por defecto del limitador llegaba tal cual a la pantalla:
+      // "ThrottlerException: Too Many Requests". Una sola frase en espanol para
+      // todos los limites, sin atarla a la ruta que lo dispare.
+      status = HttpStatus.TOO_MANY_REQUESTS;
+      error = 'Too Many Requests';
+      message =
+        LIMITES_CON_MENSAJE_PROPIO.find((limite) =>
+          limite.ruta.test(request.url ?? ''),
+        )?.mensaje ??
+        'Hiciste demasiados intentos en poco tiempo. Espera un momento y vuelve a intentarlo.';
+    } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exceptionResponse = exception.getResponse();
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {

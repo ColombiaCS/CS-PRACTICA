@@ -33,9 +33,12 @@ type Mode = "empleada" | "chofer";
 export default function LiquidationsClient({
   isAdmin = false,
   initialReference,
+  soloLectura = false,
 }: {
   isAdmin?: boolean;
   initialReference: string;
+  /** Perfil de auditor: se ocultan confirmar, el porcentaje de deuda y los alta. */
+  soloLectura?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>("empleada");
   const [currentDate, setCurrentDate] = useState(() => new Date(initialReference));
@@ -363,6 +366,7 @@ export default function LiquidationsClient({
                   <SettlementMetric label="Pago neto" value={report.weeklySettlement.netEmployeePay} />
                   <SettlementMetric label="Efectivo pendiente posterior" value={report.weeklySettlement.remainingCashDebt} />
                 </div>
+                {soloLectura && report.weeklySettlement.status !== "confirmed" ? null : (
                 <DeudaEnElCorte
                   employeeId={selectedEmployee.id}
                   disponible={report.weeklySettlement.grossEmployeePay - report.weeklySettlement.cashOffset}
@@ -372,15 +376,18 @@ export default function LiquidationsClient({
                   porcentaje={debtPercentage}
                   onPorcentaje={setDebtPercentage}
                 />
+                )}
+                {soloLectura ? null : (
                 <button type="button" disabled={confirming || report.weeklySettlement.status === "confirmed"} onClick={confirmSelectedSettlement} className="mt-5 w-full rounded-xl border border-brand-gold py-3 text-xs font-semibold uppercase tracking-wider text-brand-gold disabled:border-zinc-800 disabled:text-zinc-600">
                   {report.weeklySettlement.status === "confirmed" ? "Liquidación confirmada" : confirming ? "Confirmando" : "Confirmar liquidación semanal"}
                 </button>
+                )}
               </section>
               <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-3">
                 <div className="min-w-0 space-y-6 xl:col-span-2">
                   <CutComparison
                     report={report}
-                    isAdmin={isAdmin}
+                    isAdmin={isAdmin && !soloLectura}
                     locked={report.weeklySettlement.status === "confirmed"}
                     onRecordUpdated={refetchReport}
                   />
@@ -394,7 +401,7 @@ export default function LiquidationsClient({
                   <LiquidationBreakdown cut={report.finalCut} />
                 </div>
               </div>
-              <DebtManager employeeId={selectedEmployee.id} employeeName={selectedEmployee.name} />
+              <DebtManager employeeId={selectedEmployee.id} employeeName={selectedEmployee.name} soloLectura={soloLectura} />
             </div>
           )}
         </div>
@@ -433,6 +440,7 @@ export default function LiquidationsClient({
               period={driverPeriod}
               onConfirmed={loadDriverReport}
               ranking={driverRanking}
+              soloLectura={soloLectura}
             />
           )}
         </div>

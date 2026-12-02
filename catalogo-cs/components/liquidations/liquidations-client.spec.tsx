@@ -140,3 +140,16 @@ it("conserva el criterio anterior de choferes al cambiar modo y navegar semanas"
   await waitFor(() => expect(getActiveDrivers).toHaveBeenLastCalledWith(...legacyPeriod(next)));
   expect(screen.getByText(getWeekStringFromDate(next))).toBeTruthy();
 });
+
+it("en modo lectura no ofrece confirmar la liquidacion aunque el corte este sin confirmar", async () => {
+  jest.mocked(getLiquidationEmployees).mockResolvedValue([
+    { id: "person-1", userId: "user-1", name: "Persona QA 01", active: true, bosses: [] },
+  ]);
+  jest.mocked(getLiquidationReport).mockResolvedValue(report("person-1", "Persona QA 01"));
+  render(<LiquidationsClient initialReference="2026-10-14T12:00:00Z" soloLectura />);
+  fireEvent.click(await screen.findByRole("button", { name: "Persona QA 01" }));
+  expect(await screen.findByText("Corte cargado: Persona QA 01")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Confirmar/ })).toBeNull();
+  expect(screen.queryByRole("slider")).toBeNull();
+  expect(confirmWeeklySettlement).not.toHaveBeenCalled();
+});

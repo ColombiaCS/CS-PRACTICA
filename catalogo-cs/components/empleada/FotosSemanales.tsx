@@ -292,7 +292,7 @@ export default function SubirFotosSemanales({
             Subir fotos de la semana
           </h3>
           <p className="mt-0.5 text-xs text-gray-400">
-            Hasta 12 fotos por envio, en JPG, PNG o WEBP. Administracion las
+            Hasta 12 fotos por envío, en JPG, PNG o WEBP. Administración las
             revisa y decide si van al catalogo publico o a las exclusivas.
           </p>
         </div>

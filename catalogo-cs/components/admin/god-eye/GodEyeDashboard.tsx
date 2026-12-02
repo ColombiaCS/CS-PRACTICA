@@ -2697,6 +2697,11 @@ export default function GodEyeDashboard({
                   <p className="mt-1 text-xs text-zinc-400">
                     Este monto se registrará como descuento automático en la liquidación semanal del usuario.
                   </p>
+                  {(!sanctionFineAmount || Number(sanctionFineAmount) <= 0) && (
+                    <p role="alert" className="mt-1 text-xs font-medium text-amber-400">
+                      El monto de la multa debe ser mayor a 0.
+                    </p>
+                  )}
                 </div>
               )}
 

@@ -50,7 +50,7 @@ const menu = [
     href: "/reports",
   },
   {
-    label: "Catalogo",
+    label: "Catálogo",
     icon: BookImage,
     href: "/catalog",
   },

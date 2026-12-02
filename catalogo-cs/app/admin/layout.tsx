@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Toaster } from "sonner";
+import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import AdminLayoutClient from "@/components/admin/AdminLayoutClient";
 
 export const metadata: Metadata = {
-  title: "Panel de Administracion -- Colombia Sexys",
+  title: "Panel de Administración -- Colombia Sexys",
   description: "Panel de gestion de modelos para Colombia Sexys.",
   robots: "noindex, nofollow",
   manifest: "/manifest-admin.webmanifest",
@@ -22,7 +22,7 @@ export default function AdminLayout({
   return (
     <>
       <AdminLayoutClient>{children}</AdminLayoutClient>
-      <Toaster theme="dark" position="bottom-right" richColors />
+      <ToasterDelPanel />
     </>
   );
 }

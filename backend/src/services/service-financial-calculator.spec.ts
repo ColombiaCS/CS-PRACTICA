@@ -1,5 +1,6 @@
 import {
   calculateCardExtraSnapshot,
+  calculateEmployeeNetShare,
   calculateServiceFinancials,
 } from './service-financial-calculator';
 
@@ -86,5 +87,42 @@ describe('calculo financiero central de servicios', () => {
 
     expect(result.serviceCommissionableBase).toBe(1500);
     expect(result.employeeServiceExpected).toBe(850);
+  });
+});
+
+describe('ganancia neta de la empleada (portal y corte)', () => {
+  it('descuenta la comision de la casa solo sobre los extras de tarjeta', () => {
+    // Caso FIN-16: 2 h a 2.500 (60 % = 3.000) y un extra de tarjeta de 1.000
+    // con 15 % para la casa: el portal decia 4.000 y el corte pagaba 3.850.
+    expect(
+      calculateEmployeeNetShare({
+        totalBase: 5000,
+        totalExtras: 1000,
+        extras: [{ metodoPago: 'tarjeta', companyCommissionSnapshot: 150 }],
+      }),
+    ).toBe(3850);
+  });
+
+  it('deja integros los extras en efectivo o transferencia', () => {
+    expect(
+      calculateEmployeeNetShare({
+        totalBase: 5000,
+        totalExtras: 1000,
+        extras: [
+          { metodoPago: 'efectivo', companyCommissionSnapshot: 0 },
+          { metodoPago: 'transferencia', companyCommissionSnapshot: null },
+        ],
+      }),
+    ).toBe(4000);
+  });
+
+  it('no aplica comision a un extra de tarjeta bajo el umbral', () => {
+    expect(
+      calculateEmployeeNetShare({
+        totalBase: 1000,
+        totalExtras: 500,
+        extras: [{ metodoPago: 'tarjeta', companyCommissionSnapshot: 0 }],
+      }),
+    ).toBe(1100);
   });
 });

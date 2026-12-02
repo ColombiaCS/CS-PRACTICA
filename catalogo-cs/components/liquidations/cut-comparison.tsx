@@ -42,7 +42,7 @@ function RecordDetail({
   record: LiquidationRecord;
   editable: boolean;
   locked: boolean;
-  onUpdated: () => void;
+  onUpdated?: () => void;
 }) {
   return (
     <div className="min-w-0 space-y-3 rounded-xl border border-zinc-800 bg-black/20 p-3">
@@ -71,11 +71,18 @@ function RecordDetail({
   );
 }
 
+/**
+ * Sin "use client" a proposito: la pagina de detalle del corte (Server Component) lo
+ * renderiza. Por eso aqui no se fabrica ningun callback por defecto: una funcion
+ * no puede cruzar de servidor a cliente y rompia la ruta. El editor refresca
+ * por su cuenta con router.refresh(); onRecordUpdated solo lo pasa quien ya es
+ * cliente y mantiene estado propio.
+ */
 export default function CutComparison({
   report,
   isAdmin = false,
   locked = false,
-  onRecordUpdated = () => {},
+  onRecordUpdated,
 }: Props) {
   const rows = buildCutComparisonRows(report);
 

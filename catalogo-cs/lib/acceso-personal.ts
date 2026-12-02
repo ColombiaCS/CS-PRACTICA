@@ -20,7 +20,7 @@ export const RUTA_LOGIN = "/ingresar";
 export const RUTA_CAMBIO_FORZADO = "/cambiar-contrasena";
 
 /** Los roles que pueden llevar la marca de cambio obligatorio. */
-const ROLES_DEL_PERSONAL = ["admin", "jefe", "empleada", "chofer"] as const;
+const ROLES_DEL_PERSONAL = ["admin", "jefe", "empleada", "chofer", "auditor"] as const;
 
 /** Los roles que tienen una pantalla de inicio. Cualquier otro no entra. */
 const ROLES_CONOCIDOS = [...ROLES_DEL_PERSONAL, "cliente"] as const;

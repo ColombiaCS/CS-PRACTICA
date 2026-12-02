@@ -12,6 +12,11 @@ import {
   type ParsedCookie,
 } from "@/lib/set-cookie";
 import { redirectFromRequest } from "@/lib/redirect";
+import {
+  slugDelSegmento,
+  slugsPublicos,
+  TTL_SLUGS_MS,
+} from "@/lib/perfil-publico";
 import { inicioParaRol, puedeEntrarEn } from "@/lib/roles";
 import {
   esPrecarga,
@@ -159,8 +164,50 @@ async function rolDeLaSesion(cookieHeader: string): Promise<SesionDeAcceso> {
   }
 }
 
+/*
+ * Lista de slugs publicos en memoria del middleware, para no pedir el catalogo
+ * entero en cada visita a un perfil. Vive lo que el ISR del catalogo.
+ */
+let slugsEnMemoria: { slugs: Set<string>; hasta: number } | null = null;
+
+/**
+ * Si el perfil NO existe. Solo responde `true` con una lista fiable en la mano:
+ * un backend caido o una respuesta rara dejan pasar la peticion, porque negar un
+ * perfil real por un bache seria peor que servir un 200 de mas.
+ */
+async function perfilInexistente(segmento: string): Promise<boolean> {
+  const ahora = Date.now();
+  if (!slugsEnMemoria || slugsEnMemoria.hasta < ahora) {
+    try {
+      const response = await fetch(
+        new URL(`${BACKEND_API_PREFIX}/catalog/employees`, backendUrl()),
+        { cache: "no-store" },
+      );
+      if (!response.ok) return false;
+      const slugs = slugsPublicos(await response.json());
+      if (!slugs) return false;
+      slugsEnMemoria = { slugs, hasta: ahora + TTL_SLUGS_MS };
+    } catch {
+      return false;
+    }
+  }
+  const slug = slugDelSegmento(segmento);
+  return !slugsEnMemoria.slugs.has(slug) && !slugsEnMemoria.slugs.has(segmento);
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  /*
+   * Perfil publico de una modelo inexistente: 404 desde aqui. `notFound()` en la
+   * pagina llega tarde (ver `lib/perfil-publico.ts`) y el estado salia 200. Se
+   * reescribe a una ruta que no existe para que Next sirva su `not-found` con
+   * el 404 real, y se renueva la sesion igual que en el resto de perfiles.
+   */
+  const perfil = /^\/modelos\/([^/]+)\/?$/.exec(pathname);
+  if (perfil && (await perfilInexistente(perfil[1]))) {
+    return NextResponse.rewrite(new URL("/_perfil-no-encontrado", request.url));
+  }
 
   /*
    * 0. Portales de empleada y chofer.
@@ -232,11 +279,13 @@ export async function middleware(request: NextRequest) {
     );
   }
 
-  // 2. Auth checks for /admin and /jefe routes
+  // 2. Auth checks for /admin, /jefe and /auditor routes
   const isAdminRoute = pathname.startsWith("/admin");
   const isJefeRoute = pathname.startsWith("/jefe");
+  const isAuditorRoute =
+    pathname === "/auditor" || pathname.startsWith("/auditor/");
 
-  if (isAdminRoute || isJefeRoute) {
+  if (isAdminRoute || isJefeRoute || isAuditorRoute) {
     /*
      * A) `/admin` a secas ya no es un login.
      *
@@ -293,7 +342,7 @@ export async function middleware(request: NextRequest) {
      * ruta de administracion, asi que el jefe acababa dentro del panel de admin
      * ya autenticado sin haber hecho nada raro.
      */
-    const area = isAdminRoute ? "admin" : "jefe";
+    const area = isAdminRoute ? "admin" : isAuditorRoute ? "auditor" : "jefe";
     // Las precargas de la barra lateral no preguntan el rol: ver `esPrecarga`.
     if (esPrecarga(request.headers)) {
       return conCookies(
@@ -430,6 +479,8 @@ export const config = {
     "/api/:path*",
     "/admin/:path*",
     "/jefe/:path*",
+    // Area de solo lectura del auditor (el admin la previsualiza).
+    "/auditor/:path*",
     "/empleada/portal",
     "/empleada/historial",
     "/empleada/servicio",

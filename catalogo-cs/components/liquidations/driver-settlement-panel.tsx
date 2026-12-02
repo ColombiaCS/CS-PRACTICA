@@ -20,11 +20,14 @@ export default function DriverSettlementPanel({
   period,
   onConfirmed,
   ranking,
+  soloLectura = false,
 }: {
   report: DriverLiquidationReport;
   period: { start: Date; end: Date };
   onConfirmed: () => void;
   ranking?: { position: number; total: number } | null;
+  /** Perfil de auditor: se oculta confirmar la liquidacion. */
+  soloLectura?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const { weeklySettlement, trips, driver } = report;
@@ -68,6 +71,7 @@ export default function DriverSettlementPanel({
             </p>
           </div>
         </div>
+        {soloLectura ? null : (
         <button
           type="button"
           disabled={confirming || weeklySettlement.status === "paid" || trips.length === 0}
@@ -80,6 +84,7 @@ export default function DriverSettlementPanel({
               ? "Confirmando"
               : "Confirmar liquidación semanal"}
         </button>
+        )}
       </section>
 
       <section className="rounded-3xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6">

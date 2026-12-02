@@ -406,21 +406,23 @@ describe('flujo operativo integrado (PostgreSQL)', () => {
       'marcar_en_camino',
     ]);
 
-    await services.updateUberStatus(
-      outbound.id,
-      IDS.employeeUser,
-      'employee_en_route',
-    );
+    // El viaje interno lo avanza el chofer desde su portal (la empleada recibe
+    // 409 si lo intenta): llega, la recoge y al terminar el trayecto ella llega.
+    await expect(
+      services.updateUberStatus(
+        outbound.id,
+        IDS.employeeUser,
+        'employee_en_route',
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await driverTrips.marcarLlegada(outbound.id, IDS.driver);
+    await driverTrips.marcarRecogida(outbound.id, IDS.driver);
     persisted = await service();
     expect(persisted.operationalState).toBe('empleada_en_camino');
     expect(employeeOperationActions(persisted.operationalState)).toEqual([
       'marcar_llegada',
     ]);
-    await services.updateUberStatus(
-      outbound.id,
-      IDS.employeeUser,
-      'employee_arrived',
-    );
+    await driverTrips.finalizarViaje(outbound.id, IDS.driver);
     persisted = await service();
     expect(persisted.operationalState).toBe('empleada_llego');
     expect(employeeOperationActions(persisted.operationalState)).toEqual([

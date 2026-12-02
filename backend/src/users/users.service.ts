@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { Usuarios } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -22,9 +22,16 @@ export class UsersService {
    * podria escalar privilegios creandose una cuenta con rol 'admin'.
    */
   async create(createUserDto: CreateUserDto, actor?: Usuarios) {
-    if (createUserDto.rol === 'admin' && actor?.rol !== 'admin') {
+    if (
+      (createUserDto.rol === 'admin' || createUserDto.rol === 'auditor') &&
+      actor?.rol !== 'admin'
+    ) {
+      // El auditor ve todo el dinero sin el alcance por jefe: darlo de alta es
+      // tan sensible como crear otro admin.
       throw new ForbiddenException(
-        'Solo un administrador puede crear cuentas con rol admin',
+        createUserDto.rol === 'admin'
+          ? 'Solo un administrador puede crear cuentas con rol admin'
+          : 'Solo un administrador puede crear cuentas con rol auditor',
       );
     }
 
@@ -37,6 +44,9 @@ export class UsersService {
       ...rest,
       passwordHash,
       debeCambiarPassword: true,
+      // El auditor no atiende servicios ni cuenta como personal en turno: la
+      // columna nace en true y lo mostraba "en jornada" sin haber entrado.
+      ...(rest.rol === 'auditor' ? { enJornada: false } : {}),
     });
     const saved = await this.usuariosRepository.save(user);
     return this.stripSecrets(saved);
@@ -53,17 +63,37 @@ export class UsersService {
   }
 
   /** Acotado: la tabla de usuarios no tiene por que caber entera en memoria. */
-  findAll(rol?: Usuarios['rol'], limit = 200, offset = 0) {
+  findAll(
+    rol?: Usuarios['rol'],
+    limit = 200,
+    offset = 0,
+    actor?: Pick<Usuarios, 'rol'>,
+  ) {
+    /*
+     * Las cuentas de auditor (con su email) son del admin: un jefe puede
+     * listar usuarios, pero esas filas no le corresponden ni filtrando por rol.
+     */
+    const ocultaAuditores = actor !== undefined && actor.rol !== 'admin';
+    if (ocultaAuditores && rol === 'auditor') return Promise.resolve([]);
     return this.usuariosRepository.find({
-      where: rol ? { rol } : undefined,
+      where: rol
+        ? { rol }
+        : ocultaAuditores
+          ? { rol: Not('auditor') }
+          : undefined,
       order: { createdAt: 'DESC' },
       take: Math.min(500, Math.max(1, Math.trunc(limit))),
       skip: Math.max(0, Math.trunc(offset)),
     });
   }
 
-  findOne(id: string) {
-    return this.usuariosRepository.findOne({ where: { id } });
+  async findOne(id: string, actor?: Pick<Usuarios, 'rol'>) {
+    const usuario = await this.usuariosRepository.findOne({ where: { id } });
+    // Mismo criterio que `findAll`: para un jefe la cuenta de auditor no existe.
+    if (usuario?.rol === 'auditor' && actor && actor.rol !== 'admin') {
+      return null;
+    }
+    return usuario;
   }
 
   /**
@@ -91,19 +121,26 @@ export class UsersService {
       if (
         objetivo &&
         objetivo.id !== actor?.id &&
-        (objetivo.rol === 'admin' || objetivo.rol === 'jefe')
+        (objetivo.rol === 'admin' ||
+          objetivo.rol === 'jefe' ||
+          objetivo.rol === 'auditor')
       ) {
         throw new ForbiddenException(
-          'Un jefe no puede modificar la cuenta de un administrador ni de otro jefe',
+          'Un jefe no puede modificar la cuenta de un administrador, de un auditor ni de otro jefe',
         );
       }
     }
 
     if (updateData.rol !== undefined && actor?.rol !== 'admin') {
       const actual = await this.usuariosRepository.findOne({ where: { id } });
-      if (updateData.rol === 'admin' || actual?.rol === 'admin') {
+      if (
+        updateData.rol === 'admin' ||
+        actual?.rol === 'admin' ||
+        updateData.rol === 'auditor' ||
+        actual?.rol === 'auditor'
+      ) {
         throw new ForbiddenException(
-          'Solo un administrador puede cambiar el rol de una cuenta admin',
+          'Solo un administrador puede cambiar el rol de una cuenta admin o auditor',
         );
       }
     }

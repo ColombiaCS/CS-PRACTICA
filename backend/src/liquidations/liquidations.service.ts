@@ -6,7 +6,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  In,
+  IsNull,
+  LessThanOrEqual,
+  Repository,
+} from 'typeorm';
 import { Usuarios } from '../users/entities/user.entity';
 import { CreateLiquidationRecordDto } from './dto/create-liquidation-record.dto';
 import { CreateDebtDto, CreateDebtPaymentDto } from './dto/debt.dto';
@@ -36,6 +43,11 @@ import { EmployeeWeeklySettlement } from './entities/employee-weekly-settlement.
 import { LiquidationsRepository } from './liquidations.repository';
 import { fromCents, toCents } from '../common/money';
 import { fechaDelNegocio } from '../common/locale';
+import {
+  esAuditor,
+  recortarReporteParaAuditor,
+  veTodoElDinero,
+} from './alcance';
 import { SettlementsService } from '../transport-operations/settlements.service';
 
 @Injectable()
@@ -131,12 +143,23 @@ export class LiquidationsService {
     }
   }
 
-  private async assertEmployeeAccess(employeeId: string, actor: Usuarios) {
+  /**
+   * `escritura` cierra al auditor: ve a todas, pero cualquier mutacion del
+   * servicio lo rechaza aunque una ruta futura lo dejara llegar hasta aqui.
+   */
+  private async assertEmployeeAccess(
+    employeeId: string,
+    actor: Usuarios,
+    escritura = false,
+  ) {
+    if (escritura && esAuditor(actor)) {
+      throw new ForbiddenException('El perfil de auditor es de solo lectura');
+    }
     const employee = await this.repository.findEmployee(employeeId);
     if (!employee) throw new NotFoundException('Empleada no encontrada');
 
     const allowed =
-      actor.rol === 'admin' ||
+      veTodoElDinero(actor) ||
       (actor.rol === 'jefe' &&
         [employee.jefeId, employee.jefeSecundarioId].includes(actor.id)) ||
       (actor.rol === 'empleada' && employee.usuarioId === actor.id);
@@ -157,7 +180,7 @@ export class LiquidationsService {
     );
     return records.filter(
       (record) =>
-        actor.rol === 'admin' ||
+        veTodoElDinero(actor) ||
         (actor.rol === 'jefe' &&
           [record.employee.jefeId, record.employee.jefeSecundarioId].includes(
             actor.id,
@@ -230,7 +253,9 @@ export class LiquidationsService {
     return {
       employee: { id: employee.id, name: employee.nombreArtistico },
       period: { startDate: query.startDate, endDate: query.endDate },
-      ...report,
+      // Los registros traen la cuenta completa de la empleada: para el
+      // auditor se recortan a nombres (ver `alcance.ts`).
+      ...(esAuditor(actor) ? recortarReporteParaAuditor(report) : report),
       // Viaja con el reporte para que la pantalla pueda explicar de donde sale
       // "Extras calculados" y dejar editar la regla ahi mismo.
       commissionSettings: {
@@ -454,10 +479,10 @@ export class LiquidationsService {
           status: 'pending',
           deletedAt: IsNull(),
         },
-        relations: { payments: true },
         order: { createdAt: 'ASC' },
-        lock: { mode: 'pessimistic_write', tables: ['liquidation_debts'] },
+        lock: { mode: 'pessimistic_write' },
       });
+      await this.cargarAbonos(manager, debts);
       const remainingByDebt = debts.map((debt) => ({
         debt,
         remainingCents: Math.max(
@@ -500,9 +525,7 @@ export class LiquidationsService {
           settlementId: settlement.id,
         });
         if (amountCents >= remainingCents) {
-          debt.status = 'paid';
-          debt.updatedAt = new Date();
-          await manager.getRepository(LiquidationDebt).save(debt);
+          await this.marcarEstadoDeuda(manager, debt.id, 'paid');
         }
         remainingDebtOffsetCents -= amountCents;
       }
@@ -589,22 +612,41 @@ export class LiquidationsService {
         }
       }
 
-      // Los abonos de deuda que este corte genero se anulan y esas deudas
-      // vuelven a quedar pendientes: la empleada no recibio ese dinero.
-      const anulados: Array<{ debt_id: string }> = await manager.query(
-        `UPDATE liquidation_payments
-            SET deleted_at = now()
-          WHERE settlement_id = $1 AND deleted_at IS NULL
-        RETURNING debt_id`,
-        [settlement.id],
-      );
-      if (anulados.length > 0) {
-        await manager.query(
-          `UPDATE liquidation_debts
-              SET status = 'pending', updated_at = now()
-            WHERE id = ANY($1::uuid[]) AND status = 'paid'`,
-          [[...new Set(anulados.map((fila) => fila.debt_id))]],
-        );
+      /*
+       * Los abonos de deuda que este corte genero se anulan y cada deuda
+       * recupera estado y saldo segun lo que le queda de abonos vivos: la
+       * empleada no recibio ese dinero.
+       *
+       * Va por el ORM y no con `UPDATE ... RETURNING` crudo: TypeORM devuelve
+       * en un UPDATE el par `[filas, afectadas]` y no la lista de filas, asi que
+       * `debt_id` salia `undefined`, ninguna deuda se reabria y quedaban en
+       * `paid` con saldo pendiente.
+       */
+      const abonosDelCorte = await manager
+        .getRepository(LiquidationPayment)
+        .find({ where: { settlementId: settlement.id, deletedAt: IsNull() } });
+      if (abonosDelCorte.length > 0) {
+        const ahora = new Date();
+        for (const abono of abonosDelCorte) abono.deletedAt = ahora;
+        await manager.getRepository(LiquidationPayment).save(abonosDelCorte);
+        const deudas = await manager.getRepository(LiquidationDebt).find({
+          where: {
+            id: In([...new Set(abonosDelCorte.map((abono) => abono.debtId))]),
+          },
+          lock: { mode: 'pessimistic_write' },
+        });
+        await this.cargarAbonos(manager, deudas);
+        for (const deuda of deudas) {
+          // Con otros abonos vivos puede seguir saldada; solo se reabre si le
+          // falta dinero de verdad.
+          await this.marcarEstadoDeuda(
+            manager,
+            deuda.id,
+            this.activePaidTotal(deuda.payments) >= toCents(deuda.amount)
+              ? 'paid'
+              : 'pending',
+          );
+        }
       }
       await manager
         .getRepository(EmployeeWeeklySettlement)
@@ -624,7 +666,7 @@ export class LiquidationsService {
   }
 
   async createRecord(dto: CreateLiquidationRecordDto, actor: Usuarios) {
-    await this.assertEmployeeAccess(dto.employeeId, actor);
+    await this.assertEmployeeAccess(dto.employeeId, actor, true);
     const record = await this.repository.createRecord({
       ...dto,
       sourceRole: actor.rol as 'admin' | 'jefe' | 'empleada',
@@ -642,7 +684,7 @@ export class LiquidationsService {
   ) {
     const record = await this.repository.findRecord(id);
     if (!record) throw new NotFoundException('Registro no encontrado');
-    await this.assertEmployeeAccess(record.employeeId, actor);
+    await this.assertEmployeeAccess(record.employeeId, actor, true);
     const before = { ...record };
     Object.assign(record, dto, { updatedAt: new Date() });
     const updated = await this.repository.saveRecord(record);
@@ -676,7 +718,7 @@ export class LiquidationsService {
 
     const visible = debts.filter(
       (debt) =>
-        actor.rol === 'admin' ||
+        veTodoElDinero(actor) ||
         (actor.rol === 'jefe' &&
           [debt.employee?.jefeId, debt.employee?.jefeSecundarioId].includes(
             actor.id,
@@ -689,14 +731,14 @@ export class LiquidationsService {
         ? {
             id: debt.employee.id,
             name: debt.employee.nombreArtistico,
-            realName: debt.employee.nombreReal,
+            realName: esAuditor(actor) ? null : debt.employee.nombreReal,
           }
         : null,
     }));
   }
 
   async createDebt(employeeId: string, dto: CreateDebtDto, actor: Usuarios) {
-    await this.assertEmployeeAccess(employeeId, actor);
+    await this.assertEmployeeAccess(employeeId, actor, true);
     const debt = await this.debts.save(
       this.debts.create({
         employeeId,
@@ -711,14 +753,10 @@ export class LiquidationsService {
   }
 
   async deleteDebt(employeeId: string, debtId: string, actor: Usuarios) {
-    await this.assertEmployeeAccess(employeeId, actor);
+    await this.assertEmployeeAccess(employeeId, actor, true);
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(LiquidationDebt);
-      const debt = await repository.findOne({
-        where: { id: debtId, employeeId, deletedAt: IsNull() },
-        relations: { payments: true },
-        lock: { mode: 'pessimistic_write' },
-      });
+      const debt = await this.bloquearDeuda(manager, debtId, employeeId);
       if (!debt) throw new NotFoundException('Deuda no encontrada');
       debt.deletedAt = new Date();
       debt.updatedAt = new Date();
@@ -741,15 +779,10 @@ export class LiquidationsService {
     dto: CreateDebtPaymentDto,
     actor: Usuarios,
   ) {
-    await this.assertEmployeeAccess(employeeId, actor);
+    await this.assertEmployeeAccess(employeeId, actor, true);
     return this.dataSource.transaction(async (manager) => {
-      const debtRepository = manager.getRepository(LiquidationDebt);
       const paymentRepository = manager.getRepository(LiquidationPayment);
-      const debt = await debtRepository.findOne({
-        where: { id: debtId, employeeId, deletedAt: IsNull() },
-        relations: { payments: true },
-        lock: { mode: 'pessimistic_write' },
-      });
+      const debt = await this.bloquearDeuda(manager, debtId, employeeId);
       if (!debt) throw new NotFoundException('Deuda no encontrada');
       const paidCents = this.activePaidTotal(debt.payments);
       // En centavos: con `Number`, 0.1 + 0.2 > 0.3 rechazaba el ultimo abono
@@ -770,8 +803,7 @@ export class LiquidationsService {
         paidCents + toCents(payment.amount) >= toCents(debt.amount)
           ? 'paid'
           : 'pending';
-      debt.updatedAt = new Date();
-      await debtRepository.save(debt);
+      await this.marcarEstadoDeuda(manager, debt.id, debt.status);
       await this.auditWithManager(
         manager,
         'payment',
@@ -791,15 +823,10 @@ export class LiquidationsService {
     paymentId: string,
     actor: Usuarios,
   ) {
-    await this.assertEmployeeAccess(employeeId, actor);
+    await this.assertEmployeeAccess(employeeId, actor, true);
     return this.dataSource.transaction(async (manager) => {
-      const debtRepository = manager.getRepository(LiquidationDebt);
       const paymentRepository = manager.getRepository(LiquidationPayment);
-      const debt = await debtRepository.findOne({
-        where: { id: debtId, employeeId, deletedAt: IsNull() },
-        relations: { payments: true },
-        lock: { mode: 'pessimistic_write' },
-      });
+      const debt = await this.bloquearDeuda(manager, debtId, employeeId);
       if (!debt) throw new NotFoundException('Deuda no encontrada');
       const payment = debt.payments.find(
         (item) => item.id === paymentId && !item.deletedAt,
@@ -808,8 +835,7 @@ export class LiquidationsService {
       payment.deletedAt = new Date();
       await paymentRepository.save(payment);
       debt.status = 'pending';
-      debt.updatedAt = new Date();
-      await debtRepository.save(debt);
+      await this.marcarEstadoDeuda(manager, debt.id, 'pending');
       await this.auditWithManager(
         manager,
         'payment',
@@ -821,6 +847,55 @@ export class LiquidationsService {
       );
       return this.serializeDebt(debt);
     });
+  }
+
+  /*
+   * Bloquea la deuda y despues trae sus abonos aparte. Un `findOne` con
+   * `relations` y `lock` arma un LEFT JOIN, y PostgreSQL rechaza FOR UPDATE
+   * sobre el lado nulable de un outer join: el bloqueo va solo sobre la fila de
+   * la deuda y los abonos se leen ya con ella protegida.
+   */
+  private async bloquearDeuda(
+    manager: EntityManager,
+    debtId: string,
+    employeeId: string,
+  ) {
+    const debt = await manager.getRepository(LiquidationDebt).findOne({
+      where: { id: debtId, employeeId, deletedAt: IsNull() },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!debt) return null;
+    await this.cargarAbonos(manager, [debt]);
+    return debt;
+  }
+
+  /**
+   * Cambia solo el estado de la deuda, con un UPDATE.
+   *
+   * No se usa `save(deuda)`: la entidad lleva cargada la relacion `payments`, y
+   * al guardarla TypeORM la sincroniza contra la base. Los abonos que el corte
+   * acababa de insertar no estaban en esa lista (se cargo antes), asi que los
+   * trataba como huerfanos y los borraba: la deuda quedaba `paid` sin ningun
+   * abono, y deshacer el corte ya no tenia nada que revertir.
+   */
+  private async marcarEstadoDeuda(
+    manager: EntityManager,
+    debtId: string,
+    status: LiquidationDebt['status'],
+  ) {
+    await manager
+      .getRepository(LiquidationDebt)
+      .update({ id: debtId }, { status, updatedAt: new Date() });
+  }
+
+  private async cargarAbonos(manager: EntityManager, debts: LiquidationDebt[]) {
+    if (debts.length === 0) return;
+    const abonos = await manager.getRepository(LiquidationPayment).find({
+      where: { debtId: In(debts.map((debt) => debt.id)) },
+    });
+    for (const debt of debts) {
+      debt.payments = abonos.filter((abono) => abono.debtId === debt.id);
+    }
   }
 
   private activePaidTotal(payments: LiquidationPayment[] = []) {

@@ -1,3 +1,8 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ServicesService } from './services.service';
 
 describe('ServicesService.create', () => {
@@ -9,6 +14,7 @@ describe('ServicesService.create', () => {
     assertOperationallyAllowed: jest.fn().mockResolvedValue(undefined),
   };
   const realtime = { emitToBoss: jest.fn() };
+  const empleadasRepository = { findOne: jest.fn() };
 
   /*
    * Se construye por nombre y no con `new`.
@@ -38,7 +44,7 @@ describe('ServicesService.create', () => {
     configService: {},
     disciplineService,
     uploadService: {},
-    empleadasRepository: {},
+    empleadasRepository,
     extrasCatalogoRepository: {},
     extrasServicioRepository: {},
     serviceParticipantsRepository: {},
@@ -54,6 +60,10 @@ describe('ServicesService.create', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    empleadasRepository.findOne.mockResolvedValue({
+      id: 'employee',
+      catalogoActivo: true,
+    });
     // El bloqueo pesimista de la fila de la empleada, al inicio de reserveNext.
     const employeeQueryBuilder = {
       createQueryBuilder: jest.fn().mockReturnThis(),
@@ -105,5 +115,83 @@ describe('ServicesService.create', () => {
       expect.anything(),
       expect.objectContaining({ iaActiva: true }),
     );
+  });
+  describe('quien es el cliente (SRV-09)', () => {
+    it('rechaza un servicio sin cliente, sin nombre y sin notas', async () => {
+      await expect(
+        service.create({ empleadaId: 'employee', jefeId: 'boss', notas: '  ' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(serviciosRepository.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['un cliente registrado', { clienteId: 'client' }],
+      ['un nombre libre', { clienteNombreLibre: 'Marco' }],
+      ['el motivo en las notas', { notas: 'Cliente sin registrar' }],
+    ])('acepta %s', async (_caso, datos) => {
+      await expect(
+        service.create({ empleadaId: 'employee', jefeId: 'boss', ...datos }),
+      ).resolves.toBeDefined();
+    });
+  });
+
+  /*
+   * Un id que no existe llegaba hasta el bloqueo de la fila y salia como 500;
+   * una empleada fuera del catalogo recibia el servicio y este se quedaba
+   * abierto en un portal que nadie atiende.
+   */
+  describe('la cita programada', () => {
+    it('rechaza una fecha en el pasado antes de abrir ninguna transaccion', async () => {
+      // SRV-08: una cita de ayer se aceptaba con 201.
+      await expect(
+        service.create({
+          empleadaId: 'employee',
+          clienteId: 'client',
+          fechaProgramada: new Date(Date.now() - 3_600_000).toISOString(),
+        }),
+      ).rejects.toThrow('fecha y hora futura');
+      expect(serviciosRepository.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rechaza una fecha que no se puede leer', async () => {
+      await expect(
+        service.create({
+          empleadaId: 'employee',
+          clienteId: 'client',
+          fechaProgramada: 'manana',
+        }),
+      ).rejects.toThrow('fecha y hora futura');
+    });
+  });
+
+  describe('la empleada a la que se le pide el servicio', () => {
+    it('si no existe responde 404 y no abre ninguna transaccion', async () => {
+      empleadasRepository.findOne.mockResolvedValue(null);
+      await expect(
+        service.create({ empleadaId: 'fantasma', clienteId: 'client' }),
+      ).rejects.toThrow(NotFoundException);
+      expect(serviciosRepository.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('si esta inactiva responde 409 y no crea el servicio', async () => {
+      empleadasRepository.findOne.mockResolvedValue({
+        id: 'employee',
+        catalogoActivo: false,
+      });
+      await expect(
+        service.create({ empleadaId: 'employee', clienteId: 'client' }),
+      ).rejects.toThrow(ConflictException);
+      expect(serviciosRepository.manager.transaction).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('una empleada activa sigue recibiendo servicios', async () => {
+      const resultado = await service.create({
+        empleadaId: 'employee',
+        jefeId: 'boss',
+        clienteId: 'client',
+      });
+      expect(resultado.empleadaId).toBe('employee');
+    });
   });
 });

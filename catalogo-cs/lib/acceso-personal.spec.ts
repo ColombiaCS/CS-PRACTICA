@@ -16,7 +16,7 @@ import {
   type SesionDeAcceso,
 } from "./acceso-personal";
 
-const PERSONAL = ["admin", "jefe", "empleada", "chofer"] as const;
+const PERSONAL = ["admin", "jefe", "empleada", "chofer", "auditor"] as const;
 
 function ok(rol: string, debeCambiarPassword = false): SesionDeAcceso {
   return { estado: "ok", rol, debeCambiarPassword };
@@ -98,6 +98,7 @@ describe("destinoTrasEntrar", () => {
     ["jefe", "/jefe"],
     ["empleada", "/empleada/portal"],
     ["chofer", "/chofer/portal"],
+    ["auditor", "/auditor"],
     ["cliente", "/feed"],
   ])("lleva a %s a su inicio", (rol, destino) => {
     expect(destinoTrasEntrar({ rol })).toBe(destino);

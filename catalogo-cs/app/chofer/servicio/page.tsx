@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { Toaster } from "sonner";
+import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 
 import ViajeAhora from "@/components/chofer/ViajeAhora";
 import OfertaDeViaje from "@/components/chofer/OfertaDeViaje";
@@ -57,7 +57,7 @@ export default async function ChoferServicioPage() {
         ))}
         <ViajeAhora viaje={resultado.data.activeTrip} zonaLabel={ZONA_LABEL} />
       </main>
-      <Toaster theme="dark" position="bottom-right" richColors />
+      <ToasterDelPanel />
     </div>
   );
 }

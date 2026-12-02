@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Toaster } from "sonner";
+import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import JefeLayoutClient from "@/components/jefe/JefeLayoutClient";
 
 /*
@@ -16,5 +16,5 @@ export const metadata: Metadata = {
 };
 
 export default function JefeLayout({ children }: { children: React.ReactNode }) {
-  return <JefeLayoutClient>{children}<Toaster theme="dark" position="bottom-right" richColors /></JefeLayoutClient>;
+  return <JefeLayoutClient>{children}<ToasterDelPanel /></JefeLayoutClient>;
 }

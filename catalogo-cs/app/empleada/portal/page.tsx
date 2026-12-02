@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import {
   getEmployeePortalData,
   getMyWeeklyPhotos,
@@ -10,8 +11,8 @@ import { inicioParaRol } from "@/lib/roles";
 import { getMyWorkShift } from "@/lib/actions/work-shift";
 import { obtenerMisRetos } from "@/lib/actions/retos-del-personal";
 import { optionalSource } from "@/lib/optional-source";
-import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
+import { sesionVigenteSinRespuesta } from "@/lib/session-probe";
+import PortalNoDisponible from "@/components/ui/portal-no-disponible";
 
 export const metadata: Metadata = {
   title: "Mi Portal -- Colombia Sexys",
@@ -40,7 +41,14 @@ export default async function EmployeePortalPage({ searchParams }: PageProps) {
 
   // Solo con sesion web: sin ella, al login; con otro rol, a su propio inicio.
   const sesion = await getCurrentUser();
-  if (!sesion) redirect("/ingresar");
+  if (!sesion) {
+    // Con el backend caido `getCurrentUser` tambien devuelve null: solo un 401
+    // real corta la sesion; lo demas es "reintentar", no volver a iniciar sesion.
+    if (await sesionVigenteSinRespuesta()) {
+      return <PortalNoDisponible href="/empleada/portal" />;
+    }
+    redirect("/ingresar");
+  }
   if (sesion.rol !== "empleada") redirect(inicioParaRol(sesion.rol));
 
   // La jornada y los retos no dependen del portal: van en paralelo con el.
@@ -51,27 +59,7 @@ export default async function EmployeePortalPage({ searchParams }: PageProps) {
   ]);
 
   if (!result.success || !result.data) {
-    return (
-      <div className="min-h-dvh bg-[#0d0f12] text-white flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 mb-4">
-          <AlertTriangle size={28} />
-        </div>
-        {/* Es un fallo al cargar, no de acceso: la sesion ya se comprobo. */}
-        <h1 className="font-heading text-2xl font-semibold text-red-400 mb-2">
-          No se pudo cargar tu portal
-        </h1>
-        <p className="text-sm text-gray-400 max-w-md mb-6">
-          {result.error ||
-            "Vuelve a intentarlo en unos minutos. Si el problema continúa, cierra sesión y vuelve a entrar."}
-        </p>
-        <Link
-          href="/empleada/portal"
-          className="inline-flex min-h-11 items-center rounded-xl border border-[#C5A55A]/70 px-5 text-xs font-semibold uppercase tracking-[0.14em] text-[#C5A55A] transition-colors hover:bg-[#C5A55A] hover:text-black"
-        >
-          Volver a intentar
-        </Link>
-      </div>
-    );
+    return <PortalNoDisponible href="/empleada/portal" mensaje={result.error} />;
   }
 
   /*
@@ -87,12 +75,17 @@ export default async function EmployeePortalPage({ searchParams }: PageProps) {
     : "resumen";
 
   return (
-    <EmployeePortalView
-      initialData={result.data}
-      workShift={workShift}
-      weeklyPhotos={fotosSemanales.envios ?? []}
-      seccionInicial={seccionInicial}
-      retos={retos}
-    />
+    <>
+      <EmployeePortalView
+        initialData={result.data}
+        workShift={workShift}
+        weeklyPhotos={fotosSemanales.envios ?? []}
+        seccionInicial={seccionInicial}
+        retos={retos}
+      />
+      {/* Sin un Toaster montado, apelar, dar version, reportar y la encuesta
+          no avisan ni del exito ni del fallo: sonner no pinta nada solo. */}
+      <ToasterDelPanel />
+    </>
   );
 }

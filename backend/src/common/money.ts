@@ -46,3 +46,15 @@ export function multiplyMoney(
 export function roundMoney(value: number | string | null | undefined): number {
   return fromCents(toCents(value));
 }
+
+/**
+ * Porcentaje de un importe en centavos, redondeado al centavo.
+ *
+ * Es la unica regla de redondeo de las reparticiones (60/40 del servicio,
+ * comision de tarjeta): el corte, el portal y la ficha la comparten para que
+ * dos pantallas no discrepen por un centavo segun quien multiplique por 0.6 o
+ * por 60 y divida. El producto se hace en enteros y se divide una sola vez.
+ */
+export function percentOfCents(cents: number, percent: number): number {
+  return Math.round((cents * percent) / 100);
+}

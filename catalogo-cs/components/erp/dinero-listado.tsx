@@ -17,6 +17,7 @@ import {
   Th,
   type BadgeTone,
 } from "@/components/erp/primitives";
+import { rutasDeDinero } from "@/lib/rutas-de-dinero";
 import { formatCurrency } from "@/lib/calculations";
 import type { MoneyOverviewRow } from "@/components/erp/dinero/types";
 
@@ -59,11 +60,17 @@ export default function DineroListado({
   startDate,
   endDate,
   esAdmin,
+  soloLectura = false,
+  rutaBase = "/admin",
 }: {
   filas: MoneyOverviewRow[];
   startDate: string;
   endDate: string;
   esAdmin: boolean;
+  /** Perfil de auditor: el listado no escribe, solo cambia la nota final. */
+  soloLectura?: boolean;
+  /** Area que lo muestra: decide a donde llevan sus enlaces. */
+  rutaBase?: string;
 }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [busqueda, setBusqueda] = useState("");
@@ -143,7 +150,11 @@ export default function DineroListado({
 
       <Panel
         title="Personal"
-        subtitle="Abre a cualquiera para ver su dinero completo y operar sobre él"
+        subtitle={
+          soloLectura
+            ? "Abre a cualquiera para ver su dinero completo"
+            : "Abre a cualquiera para ver su dinero completo y operar sobre él"
+        }
         flush
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -196,7 +207,7 @@ export default function DineroListado({
                     <PersonCell
                       name={fila.employeeName}
                       meta={fila.realName ?? undefined}
-                      href={`/admin/dinero/${fila.employeeId}?start=${startDate}&end=${endDate}`}
+                      href={rutasDeDinero(rutaBase).ficha(fila.employeeId, startDate, endDate)}
                     />
                   </Td>
                   <Td numeric>
@@ -288,7 +299,12 @@ export default function DineroListado({
         </ErpTable>
       </Panel>
 
-      {!esAdmin ? (
+      {soloLectura ? (
+        <p className="text-[12px] text-zinc-500">
+          Vista de solo lectura: puedes consultar cortes, deudas y efectivo,
+          pero no modificarlos.
+        </p>
+      ) : !esAdmin ? (
         <p className="text-[12px] text-zinc-500">
           Como jefe ves a tu equipo y puedes registrar movimientos, pero
           deshacerlos y liquidar la semana los reserva el administrador.

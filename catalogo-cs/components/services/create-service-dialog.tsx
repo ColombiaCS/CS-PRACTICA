@@ -33,6 +33,14 @@ interface CreateServiceDialogProps {
   preselectedEmployeeId?: string;
 }
 
+/** Lo que dice el backend manda: `disponible` solo no distingue a una inactiva. */
+function etiquetaDeDisponibilidad(emp: Employee): string {
+  if (emp.availabilityStatus === "inactiva") return "(Inactiva)";
+  if (emp.availabilityStatus === "ocupada") return "(Ocupada)";
+  if (emp.availabilityStatus === "disponible") return "(Disponible)";
+  return emp.disponible ? "(Disponible)" : "(Ocupada)";
+}
+
 export default function CreateServiceDialog({
   open,
   onClose,
@@ -165,7 +173,7 @@ export default function CreateServiceDialog({
       ? Boolean(selectedClientId)
       : clientMode === "custom"
         ? Boolean(clientFreeName.trim())
-        : true;
+        : Boolean(notes.trim());
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -176,6 +184,12 @@ export default function CreateServiceDialog({
     }
     if (clientMode === "custom" && !clientFreeName.trim()) {
       toast.error("Ingresa el nombre o alias del cliente");
+      return;
+    }
+    // Sin cliente ni nombre, el backend exige el motivo en las notas: se pide
+    // aqui para no mandar una peticion que se sabe rechazada.
+    if (clientMode === "anonymous" && !notes.trim()) {
+      toast.error("Indica en las notas el motivo del servicio sin cliente");
       return;
     }
     if (!selectedEmployeeId) {
@@ -375,6 +389,7 @@ export default function CreateServiceDialog({
                 {clientMode === "anonymous" && (
                   <div className="p-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 text-xs text-zinc-400">
                     El servicio se creará como anónimo (sin cliente registrado).
+                    Indica el motivo en las notas.
                   </div>
                 )}
               </div>
@@ -392,7 +407,7 @@ export default function CreateServiceDialog({
                 >
                   {(Array.isArray(employees) ? employees : []).map((emp) => (
                     <option key={emp.id} value={emp.id}>
-                      {emp.nombreArtistico} - ${emp.precioBaseHora}/hr {emp.disponible ? "(Disponible)" : "(Ocupada)"}
+                      {emp.nombreArtistico} - ${emp.precioBaseHora}/hr {etiquetaDeDisponibilidad(emp)}
                     </option>
                   ))}
                 </select>

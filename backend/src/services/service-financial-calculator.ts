@@ -1,4 +1,4 @@
-import { fromCents, toCents } from '../common/money';
+import { fromCents, percentOfCents, sumMoney, toCents } from '../common/money';
 
 export const EMPLOYEE_SERVICE_PERCENTAGE = 60;
 export const CARD_EXTRA_COMPANY_PERCENTAGE = 15;
@@ -113,4 +113,34 @@ export function calculateServiceFinancials(
     customerTransportCharge: fromCents(toCents(input.customerTransportCharge)),
     employeeExpectedTotal: fromCents(employeeServiceExpected + employeeNet),
   };
+}
+
+/**
+ * Ganancia neta de la empleada en un servicio: su 60 % de la tarifa base mas los
+ * extras, menos la comision de la casa sobre los extras pagados con tarjeta.
+ *
+ * Es la misma regla que aplica el corte (`calculateCut`) y la ficha de dinero;
+ * el portal sumaba los extras al 100 % y mostraba mas de lo que el corte iba a
+ * pagarle. La comision sale del snapshot que se capturo al registrar cada extra
+ * (`companyCommissionSnapshot`) y no de recalcularla con la politica de hoy, para
+ * que un cambio de porcentaje no reescriba servicios ya cobrados.
+ */
+export function calculateEmployeeNetShare(input: {
+  totalBase: number;
+  totalExtras: number;
+  extras: Array<{
+    metodoPago: 'tarjeta' | 'transferencia' | 'efectivo';
+    companyCommissionSnapshot: number | null;
+  }>;
+}): number {
+  const cardCommission = sumMoney(
+    input.extras
+      .filter((extra) => extra.metodoPago === 'tarjeta')
+      .map((extra) => Number(extra.companyCommissionSnapshot) || 0),
+  );
+  return fromCents(
+    percentOfCents(toCents(input.totalBase), EMPLOYEE_SERVICE_PERCENTAGE) +
+      toCents(input.totalExtras) -
+      toCents(cardCommission),
+  );
 }

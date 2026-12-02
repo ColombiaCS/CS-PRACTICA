@@ -168,7 +168,11 @@ export class DriverTripsService {
   async aceptarOferta(
     viajeId: string,
     choferId: string,
-  ): Promise<{ aceptado: boolean; viaje: Viajes | null }> {
+  ): Promise<{
+    aceptado: boolean;
+    viaje: Viajes | null;
+    motivo?: 'expirada' | 'otro_chofer';
+  }> {
     const gano = await this.dataSource.transaction(async (manager) => {
       const resultado = await manager
         .createQueryBuilder()
@@ -180,11 +184,18 @@ export class DriverTripsService {
           // vencidas la tomaria como pendiente.
           ofertaExpiraEn: null,
         })
-        .where('id = :viajeId AND chofer_id = :choferId AND estado = :estado', {
-          viajeId,
-          choferId,
-          estado: 'notificado',
-        })
+        // Una oferta pasada de su plazo ya no se puede tomar aunque el barrido
+        // todavia no la haya soltado: sin esto el chofer aceptaba un viaje que
+        // el sistema ya estaba reofreciendo a otro.
+        .where(
+          'id = :viajeId AND chofer_id = :choferId AND estado = :estado AND (oferta_expira_en IS NULL OR oferta_expira_en > :ahora)',
+          {
+            viajeId,
+            choferId,
+            estado: 'notificado',
+            ahora: new Date(),
+          },
+        )
         .execute();
 
       if (resultado.affected !== 1) return false;
@@ -199,7 +210,26 @@ export class DriverTripsService {
       return true;
     });
 
-    if (!gano) return { aceptado: false, viaje: null };
+    if (!gano) {
+      /*
+       * Por que no fue suya. Un id que no existe es un 404, no una carrera
+       * perdida: responder 200 "otro chofer lo tomo" para un viaje inventado
+       * enmascaraba la llamada mal formada. Si la oferta ya no tiene dueno o
+       * sigue siendo suya pero vencio, es una oferta expirada; solo si la tiene
+       * otro chofer se dice que lo tomaron primero.
+       */
+      const actual = await this.viajes.findOne({ where: { id: viajeId } });
+      if (!actual) throw new NotFoundException('Viaje no encontrado');
+      const sinDueno = !actual.choferId || actual.choferId === choferId;
+      return {
+        aceptado: false,
+        viaje: null,
+        motivo:
+          sinDueno && actual.estado === 'notificado'
+            ? 'expirada'
+            : 'otro_chofer',
+      };
+    }
 
     // Ya es suyo: se detiene el reparto para que no se lo ofrezcan a nadie mas.
     this.servicesService.clearDispatchTimeout(viajeId);

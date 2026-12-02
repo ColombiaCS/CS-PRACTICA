@@ -24,6 +24,7 @@ import {
 import TendenciaChart from "@/components/erp/dinero/tendencia-chart";
 import PanelEfectivo from "@/components/erp/dinero/panel-efectivo";
 import PanelDeudas from "@/components/erp/dinero/panel-deudas";
+import { rutasDeDinero } from "@/lib/rutas-de-dinero";
 import { formatCurrency, formatDate } from "@/lib/calculations";
 import {
   deshacerLiquidacion,
@@ -75,11 +76,17 @@ export default function DineroFicha({
   startDate,
   endDate,
   esAdmin,
+  soloLectura = false,
+  rutaBase = "/admin",
 }: {
   detalle: EmployeeMoneyDetail;
   startDate: string;
   endDate: string;
   esAdmin: boolean;
+  /** Perfil de auditor: se ocultan liquidar, deshacer, registrar y abonar. */
+  soloLectura?: boolean;
+  /** Area que lo muestra: decide a donde llevan sus enlaces. */
+  rutaBase?: string;
 }) {
   const [pendiente, iniciar] = useTransition();
   const [confirmandoDeshacer, setConfirmandoDeshacer] = useState(false);
@@ -128,7 +135,7 @@ export default function DineroFicha({
     <div className="flex flex-col gap-6">
       <div>
         <Link
-          href={`/admin/dinero?start=${startDate}&end=${endDate}`}
+          href={rutasDeDinero(rutaBase).dinero(startDate, endDate)}
           className="inline-flex items-center gap-1.5 text-[12px] text-zinc-500 transition-colors hover:text-[#C5A55A]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -176,7 +183,7 @@ export default function DineroFicha({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {!liquidada ? (
+            {soloLectura ? null : !liquidada ? (
               <button
                 type="button"
                 onClick={liquidar}
@@ -344,12 +351,14 @@ export default function DineroFicha({
         obligaciones={detalle.cashObligations}
         abonos={detalle.cashPayments}
         esAdmin={esAdmin}
+        soloLectura={soloLectura}
       />
 
       <PanelDeudas
         employeeId={employee.id}
         deudas={detalle.debts}
         esAdmin={esAdmin}
+        soloLectura={soloLectura}
       />
     </div>
   );

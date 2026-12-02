@@ -35,7 +35,8 @@ feed, chats y perfil (calificacion y nivel; el nivel se define despues).
 | 6. Retirar Telegram | Borrar `telegram` y `telegram-conversations`, `nestjs-telegraf`, variables y webhooks; migracion base unica que sustituye las actuales | `grep -ri telegram` limpio y compila |
 
 La migracion base unica va al final de la fase 6, cuando el esquema ya se
-estabilizo. Resuelve de paso las dos migraciones con el timestamp
+estabilizo. Debe incluir el valor `auditor` en `usuarios_rol_enum` (hoy lo agrega
+`1900000000013-RolAuditor`). Resuelve de paso las dos migraciones con el timestamp
 `1798000000000` (`AddPushSubscriptions` y `AddServiceOfficeClose`): renombrarlas
 ahora rompe los despliegues existentes.
 
@@ -2151,3 +2152,22 @@ Escenarios cubiertos:
 Fuera de alcance, por no poder expresarse sin tocar codigo de produccion o por no existir en el chat web: la rama de `attachAndReplayDraftConversation` (el replay de un borrador a un servicio ya existente por grupo de Telegram) no tiene equivalente; el chat web enlaza al aceptar. El ownership entre dos jefes que ambos alcanzan la modelo (relevo por jefe inactivo) y la toma forzada de un admin con `forzar: true` no se prueban aqui; el relevo lo cubre `alcance-del-jefe.spec.ts`.
 
 NO se ejecuto: no hay Docker ni PostgreSQL en este entorno. Solo se verifico que compila (tsconfig temporal que incluye `backend/test`, ya borrado), que pasa prettier y eslint (solo warnings `no-unsafe` de supertest) y `tsc --noEmit` del backend. Pendiente correrlo con `corepack pnpm --filter backend run test:e2e`; los puntos mas probables de ajuste son el seed (columnas de `empleadas` y `clientes`) y el texto de los mensajes frente a los detectores de intencion de `booking-lifecycle.ts`.
+
+## Rol auditor (solo lectura de cortes, dinero y deudas)
+
+Rol nuevo `auditor` con area propia `/auditor/*` (cortes, dinero, cuenta); el admin tambien entra para previsualizarla. La solo lectura la impone el backend en tres capas: (1) `RolesGuard` solo deja pasar a `cliente` y `auditor` donde la ruta los nombra (`ROLES_SOLO_DONDE_SE_NOMBRAN`); (2) `JwtAuthGuard` aplica `SoloLecturaDelAuditor`, que responde 403 a cualquier metodo que no sea GET/HEAD/OPTIONS salvo en rutas con `@EscrituraPermitidaAlAuditor()` (solo `PATCH users/me/password` y `PATCH users/me`); (3) las mutaciones de `LiquidationsService` rechazan al auditor aunque llegaran hasta alli. `auth/auditor-solo-lectura.spec.ts` recorre todos los controllers y exige GET o la marca en cada ruta que nombre a `auditor`. La UI solo oculta controles (`soloLectura`).
+
+Lecturas abiertas: `liquidations` money-overview, employees/:id/money, employees, report, weekly-summary, debts (cartera completa, para el panel de deudas) y employees/:id/debts; `transport-operations` driver-settlements/active-drivers y /report. Fuera: comprobantes de transferencia, conciliacion y `driver-settlements` (devuelve viajes completos). Alcance en `liquidations/alcance.ts` (`veTodoElDinero`). Para el auditor el reporte de corte recorta los registros a `{id, nombre}` de persona y jefes (sin email, telefono, ubicacion ni nombre real) y `realName` sale en null en el panel de dinero y en la cartera. Alta, edicion y ascenso a `auditor` solo para admin. Migracion `1900000000013-RolAuditor`; la migracion base unica de la fase 6 debe incluir `auditor` en `usuarios_rol_enum`.
+
+Pendiente: `cashObligations` y `cashPayments` de la ficha de dinero llegan completos (sin PII conocida; revisar si se agregan columnas). `GET users?rol=auditor` lo puede listar un jefe (email del auditor). Verificado contra PostgreSQL real solo la migracion y el enum (`backend/test/auditor.e2e-spec.ts`); el flujo HTTP del auditor no tiene e2e.
+
+
+## Cierre de defectos W1 a W6 del QA en navegador (2 de diciembre de 2026)
+
+Reproducidos contra PostgreSQL real (e2e `backend/test/*.e2e-spec.ts`) antes de corregir:
+
+- Deshacer el corte con deudas: `save(deuda)` con la relacion `payments` cargada borraba los abonos recien insertados; la deuda quedaba `paid` sin abonos y las pantallas que filtran por `status` la ocultaban. Ahora el estado se escribe con UPDATE (`marcarEstadoDeuda`) y la migracion `1900000000014` reabre las deudas danadas.
+- Ganancia del portal frente al corte: la diferencia (350) eran la multa de 500 y el reembolso de Uber de 150, que el portal no contaba. El portal usa `calculateCut` sobre los registros; el reparto usa `percentOfCents` de `money.ts`.
+- GRP-03 (participantes `activa` en un grupo agendado y horas absolutas), CHO-16 (ventana de 24 h, tambien en la lista de clientes de la empleada), CHO-08 (409), SRV-09, UI-10 (404 desde el middleware porque `loading.tsx` hace que `notFound()` salga con 200), Toasters (`ToasterDelPanel`, abajo con margen), rol auditor (perfil de solo lectura, nace fuera de jornada, sin nombres de jefes ni ids de cuentas, jefes no listan auditores), e2e golden path (el chofer avanza el viaje interno), REG-10 y REG-15 (mensaje propio del limite).
+
+Pendiente de decision de producto: ninguno bloqueante. Valor conservador aplicado en SRV-09 (cliente, nombre libre o notas) y en el limite de codigos (texto "en poco tiempo", no "hoy").
