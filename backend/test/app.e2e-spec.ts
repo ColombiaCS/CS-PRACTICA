@@ -28,6 +28,7 @@ import {
 import { ServicesService } from '../src/services/services.service';
 import { Usuarios } from '../src/users/entities/user.entity';
 import { CreateServiceOperationsCore1810000000000 } from '../src/migrations/1810000000000-CreateServiceOperationsCore';
+import { opcionesDeValidacion } from '../src/common/validation/mensajes-de-validacion';
 
 const IDS = {
   admin: '00000000-0000-4000-8000-000000000001',
@@ -100,13 +101,7 @@ describe('flujo operativo integrado (PostgreSQL)', () => {
 
     app = moduleFixture.createNestApplication();
     app.use(cookieParser(process.env.COOKIE_SECRET));
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    app.useGlobalPipes(new ValidationPipe(opcionesDeValidacion()));
     app.setGlobalPrefix('api', {
       exclude: [
         { path: 'health/live', method: RequestMethod.GET },

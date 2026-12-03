@@ -1,5 +1,6 @@
 "use client";
 
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BellRing, MapPin, StickyNote } from "lucide-react";
@@ -78,15 +79,15 @@ export default function MarcarLista({
       )}
 
       {servicio.notasJefe && (
-        <p className="mt-2 flex items-start gap-2 rounded-lg border border-white/5 bg-black/40 px-3 py-2 text-[11px] leading-relaxed text-gray-300">
+        <div className="mt-2 flex items-start gap-2 rounded-lg border border-white/5 bg-black/40 px-3 py-2 text-[11px] leading-relaxed text-gray-300">
           <StickyNote size={14} className="mt-0.5 shrink-0 text-[#C5A55A]" />
-          <span>
+          <div>
             <span className="block text-[10px] uppercase tracking-wider text-gray-500">
               Notas del jefe
             </span>
-            {servicio.notasJefe}
-          </span>
-        </p>
+            <NotaTruncada texto={servicio.notasJefe} />
+          </div>
+        </div>
       )}
 
       {confirmando ? (

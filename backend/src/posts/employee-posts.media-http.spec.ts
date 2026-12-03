@@ -12,6 +12,7 @@ import { EmployeesService } from '../employees/employees.service';
 import { EmployeePostsController } from './employee-posts.controller';
 import { MAX_VIDEO_BYTES } from './post-estados';
 import { PostsService } from './posts.service';
+import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
 
 const POST = '33333333-3333-4333-8333-333333333333';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
@@ -54,13 +55,7 @@ describe('POST /employee-portal/posts/:id/media (HTTP)', () => {
     app = modulo.createNestApplication();
     // Igual que main.ts: los errores de Multer los traduce este filtro.
     app.useGlobalFilters(new HttpExceptionFilter());
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    app.useGlobalPipes(new ValidationPipe(opcionesDeValidacion()));
     await app.init();
   });
 

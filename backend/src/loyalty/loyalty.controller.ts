@@ -30,12 +30,15 @@ import {
   ApiFindOneDocs,
   ApiUpdateDocs,
 } from '../common/swagger/api-docs.decorators';
+import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
 
 @Controller('loyalty')
 @ApiControllerDocs('loyalty', true)
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin', 'jefe')
-@UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+@UsePipes(
+  new ValidationPipe(opcionesDeValidacion({ forbidNonWhitelisted: false })),
+)
 export class LoyaltyController {
   constructor(private readonly loyaltyService: LoyaltyService) {}
 

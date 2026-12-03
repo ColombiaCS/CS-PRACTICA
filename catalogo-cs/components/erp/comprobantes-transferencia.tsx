@@ -1,5 +1,6 @@
 "use client";
 
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import { useId, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -228,9 +229,10 @@ export default function ComprobantesTransferencia({
               </div>
 
               {ampliado.observaciones ? (
-                <p className="text-xs leading-relaxed text-zinc-400">
-                  {ampliado.observaciones}
-                </p>
+                <NotaTruncada
+                  texto={ampliado.observaciones}
+                  className="text-xs leading-relaxed text-zinc-400"
+                />
               ) : null}
 
               <a

@@ -485,7 +485,10 @@ export type CashObligation = {
 export type CashObligationSummary = {
   obligations: CashObligation[];
   employees: Array<{ id: string; name: string }>;
+  /** Efectivo exigible: solo las obligaciones calculadas, igual que el portal. */
   total: number;
+  /** Lo que aun depende de confirmar un Uber y puede cambiar. No se abona. */
+  provisionalTotal?: number;
 };
 
 export type EmployeeReportCategory =

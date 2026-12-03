@@ -29,6 +29,7 @@ import { AVISO_LIQUIDACION } from '../notifications/avisos-catalogo';
 import { Usuarios } from '../users/entities/user.entity';
 import { desdeHoraDelNegocio, lunesDeLaSemana } from '../common/locale';
 import { fromCents, roundMoney, sumMoney, toCents } from '../common/money';
+import { resumirEfectivoPendiente } from './cash-obligation-balance';
 import { LiquidationAudit } from '../liquidations/entities/liquidation-audit.entity';
 
 @Injectable()
@@ -139,19 +140,18 @@ export class SettlementsService {
     const employees = employeeIds.length
       ? await this.employees.findBy({ id: In(employeeIds) })
       : [];
+    const resumen = resumirEfectivoPendiente(rows);
     return {
       obligations: rows,
       employees: employees.map((employee) => ({
         id: employee.id,
         name: employee.nombreArtistico,
       })),
-      total: fromCents(
-        rows.reduce(
-          (sum, row) =>
-            sum + Math.max(0, toCents(row.amount) - toCents(row.paidAmount)),
-          0,
-        ),
-      ),
+      // Total exigible y provisional por separado, como el portal y la ficha:
+      // sumar todo titulaba la caja del jefe con lo que aun puede cambiar
+      // (Uber sin confirmar) y dejaba "Abonar" abierto sobre ese importe.
+      total: resumen.exigible,
+      provisionalTotal: resumen.provisional,
     };
   }
 

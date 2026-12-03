@@ -17,6 +17,19 @@ export async function getWeeklyServiceHistory(input: {
   return apiFetch<WeeklyHistoryData>(`/service-history/weekly?${query}`);
 }
 
+/**
+ * Observacion completa de una fila del historial. La semanal solo lleva un
+ * extracto (JEF-08); el texto entero se pide al pulsar "Ver completa".
+ */
+export async function getServiceObservations(
+  serviceId: string,
+): Promise<string | null> {
+  const data = await apiFetch<{ observations: string | null }>(
+    `/service-history/${encodeURIComponent(serviceId)}/observations`,
+  );
+  return data.observations;
+}
+
 export async function getServiceTrash() {
   return apiFetch<ServiceTrashItem[]>("/service-history/trash");
 }

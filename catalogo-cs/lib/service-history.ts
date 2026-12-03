@@ -24,7 +24,9 @@ export type WeeklyHistoryRow = {
   startAt: string | null;
   status: string;
   rating: number | null;
+  /** Extracto de hasta 600 caracteres; el texto completo se pide aparte. */
   observations: string | null;
+  observationsTruncated: boolean;
   snapshotStatus: string;
   hasLegacyExtraSnapshots: boolean;
   financials: WeeklyHistoryFinancials;

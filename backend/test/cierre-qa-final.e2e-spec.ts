@@ -16,6 +16,7 @@ import { LiquidationsService } from '../src/liquidations/liquidations.service';
 import { GodEyeService } from '../src/services/god-eye.service';
 import { Usuarios } from '../src/users/entities/user.entity';
 import { WorkShiftResetScheduler } from '../src/users/work-shift-reset.scheduler';
+import { opcionesDeValidacion } from '../src/common/validation/mensajes-de-validacion';
 
 const IDS = {
   admin: '00000000-0000-4000-8000-0000000000b1',
@@ -57,7 +58,7 @@ describe('cierre del QA final (PostgreSQL)', () => {
     app = moduleFixture.createNestApplication();
     app.use(cookieParser(process.env.COOKIE_SECRET));
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
+      new ValidationPipe(opcionesDeValidacion({ forbidNonWhitelisted: false })),
     );
     app.setGlobalPrefix('api', {
       exclude: [{ path: 'health/live', method: RequestMethod.GET }],

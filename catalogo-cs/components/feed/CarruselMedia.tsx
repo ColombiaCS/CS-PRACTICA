@@ -29,7 +29,10 @@ function movimientoReducido(): boolean {
 /**
  * Fotos y videos de una publicacion.
  *
- * La base es el scroll horizontal nativo con snap local a la pista: se puede
+ * La base es el scroll horizontal nativo con snap local a la pista, solo de
+ * proximidad (nunca `mandatory`: la regla de producto es scroll natural, sin
+ * snap forzado; el dedo no queda atrapado y los botones y puntos son la
+ * paginacion explicita). Se puede
  * deslizar con el dedo, con el trackpad o con el teclado sin que el script
  * haga nada, y la rueda vertical del raton sigue moviendo la pagina. Encima van
  * los botones (anterior, siguiente y uno por diapositiva) y el anuncio de la
@@ -308,7 +311,7 @@ function Carrusel({
           role="group"
           aria-label="Diapositivas"
           onKeyDown={alTeclear}
-          className="relative flex w-full touch-manipulation snap-x snap-mandatory overflow-x-auto overscroll-x-contain bg-black [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#C5A55A] [&::-webkit-scrollbar]:hidden"
+          className="relative flex w-full touch-manipulation snap-x snap-proximity overflow-x-auto overscroll-x-contain bg-black [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#C5A55A] [&::-webkit-scrollbar]:hidden"
           style={{ aspectRatio: proporcion }}
         >
           {media.map((m, i) => (

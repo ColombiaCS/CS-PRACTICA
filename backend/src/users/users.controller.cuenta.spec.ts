@@ -19,6 +19,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ChangeOwnPasswordDto } from './dto/change-own-password.dto';
 import { UpdateOwnProfileDto } from './dto/update-own-profile.dto';
 import { UsersController } from './users.controller';
+import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
 
 /*
  * Rutas de la cuenta propia y del restablecimiento (Fase 5, B-acceso). Si una
@@ -122,11 +123,7 @@ describe('UsersController: acceso del personal (Fase 5)', () => {
  * un 400 en vez de ignorarlo.
  */
 describe('DTOs de la cuenta propia con el ValidationPipe global', () => {
-  const pipe = new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-  });
+  const pipe = new ValidationPipe(opcionesDeValidacion());
   const validar = (metatype: ArgumentMetadata['metatype'], valor: object) =>
     pipe.transform(valor, { type: 'body', metatype });
 

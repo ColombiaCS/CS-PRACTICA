@@ -1,5 +1,6 @@
 "use client";
 
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import { useMemo, useState, useTransition } from "react";
 import Image from "next/image";
 import { AnimatePresence } from "framer-motion";
@@ -361,9 +362,10 @@ export default function FotosClient({
                     {/* El motivo, junto al resultado: es la respuesta a "por
                         que la rechazaron" cuando la modelo pregunta. */}
                     {submission.motivoRechazo ? (
-                      <p className="mt-1 max-w-xs text-[11px] leading-relaxed text-zinc-500">
-                        {submission.motivoRechazo}
-                      </p>
+                      <NotaTruncada
+                        texto={submission.motivoRechazo}
+                        className="mt-1 max-w-xs text-[11px] leading-relaxed text-zinc-500"
+                      />
                     ) : null}
                   </Td>
                   <Td className="text-zinc-500">

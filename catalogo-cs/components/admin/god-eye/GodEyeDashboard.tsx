@@ -1,5 +1,6 @@
 "use client";
 
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import {
   Activity,
   AlertTriangle,
@@ -1534,9 +1535,10 @@ export default function GodEyeDashboard({
                                         </span>
                                       )}
                                       {s.notas && (
-                                        <span className="italic text-zinc-400">
-                                          &ldquo;{s.notas}&rdquo;
-                                        </span>
+                                        <NotaTruncada
+                                          texto={s.notas}
+                                          className="italic text-zinc-400"
+                                        />
                                       )}
                                     </div>
                                   )}

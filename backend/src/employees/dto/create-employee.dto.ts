@@ -154,6 +154,9 @@ export class CreateEmployeeDto {
   })
   @IsString({ message: 'La descripción debe ser una cadena de texto' })
   @IsOptional()
+  @MaxLength(2000, {
+    message: 'La descripción no puede pasar de 2000 caracteres',
+  })
   readonly descripcion?: string;
 
   @ApiPropertyOptional({

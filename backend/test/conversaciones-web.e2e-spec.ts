@@ -17,6 +17,7 @@ import { NotificationsService } from '../src/notifications/notifications.service
 import { RealtimeBus } from '../src/realtime/realtime.bus';
 import { RealtimeEventsService } from '../src/realtime/realtime.service';
 import { Usuarios } from '../src/users/entities/user.entity';
+import { opcionesDeValidacion } from '../src/common/validation/mensajes-de-validacion';
 
 /**
  * Chat web de punta a punta contra PostgreSQL real: el cliente conversa, la
@@ -112,13 +113,7 @@ describe('conversaciones web (PostgreSQL)', () => {
 
     app = moduleFixture.createNestApplication();
     app.use(cookieParser(process.env.COOKIE_SECRET));
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    app.useGlobalPipes(new ValidationPipe(opcionesDeValidacion()));
     app.setGlobalPrefix('api', {
       exclude: [
         { path: 'health/live', method: RequestMethod.GET },

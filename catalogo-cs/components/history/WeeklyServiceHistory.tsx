@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { ArrowLeft, ArrowRight, Eye, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import {
   cancelOrVoidServiceAction,
+  getServiceObservations,
   softDeleteServiceAction,
 } from "@/lib/actions/service-history";
 import { formatCurrency } from "@/lib/calculations";
@@ -443,12 +445,34 @@ function RowActions({
               Inicio:{" "}
               {row.startAt ? formatDateTime(row.startAt) : "Sin registrar"}
             </p>
-            <p>Observaciones: {row.observations ?? "Sin observaciones"}</p>
+            <p>Observaciones:</p>
+            <Observaciones row={row} vacio="Sin observaciones" />
             <p>Snapshot: {row.snapshotStatus.replaceAll("_", " ")}</p>
           </div>
         </details>
       )}
     </div>
+  );
+}
+
+/**
+ * La observacion de una fila: extracto del backend y texto completo a
+ * peticion, para que una nota heredada de 100 KB no infle la pagina (JEF-08).
+ */
+function Observaciones({
+  row,
+  vacio,
+}: {
+  row: WeeklyHistoryRow;
+  vacio: string;
+}) {
+  if (!row.observations) return <>{vacio}</>;
+  return (
+    <NotaTruncada
+      texto={row.observations}
+      recortada={row.observationsTruncated}
+      cargarCompleta={() => getServiceObservations(row.id)}
+    />
   );
 }
 

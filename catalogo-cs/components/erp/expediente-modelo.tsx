@@ -1,3 +1,4 @@
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -445,9 +446,10 @@ export default function ExpedienteModelo({
             {employee.descripcion ? (
               <>
                 <div className="h-px bg-zinc-800" />
-                <p className="text-[13px] leading-relaxed text-zinc-400">
-                  {employee.descripcion}
-                </p>
+                <NotaTruncada
+                  texto={employee.descripcion}
+                  className="text-[13px] leading-relaxed text-zinc-400"
+                />
               </>
             ) : null}
           </Panel>

@@ -1,4 +1,12 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -17,6 +25,12 @@ export class ServiceHistoryController {
     @Query('employeeId') employeeId?: string,
   ) {
     return this.history.weekly(req.user, { weekStart, employeeId });
+  }
+
+  @Get(':id/observations')
+  @Roles('admin', 'jefe', 'empleada')
+  observation(@Req() req: any, @Param('id', ParseUUIDPipe) id: string) {
+    return this.history.observation(req.user, id);
   }
 
   @Get('trash')

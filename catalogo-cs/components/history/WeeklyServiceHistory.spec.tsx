@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { getServiceObservations } from "@/lib/actions/service-history";
 import WeeklyServiceHistory from "./WeeklyServiceHistory";
 import type { WeeklyHistoryData } from "@/lib/service-history";
 
@@ -10,6 +11,7 @@ jest.mock("next/navigation", () => ({
 jest.mock("@/lib/actions/service-history", () => ({
   cancelOrVoidServiceAction: jest.fn(),
   softDeleteServiceAction: jest.fn(),
+  getServiceObservations: jest.fn(),
 }));
 
 const data: WeeklyHistoryData = {
@@ -45,6 +47,7 @@ const data: WeeklyHistoryData = {
       status: "finalizado",
       rating: 5,
       observations: "Sin incidencias",
+      observationsTruncated: false,
       snapshotStatus: "captured",
       hasLegacyExtraSnapshots: false,
       financials: {
@@ -107,5 +110,33 @@ describe("WeeklyServiceHistory", () => {
     );
     expect(screen.queryByText("Eliminar")).toBeNull();
     expect(screen.queryByText("Anular")).toBeNull();
+  });
+
+  it("pinta solo el extracto de una nota larga y pide el texto completo al pulsar", async () => {
+    const completa = "y".repeat(100_000);
+    (getServiceObservations as jest.Mock).mockResolvedValue(completa);
+    const larga: WeeklyHistoryData = {
+      ...data,
+      rows: [
+        {
+          ...data.rows[0],
+          observations: "y".repeat(600),
+          observationsTruncated: true,
+        },
+      ],
+    };
+    const { container } = render(
+      <WeeklyServiceHistory
+        data={larga}
+        role="jefe"
+        basePath="/jefe/historial"
+      />,
+    );
+    expect(container.textContent!.length).toBeLessThan(20_000);
+    expect(getServiceObservations).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Ver completa" })[0]);
+    await waitFor(() => expect(container.textContent).toContain(completa));
+    expect(getServiceObservations).toHaveBeenCalledWith("service-1");
   });
 });

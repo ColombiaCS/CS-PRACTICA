@@ -18,6 +18,14 @@ import {
 } from './service-financial-calculator';
 import { ServiceAdminAudit } from './entities/service-admin-audit.entity';
 
+/**
+ * Largo hasta el que el historial lleva la observacion. Una nota heredada de
+ * 100 KB inflaba la pagina del jefe, de la empleada y del admin a mas de
+ * 100.000 caracteres (JEF-08): el resto se pide a peticion con
+ * `observation`.
+ */
+export const LARGO_OBSERVACION_HISTORIAL = 600;
+
 export type WeeklyHistoryRow = ReturnType<ServiceHistoryService['mapService']>;
 
 @Injectable()
@@ -113,6 +121,29 @@ export class ServiceHistoryService {
       rows,
       summary: this.buildSummary(rows),
     };
+  }
+
+  /**
+   * Observacion completa de un servicio del historial. Aplica el mismo alcance
+   * que `weekly`: el admin ve todo, el jefe lo de su equipo y la empleada lo
+   * propio; fuera de ese alcance se responde 404 para no confirmar que existe.
+   */
+  async observation(actor: Usuarios, serviceId: string) {
+    const service = await this.services.findOne({
+      where: { id: serviceId },
+      relations: { empleada: true },
+    });
+    if (!service) throw new NotFoundException('Servicio no encontrado');
+    const empleada = service.empleada;
+    const visible =
+      actor.rol === 'admin' ||
+      (actor.rol === 'jefe' &&
+        (service.jefeId === actor.id ||
+          empleada?.jefeId === actor.id ||
+          empleada?.jefeSecundarioId === actor.id)) ||
+      (actor.rol === 'empleada' && empleada?.usuarioId === actor.id);
+    if (!visible) throw new NotFoundException('Servicio no encontrado');
+    return { observations: service.notasJefe ?? service.notas ?? null };
   }
 
   async trash(actor: Usuarios) {
@@ -242,7 +273,10 @@ export class ServiceHistoryService {
           ? 'anulado'
           : service.estado,
       rating: service.calificacion,
-      observations: service.notasJefe ?? service.notas,
+      observations: this.recortar(service.notasJefe ?? service.notas),
+      observationsTruncated:
+        (service.notasJefe ?? service.notas ?? '').length >
+        LARGO_OBSERVACION_HISTORIAL,
       snapshotStatus: service.financialSnapshotStatus,
       hasLegacyExtraSnapshots: cardExtras.some(
         (extra) => extra.snapshotStatus === 'legacy_unverified',
@@ -322,6 +356,13 @@ export class ServiceHistoryService {
       service.fechaProgramada ??
       service.createdAt
     );
+  }
+
+  private recortar(texto: string | null | undefined): string | null {
+    if (texto == null) return null;
+    return texto.length > LARGO_OBSERVACION_HISTORIAL
+      ? texto.slice(0, LARGO_OBSERVACION_HISTORIAL)
+      : texto;
   }
 
   private folio(id: string): string {

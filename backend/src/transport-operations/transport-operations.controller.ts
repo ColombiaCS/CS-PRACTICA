@@ -34,11 +34,14 @@ import {
   DeshacerLiquidacionDto,
 } from './dto/settlement.dto';
 import { SettlementsService } from './settlements.service';
+import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
 
 @Controller('transport-operations')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')
-@UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+@UsePipes(
+  new ValidationPipe(opcionesDeValidacion({ forbidNonWhitelisted: false })),
+)
 export class TransportOperationsController {
   constructor(
     private readonly service: TransportOperationsService,

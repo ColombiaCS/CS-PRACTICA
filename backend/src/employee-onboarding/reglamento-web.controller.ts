@@ -23,6 +23,7 @@ import {
   MiReglamento,
   ReglamentoWebService,
 } from './reglamento-web.service';
+import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
 
 /**
  * El reglamento y el cuestionario del propio trabajador.
@@ -35,7 +36,9 @@ import {
 @Controller('staff-onboarding/me')
 @UseGuards(JwtAuthGuard, RolesGuard, CsrfGuard)
 @Roles('empleada', 'chofer', 'jefe')
-@UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+@UsePipes(
+  new ValidationPipe(opcionesDeValidacion({ forbidNonWhitelisted: false })),
+)
 export class ReglamentoWebController {
   constructor(private readonly reglamentoWeb: ReglamentoWebService) {}
 

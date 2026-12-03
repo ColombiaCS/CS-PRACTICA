@@ -21,12 +21,15 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { PublishRegulationDto } from './dto/publish-regulation.dto';
 import { EmployeeOnboardingService } from './employee-onboarding.service';
+import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
 
 @ApiTags('staff-onboarding')
 @ApiBearerAuth('jwt')
 @Controller(['employee-onboarding', 'staff-onboarding'])
 @UseGuards(JwtAuthGuard, RolesGuard)
-@UsePipes(new ValidationPipe({ whitelist: true, transform: true }))
+@UsePipes(
+  new ValidationPipe(opcionesDeValidacion({ forbidNonWhitelisted: false })),
+)
 export class EmployeeOnboardingController {
   constructor(private readonly onboardingService: EmployeeOnboardingService) {}
 

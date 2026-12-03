@@ -714,3 +714,84 @@ El recuento sale de contar el estado final de cada fila del plan (el ultimo vere
 ## Z6. Datos que dejo esta pasada en `colombia_sexys_qa2`
 
 Migracion 14 aplicada (deudas reabiertas); deuda «Deuda QA verificacion final» de 200 para Camila (pendiente) y la liquidacion de Camila confirmada y deshecha dos veces; multa de 10 aplicada por el dashboard a Camila (registro de liquidacion con `is_fine`), por lo que su ganancia semanal baja 10 respecto a los 23,400 usados arriba; servicio `d61ed349` (anonimo con notas, cancelado); grupo `...077` devuelto a 4 h y `agendado`; viaje `ce458686` devuelto a `aceptado` con el chofer 31; auditor `qa.auditor3@ejemplo.local` (clave demo, debe cambiarla); clave de `qa.cliente1` igualada por SQL a la demo, y esa cuenta queda limitada una hora para enlaces y codigos; `en_jornada` true en ambos jefes y en dos auditores; sesion del navegador: auditor en `127.0.0.1`, admin en `localhost`.
+
+
+
+---
+
+# Nueva ronda (2 de diciembre de 2026, codigo de main 1b82201)
+
+## N1. Entorno y alcance honesto
+
+- Imagenes `colombia-sexys-local-backend` y `colombia-sexys-local-frontend` reconstruidas desde el arbol actual (`docker compose -p colombia-sexys-local build backend frontend`) y recreados solo esos dos contenedores (`up -d --no-deps`). `typeorm migration:run -d dist/data-source.js`: «No migrations are pending» (012, 013 y 014 ya aplicadas). Codigo nuevo comprobado: existe `dist/liquidations/debt-balance.js`, `GET /liquidations/debt-summary` responde `{total:2600,empleadas:2}` (admin, jefe y auditor) y `GET /users/me` da 200 con sesion de personal y 401 sin sesion (con sesion de cliente da 403: la ruta es solo de personal, por diseno). Pila de desarrollo intacta, sin `down -v`. Base `colombia_sexys_qa2` contaminada por siete pasadas (servicios, deudas, reportes, multas) pero util; no se recreo.
+- Ventanas: la pestana inicial queda en 500 x 692. Una pestana nueva abierta por la herramienta salio en 1424 x 692 (escritorio real); `resize_window` sigue sin cambiar el viewport de la pestana original. Escritorio: admin (19 rutas en iframes de 1400 px, sin desborde ni texto de error), auditor (cortes), jefe (11 rutas), empleada (6 rutas), modal «Crear Servicio Manual» y formulario «Solicitar servicio» con el raton real. 390 px por iframe: toast del jefe y de la empleada.
+- Muchos casos de seguridad y permisos se hicieron con `curl`/`node fetch` contra el backend (4000) y el frontend (3000) con las cookies de cada rol, o con `fetch` desde la consola de una sesion real del auditor. Cada fila del plan dice cual.
+- Presupuesto: no se alcanzo a repetir una muestra amplia de los PASA de todas las areas. Cubierto: PERM (01, 02, 04 a 08, 10 a 14, 19 parcial), AUD (01, 05, 06, 07, 10, 11 parcial), SRV-40 y el aislamiento entre jefes, PUB-06, CHO-07 y CHO-14, y barridos de carga sin error por rol. NO se repitieron: flujos P0 completos de servicios (SRV-01 a SRV-27), TRN, CHAT, REG, CLI, CAT, RT, FILE, SEC completo y casi todo ADM y FIN mas alla de lo indicado.
+
+## N2. Correcciones pedidas
+
+| Defecto / correccion | Resultado | Evidencia |
+|---|---|---|
+| Tarjeta «Deuda pendiente» de /admin/liquidations igual a /admin/dinero | CORREGIDO | `/admin/liquidations`: «DEUDA PENDIENTE 2,600, 2 empleadas con saldo abierto»; `/admin/dinero`: «DEUDA DEL PERSONAL 2,600»; `/auditor/cortes` a 1424 px: «DEUDA PENDIENTE 2,600». Fichas: Valentina 2,200 y Camila 400 |
+| «Efectivo calle» del tablero igual a 100, lo provisional aparte | CORREGIDO | `/admin/dashboard`: «EFECTIVO EN CALLE 100 / Pendiente de conciliar - Provisional: 1,022,419» |
+| Toast que sube con un dialogo modal abierto | CORREGIDO | Jefe, «Crear Servicio Manual» a 1424 px y en iframe de 390 px: «La empleada ya tiene reservado su siguiente servicio» sale arriba sobre el modal (12-85 px); el boton «Confirmar y Crear Servicio» esta en 548-600 px, sin solape |
+| Toast en empleada | CORREGIDO | «Explica por que no se registro...» arriba en 1424 y en 390 px, sin tapar el boton |
+| Toast en auditor | NO PROBADO | El auditor no tiene acciones que den aviso (solo lectura) |
+| Auditor no vuelve a `en_jornada` true tras reinicio | CORREGIDO | SQL a false para los tres auditores; login por API y `docker restart` del backend: siguen en false |
+| GET /users/me 200 con sesion y 401 sin ella | CORREGIDO | admin, jefe y auditor 200; sin cookie 401; cliente 403 (`@Roles` de personal) |
+| FIN-05, errores de Abonar/Deshacer en español | CORREGIDO (Abonar); Deshacer no repetido | Interfaz: Registrar 500 con 100 pendientes da el toast «El abono supera el saldo pendiente» |
+| DIS-10, reportes de cliente y chofer en /admin/reports | CORREGIDO | «Reportes de empleadas»: origen Cliente («Reporte QA del cliente: llego tarde», Valentina; otro de Camila) y Chofer; filtro ORIGEN |
+| MAN-03, motivo vacio en SolicitarServicio | CORREGIDO | Toast y linea roja «Explica por que no se registro en su momento.» |
+| JEF-08, notas largas truncadas con «Ver completa» | NO CORREGIDO en la pantalla pedida | `/jefe/historial` 103,626 caracteres, la nota de 100,015 caracteres sin boton. `NotaTruncada` solo se usa en `TeamOperations` y `service-detail-dialog`. Igual en `/admin/servicios` (104,433) y `/empleada/historial` (102,715) |
+| CHO-14 regreso sin ubicacion de cliente | CORREGIDO a nivel de evento; sin aviso visto en pantalla | API admin: 201, log «Ubicacion de cliente faltante», y filas `no_drivers_available` para admin y jefe en `push_notification_events` (status `skipped`, sin VAPID) |
+| AUD-05, AUD-10, AUD-11 | PASA (AUD-11 a 1424 px; 390 px no repetido) | Ver plan |
+| PUB-06 a 08 con almacenamiento arreglado | PUB-06 PASA por API con PNG real; PUB-07 y PUB-08 no repetidos | Rechazo sin motivo 400 «Indica el motivo del rechazo»; con motivo, `rechazado` |
+| Aislamiento entre jefes | CORREGIDO | Jefe 2 cancelando o editando un servicio de Camila (jefe 1, sin secundario): 409 «No puedes gestionar este servicio»; su `GET /services` no trae a Camila ni a Cuarta, solo a Valentina (es secundario) y a Salome. Antes cancelaba (201) |
+
+## N3. Seguridad (SEC, PERM, AUD)
+
+- AUD: con sesion real y rutas reales (debts, payments, records, resincronizar, sanctions, reports, services, users, upload, staff/posts, etc.) todas las mutaciones dan 403; las lecturas operativas 403; `users/me`, `debt-summary` y `report` 200.
+- PERM (curl): redirecciones de las matrices sin sesion, jefe, empleada, chofer, cliente y admin correctas; 403 en las APIs de roles equivocados. Observacion: `/empleada/portal` y `/chofer/portal` sin sesion responden 200 con solo una redireccion a `/ingresar` (no 307).
+- SEC: no se repitieron SEC-01 a SEC-13 completos.
+
+## N4. Recuento total (445 casos)
+
+Calculado del estado final de cada fila del plan (ultimo veredicto):
+
+| Estado | Casos |
+|---|---|
+| PASA | 271 |
+| PASA parcial | 119 |
+| FALLA | 7 (JEF-08, ADM-33, FIN-18, REGL-04, PWA-07, UI-02, UI-04) |
+| BLOQUEADO | 25 |
+| NO PROBABLE | 12 |
+| NO CONCLUYENTE | 10 |
+| NO APLICA | 1 |
+| PENDIENTE | 0 |
+
+La cifra de FALLA baja de 11 a 7 por las correcciones; los PASA parcial suben por filas tocadas con alcance parcial (cada fila anota el limite). 35 filas llevan anotacion de esta ronda. El recuento sale de un script sobre el texto del plan y puede errar en filas con veredictos mixtos.
+
+## N5. Defectos abiertos o nuevos
+
+### P2
+1. **JEF-08 sigue abierto** en `/jefe/historial`, `/admin/servicios` y `/empleada/historial`: el historial pesa 100 KB de texto por una sola nota.
+2. **`/jefe/caja` titula «Pendiente por entregar 1,022,519»** (suma lo provisional) y deja «Abonar» disponible; el resto de pantallas dice 100. Residual de FIN-16/FIN-18 en una pantalla no citada en la correccion.
+
+### P3
+3. **Validacion mezclada ingles/español**: el rechazo de una publicacion sin motivo devuelve «Indica el motivo del rechazo» junto a «motivo must be a string»; cancelar un servicio con campos mal escritos devuelve «property motivo should not exist» y «reason must be one of the following values...».
+4. **UI-04** (Cinzel/Montserrat), **ADM-33/UI-02** (sentiment-alerts), **REGL-04**, **PWA-07** y **FIN-18**: siguen igual, sin repetir o sin cambios.
+5. **CHO-14**: el jefe no ve aviso en pantalla, solo existe el evento.
+6. Observacion de entorno: una pestana de chofer 1 abierta mientras otro rol esta logueado en el mismo origen reintenta `GET /realtime/sse/chofer` cada 6 s con 403 (ya conocido).
+
+### Regresiones
+- Ninguna encontrada en lo ejecutado: 19 rutas de admin, 11 de jefe, 6 de empleada, 3 de chofer y 5 de auditor cargan sin texto de error y sin desborde a 1400 px; la empleada sin desborde a 390 px.
+
+## N6. No ejecutado y por que
+
+- Muestra amplia de P0/P1 PASA de SRV, TRN, CHAT, REG, CLI, CAT, RT, FILE, EMP, CHO y FIN: se agoto el presupuesto de la sesion; cada flujo multirol cuesta decenas de pasos.
+- Toast del auditor (sin acciones), 390 px del auditor, FIN-05 «Deshacer», PUB-07 y PUB-08, FIN-07 guardado, FIN-09 y FIN-10, SEC-01 a SEC-13 completos.
+- Escritorio: jefe y admin vistos con barrido de carga y capturas puntuales, sin recorrer cada accion.
+
+## N7. Datos que dejo esta ronda en `colombia_sexys_qa2`
+
+Publicacion `628d687d` de Valentina rechazada («Foto borrosa, vuelve a subirla») con una imagen de 1 px; viaje de regreso `151a51ea` del servicio `5ac9b447` en `notificado` sin chofer y cinco eventos de push `skipped`; los tres auditores con `en_jornada` false; ningun servicio nuevo (los intentos del dialogo dieron 409 por empleada ocupada). Sesiones del navegador: jefe 1 en `127.0.0.1` y admin en `localhost`.

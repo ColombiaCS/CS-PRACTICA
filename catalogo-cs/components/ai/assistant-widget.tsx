@@ -39,8 +39,8 @@ export default function AssistantWidget() {
           </div>
 
           <div>
-            <h4 className="font-semibold text-white">AI Assistant</h4>
-            <p className="text-xs text-green-400">Online</p>
+            <h4 className="font-semibold text-white">Asistente de IA</h4>
+            <p className="text-xs text-green-400">En línea</p>
           </div>
         </div>
       </button>
@@ -57,7 +57,7 @@ export default function AssistantWidget() {
             <div className="border-b border-zinc-800 p-6">
               <div className="flex items-center gap-3">
                 <Sparkles size={20} className="text-[#D4AF37]" />
-                <h2 className="text-xl font-bold">AI Assistant</h2>
+                <h2 className="text-xl font-bold">Asistente de IA</h2>
               </div>
             </div>
 

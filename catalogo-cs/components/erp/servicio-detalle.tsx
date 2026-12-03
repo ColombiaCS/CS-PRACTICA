@@ -1,3 +1,4 @@
+import NotaTruncada from "@/components/ui/NotaTruncada";
 import Link from "next/link";
 import {
   Car,
@@ -635,9 +636,10 @@ export default function ServicioDetalle({
                     <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8B7635]">
                       Cliente
                     </span>
-                    <p className="text-[13px] leading-relaxed text-zinc-400">
-                      {service.notas}
-                    </p>
+                    <NotaTruncada
+                      texto={service.notas}
+                      className="text-[13px] leading-relaxed text-zinc-400"
+                    />
                   </div>
                 ) : null}
 
@@ -646,9 +648,10 @@ export default function ServicioDetalle({
                     <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#8B7635]">
                       Jefe
                     </span>
-                    <p className="text-[13px] leading-relaxed text-zinc-400">
-                      {service.notasJefe}
-                    </p>
+                    <NotaTruncada
+                      texto={service.notasJefe}
+                      className="text-[13px] leading-relaxed text-zinc-400"
+                    />
                   </div>
                 ) : null}
               </div>

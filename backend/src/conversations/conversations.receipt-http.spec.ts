@@ -12,6 +12,7 @@ import { EVIDENCE_MAX_BYTES } from '../upload/upload.service';
 import { ConversationReceiptsService } from './conversation-receipts.service';
 import { ConversationsController } from './conversations.controller';
 import { ConversationsService } from './conversations.service';
+import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
 
 const CONVERSACION = '11111111-1111-4111-8111-111111111111';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
@@ -52,13 +53,7 @@ describe('POST /conversations/:id/receipt (HTTP)', () => {
       .useValue(dejarPasar)
       .compile();
     app = modulo.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    app.useGlobalPipes(new ValidationPipe(opcionesDeValidacion()));
     await app.init();
   });
 
