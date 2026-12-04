@@ -256,6 +256,9 @@ export class EmployeeMoneyService {
           finesTotal: cut.finesTotal,
           employeeGrossPay: brutoEmpleada,
           cashOffset: compensado,
+          // Lo destinado a su deuda al liquidar: sin esta columna, ganancia menos
+          // compensado no explicaba "se le paga" en una semana con abono.
+          debtOffset: confirmada ? Number(confirmada.debtOffset) : 0,
           netEmployeePay: netoEmpleada,
           cashOutstanding: efectivoPendiente,
           debtOutstanding: deudaViva,

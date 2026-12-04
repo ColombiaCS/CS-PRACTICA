@@ -36,6 +36,7 @@ import {
   type SeccionDeFicha,
 } from "@/lib/rutas-de-dinero";
 import { formatCurrency, formatDate } from "@/lib/calculations";
+import { formatearRangoDeFechas } from "@/lib/locale";
 import {
   deshacerLiquidacion,
   marcarComoPagada,
@@ -252,7 +253,7 @@ export default function DineroFicha({
 
       <ErpPageHeader
         title={employee.name}
-        description={`Dinero de la semana del ${startDate} al ${endDate}`}
+        description={`Dinero de la semana del ${formatearRangoDeFechas(startDate, endDate)}`}
         actions={
           <>
             <StatusBadge tone={liquidada ? "green" : "amber"}>
@@ -298,7 +299,7 @@ export default function DineroFicha({
                   : "A favor de ella: esto es lo que hay que entregarle."}
             </p>
 
-            {soloLectura && !liquidada ? null : (
+            {soloLectura && !liquidada ? null : liquidada ? (
               <DeudaEnElCorte
                 employeeId={employee.id}
                 disponible={
@@ -310,6 +311,29 @@ export default function DineroFicha({
                 porcentaje={porcentajeADeuda}
                 onPorcentaje={setPorcentajeADeuda}
               />
+            ) : (
+              /*
+               * Plegado: el deslizador y sus tres cifras ocupaban casi una
+               * pantalla en movil antes de ver la cuenta, y la mayoria de las
+               * semanas no se destina nada a la deuda.
+               */
+              <details className="mt-5 rounded-2xl border border-zinc-800 bg-black/30 px-4 py-3">
+                <summary className="min-h-11 cursor-pointer text-[12px] font-semibold text-zinc-300 marker:text-[#C5A55A]">
+                  Destinar parte de su paga a la deuda
+                </summary>
+                <DeudaEnElCorte
+                  employeeId={employee.id}
+                  disponible={
+                    weeklySettlement.grossEmployeePay -
+                    weeklySettlement.cashOffset
+                  }
+                  confirmado={liquidada}
+                  descontado={weeklySettlement.debtOffset}
+                  porcentajeConfirmado={weeklySettlement.debtPercentage}
+                  porcentaje={porcentajeADeuda}
+                  onPorcentaje={setPorcentajeADeuda}
+                />
+              </details>
             )}
 
             {soloLectura ? null : (
@@ -360,26 +384,18 @@ export default function DineroFicha({
             )}
           </Panel>
 
-          <Panel
-            title="Pendiente después del corte"
-            subtitle="Lo que sigue abierto y viaja a la semana siguiente"
-          >
-            <Fila
-              label="Efectivo por entregar"
-              value={formatCurrency(cuenta.pendiente.efectivoPorEntregar)}
-              hint="Cobrado al cliente y todavía en su poder"
-            />
-            <Fila
-              label="Deuda viva"
-              value={formatCurrency(cuenta.pendiente.deudaViva)}
-              hint="Préstamos y cargos que se le registraron"
-            />
-            <Fila
-              label="Efectivo provisional"
-              value={formatCurrency(cuenta.pendiente.efectivoProvisional)}
-              hint="Pendiente de confirmar: no cuenta en el saldo"
-            />
-          </Panel>
+          {/*
+            El efectivo por entregar y la deuda ya salen en la cuenta (D) y en
+            sus pestanas; aqui queda solo lo que la cuenta no cuenta: el
+            efectivo provisional.
+          */}
+          {cuenta.pendiente.efectivoProvisional ? (
+            <p className="rounded-2xl border border-zinc-800 px-4 py-3 text-[12px] text-zinc-500">
+              Efectivo provisional:{" "}
+              {formatCurrency(cuenta.pendiente.efectivoProvisional)}. Está
+              pendiente de confirmar y no cuenta en el saldo.
+            </p>
+          ) : null}
         </aside>
 
         <div className="flex min-w-0 flex-col gap-4 lg:order-1">
@@ -405,7 +421,6 @@ export default function DineroFicha({
                 )}
               >
                 {item.label}
-                {item.id === "servicios" ? ` ${finalCut.count}` : ""}
               </button>
             ))}
           </div>
@@ -419,7 +434,7 @@ export default function DineroFicha({
             {seccion === "cuenta" ? (
               <Panel
                 title="Cuenta de la semana"
-                subtitle={`Del ${startDate} al ${endDate}, de lo que generó a lo que queda`}
+                subtitle={`Del ${formatearRangoDeFechas(startDate, endDate)}, de lo que generó a lo que queda`}
               >
                 <div className="flex flex-col gap-6">
                   <CuentaLineal
@@ -477,12 +492,9 @@ export default function DineroFicha({
                     total={{
                       etiqueta: "Saldo",
                       importe: saldo.total,
-                      ayuda:
-                        saldo.total < 0
-                          ? "A favor de la casa"
-                          : saldo.total > 0
-                            ? "A favor de ella"
-                            : undefined,
+                      // El signo ya dice que es en contra; repetirlo con
+                      // "a favor de la casa" mezclaba dos formas de lo mismo.
+                      ayuda: saldo.total > 0 ? "A favor de ella" : undefined,
                     }}
                     nota={
                       <>

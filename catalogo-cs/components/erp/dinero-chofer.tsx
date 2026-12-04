@@ -14,6 +14,7 @@ import {
   undoDriverSettlement,
 } from "@/app/admin/transport/actions";
 import { formatCurrency, formatDateTime } from "@/lib/calculations";
+import { formatearRangoDeFechas } from "@/lib/locale";
 import { rutasDeDinero } from "@/lib/rutas-de-dinero";
 import type { DriverMoneyRow } from "@/components/erp/dinero/types";
 import type { DriverLiquidationReport } from "@/components/liquidations/types";
@@ -112,7 +113,7 @@ export default function DineroChofer({
             Dinero de {reporte.driver.name}
           </h2>
           <p className="mt-1 text-[12px] text-zinc-500">
-            Semana del {startDate} al {endDate}
+            Semana del {formatearRangoDeFechas(startDate, endDate)}
           </p>
         </div>
         <SelectorDeSemana

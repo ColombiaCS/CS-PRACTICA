@@ -9,7 +9,7 @@ import {
   type PersonaPorAtender,
 } from "@/lib/a-quien-atender";
 import { rutasDeDinero } from "@/lib/rutas-de-dinero";
-import { APP_TIME_ZONE } from "@/lib/locale";
+import { APP_TIME_ZONE, formatearRangoDeFechas } from "@/lib/locale";
 import type { Service } from "@/lib/types";
 import type {
   DebtSummary,
@@ -224,7 +224,7 @@ export function bloquesDeSemanaEnCurso({
       contenido: (
       <Panel
         title="Ingreso por día"
-        subtitle={`Semana del ${startDate} al ${endDate}`}
+        subtitle={`Semana del ${formatearRangoDeFechas(startDate, endDate)}`}
       >
         {ingresoSemana === 0 ? (
           <p className="text-[13px] text-zinc-500">

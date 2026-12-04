@@ -15,12 +15,40 @@ import {
 
 type Props = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ start?: string; end?: string }>;
 };
 
-export default async function DriverDetailPage({ params }: Props) {
+export default async function DriverDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
+  const { start, end } = await searchParams;
   const driver = await getDriver(id);
   const ahora = new Date();
+
+  /*
+   * El dinero del chofer es solo del admin: el backend limita el corte de
+   * choferes a admin y auditor, asi que a un jefe ni se le piden las cifras.
+   * Cada fuente degrada por separado y sin ellas la seccion se omite en vez de
+   * pintar una ficha en cero que parezca un chofer sin viajes.
+   */
+  const user = await getCurrentUser();
+  const esAdmin = user?.rol === "admin";
+  const semana = getOperationalWeek();
+  const startDate = start || semana.startDate;
+  const endDate = end || semana.endDate;
+  const [reporte, resumen] = esAdmin
+    ? await Promise.all([
+        optionalSource(
+          getDriverReport(startDate, endDate, id),
+          null,
+          "el corte del chofer",
+        ),
+        optionalSource(
+          getDriversMoneyOverview(startDate, endDate),
+          null,
+          "el corte de choferes",
+        ),
+      ])
+    : [null, null];
 
   return (
     <>
@@ -72,6 +100,18 @@ export default async function DriverDetailPage({ params }: Props) {
           )}
         </div>
       </section>
+
+      {esAdmin && reporte ? (
+        <div className="mt-8">
+          <DineroChofer
+            fila={resumen?.drivers.find((item) => item.driverId === id) ?? null}
+            reporte={reporte}
+            startDate={startDate}
+            endDate={endDate}
+            esAdmin
+          />
+        </div>
+      ) : null}
     </>
   );
 }

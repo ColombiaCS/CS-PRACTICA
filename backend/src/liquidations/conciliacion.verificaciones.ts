@@ -427,16 +427,16 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
   {
     id: 'corte-semanal-empleada',
     titulo:
-      'Cortes semanales confirmados: neto igual a bruto menos compensacion',
+      'Cortes semanales confirmados: neto igual a bruto menos compensacion y abono a deuda',
     descripcion:
-      'Lo que se le paga a la empleada es lo que gano menos el efectivo que se le compenso.',
+      'Lo que se le paga a la empleada es lo que gano menos el efectivo que se le compenso y lo que se destino a su deuda.',
     sql: `
-      SELECT 'corte ' || left(w.id::text, 8), NULL::uuid, w.gross_employee_pay - w.cash_offset, w.net_employee_pay,
+      SELECT 'corte ' || left(w.id::text, 8), NULL::uuid, w.gross_employee_pay - w.cash_offset - w.debt_offset, w.net_employee_pay,
              'semana ' || w.week_start || ' de la empleada ' || left(w.employee_id::text, 8)
       FROM employee_weekly_settlements w
       WHERE w.week_start >= ($1 AT TIME ZONE 'America/Mexico_City')::date - 7
         AND w.week_start < ($2 AT TIME ZONE 'America/Mexico_City')::date
-        AND abs(w.net_employee_pay - (w.gross_employee_pay - w.cash_offset)) > ${TOLERANCIA}`,
+        AND abs(w.net_employee_pay - (w.gross_employee_pay - w.cash_offset - w.debt_offset)) > ${TOLERANCIA}`,
   },
   {
     id: 'deuda-pagos',

@@ -199,4 +199,17 @@ describe('WorkShiftStatusService', () => {
     // Sin nombre cargado, el correo es mejor identificador que una cadena vacia.
     expect(result[1].nombre).toBe('jefe@x.mx');
   });
+
+  it('no lista a auditores ni clientes, que no tienen jornada', async () => {
+    usuarios.find.mockResolvedValue([]);
+
+    await service.listOffDuty();
+
+    const { where } = usuarios.find.mock.calls[0][0];
+    expect(where.activo).toBe(true);
+    expect(where.enJornada).toBe(false);
+    // `In([...])` es un FindOperator: se revisa el valor que lleva.
+    expect(where.rol.value).toEqual(['admin', 'jefe', 'empleada', 'chofer']);
+    expect(where.rol.value).not.toContain('auditor');
+  });
 });

@@ -18,6 +18,7 @@ const fila = (parcial: Partial<MoneyOverviewRow>): MoneyOverviewRow => ({
   finesTotal: 0,
   employeeGrossPay: 0,
   cashOffset: 0,
+  debtOffset: 0,
   netEmployeePay: 0,
   cashOutstanding: 0,
   debtOutstanding: 0,

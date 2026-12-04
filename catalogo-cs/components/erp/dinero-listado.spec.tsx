@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import DineroListado from "./dinero-listado";
 import { formatCurrency } from "@/lib/calculations";
 import type { DriversMoneyOverview, MoneyOverviewRow } from "./dinero/types";
@@ -27,6 +27,7 @@ const fila = (parcial: Partial<MoneyOverviewRow> = {}): MoneyOverviewRow => ({
   finesTotal: 0,
   employeeGrossPay: 600,
   cashOffset: 600,
+  debtOffset: 0,
   netEmployeePay: 0,
   cashOutstanding: 1000,
   debtOutstanding: 100,
@@ -73,12 +74,12 @@ describe("DineroListado: las columnas suman al saldo", () => {
     pintar([fila()]);
     const textos = celdasDe("Valentina").map((celda) => celda.textContent);
 
-    // Persona, Servicios, Generado, Ganancia, Compensado, Se le paga, Efectivo, Deuda, Saldo, Estado.
-    expect(textos[4]).toBe(formatCurrency(600));
-    expect(textos[5]).toBe(formatCurrency(0));
-    expect(textos[6]).toBe(formatCurrency(400));
-    expect(textos[7]).toBe(formatCurrency(100));
-    expect(textos[8]).toBe(formatCurrency(-500));
+    // Persona, Generado, Ganancia, Compensado, Se le paga, Efectivo, Deuda, Saldo (con su estado debajo).
+    expect(textos[3]).toBe(formatCurrency(600));
+    expect(textos[4]).toBe(formatCurrency(0));
+    expect(textos[5]).toBe(formatCurrency(400));
+    expect(textos[6]).toBe(formatCurrency(100));
+    expect(textos[7]).toBe(`${formatCurrency(-500)}Debe`);
   });
 
   it("no pinta el efectivo exigible antes de compensar", () => {
@@ -101,7 +102,7 @@ describe("DineroListado: las columnas suman al saldo", () => {
     pintar([fila({ cashProvisional: 300 })]);
 
     expect(screen.getAllByText(/Provisional/).length).toBeGreaterThan(0);
-    expect(celdasDe("Valentina")[8].textContent).toBe(formatCurrency(-500));
+    expect(celdasDe("Valentina")[7].textContent).toBe(`${formatCurrency(-500)}Debe`);
   });
 
   it("el pie suma las mismas columnas que las filas", () => {
@@ -119,10 +120,37 @@ describe("DineroListado: las columnas suman al saldo", () => {
     const pie = document.querySelector("tfoot tr")!;
     const celdas = within(pie as HTMLElement).getAllByRole("cell");
 
-    expect(celdas[5].textContent).toBe(formatCurrency(300));
-    expect(celdas[6].textContent).toBe(formatCurrency(600));
-    expect(celdas[7].textContent).toBe(formatCurrency(100));
-    expect(celdas[8].textContent).toBe(formatCurrency(-400));
+    expect(celdas[4].textContent).toBe(formatCurrency(300));
+    expect(celdas[5].textContent).toBe(formatCurrency(600));
+    expect(celdas[6].textContent).toBe(formatCurrency(100));
+    expect(celdas[7].textContent).toBe(formatCurrency(-400));
+  });
+
+  it("sin abonos a deuda no hay columna de abono; con ellos aparece y suma", () => {
+    pintar([fila()]);
+    expect(screen.queryByRole("columnheader", { name: "Abono a deuda" })).toBeNull();
+    cleanup();
+
+    pintar([fila({ debtOffset: 400, settlementStatus: "confirmed" })]);
+    expect(screen.getByRole("columnheader", { name: "Abono a deuda" })).toBeTruthy();
+    const pie = within(document.querySelector("tfoot tr") as HTMLElement).getAllByRole("cell");
+    expect(pie[4].textContent).toBe(formatCurrency(400));
+  });
+
+  it("la tabla no tiene una columna Estado que desborde: el estado va bajo el saldo", () => {
+    pintar([fila()]);
+    expect(screen.queryByRole("columnheader", { name: "Estado" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Servicios" })).toBeNull();
+  });
+
+  it("la tarjeta movil explica el saldo: generado, compensado y abono a deuda", () => {
+    pintar([fila({ debtOffset: 400 })]);
+    const enlace = screen
+      .getAllByRole("link")
+      .find((a) => a.getAttribute("href") === "/admin/dinero/e1?start=2026-11-23&end=2026-11-29")!;
+    expect(within(enlace).getByText("Generado")).toBeTruthy();
+    expect(within(enlace).getByText("Compensado")).toBeTruthy();
+    expect(within(enlace).getByText("Abono a deuda")).toBeTruthy();
   });
 });
 

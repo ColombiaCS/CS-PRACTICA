@@ -125,3 +125,31 @@ export function desdeHoraDelNegocio(texto: string): Date | null {
   const resultado = new Date(instante);
   return Number.isNaN(resultado.getTime()) ? null : resultado;
 }
+
+/**
+ * Un rango de fechas de calendario (`YYYY-MM-DD`) legible: "30 nov al 6 dic 2026".
+ *
+ * Son dias de calendario sin hora, asi que se leen en UTC: aplicar la zona de
+ * Mexico a la medianoche UTC los correria al dia anterior. El anio solo se
+ * repite si el rango cruza de uno a otro. Si algun extremo no es una fecha,
+ * se devuelve tal cual en vez de mostrar "Invalid Date".
+ */
+export function formatearRangoDeFechas(inicio: string, fin: string): string {
+  const a = new Date(`${inicio}T00:00:00Z`);
+  const b = new Date(`${fin}T00:00:00Z`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) {
+    return `${inicio} al ${fin}`;
+  }
+  const dia = (fecha: Date, conAnio: boolean) =>
+    new Intl.DateTimeFormat(APP_LOCALE, {
+      timeZone: "UTC",
+      day: "numeric",
+      month: "short",
+      ...(conAnio ? { year: "numeric" } : {}),
+    })
+      .format(fecha)
+      // es-MX pone punto tras el mes abreviado en algunos motores ("dic.").
+      .replace(/\./g, "");
+  const mismoAnio = a.getUTCFullYear() === b.getUTCFullYear();
+  return `${dia(a, !mismoAnio)} al ${dia(b, true)}`;
+}

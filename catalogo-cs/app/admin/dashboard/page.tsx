@@ -38,6 +38,7 @@ import { bloquesDeConciliacion } from "@/components/erp/conciliacion-dinero";
 import { getCurrentUser } from "@/lib/auth";
 import { optionalSource } from "@/lib/optional-source";
 import { getOperationalWeek } from "@/lib/week-range";
+import { formatearRangoDeFechas } from "@/lib/locale";
 import { getOffDutyStaff } from "@/lib/actions/work-shift";
 
 export const dynamic = "force-dynamic";
@@ -210,7 +211,7 @@ export default async function DashboardPage() {
     {
       id: "dinero-indicadores",
       titulo: "Dinero",
-      descripcion: `Semana del ${startDate} al ${endDate}`,
+      descripcion: `Semana del ${formatearRangoDeFechas(startDate, endDate)}`,
       gridClassName: "grid grid-cols-1 gap-4 sm:grid-cols-3",
       bloques: dinero,
     },

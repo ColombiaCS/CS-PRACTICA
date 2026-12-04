@@ -282,10 +282,15 @@ describe("DineroFicha: la cuenta de la semana", () => {
     expect(screen.getByText("Servicios (1)")).toBeTruthy();
   });
 
-  it("el efectivo y la deuda pendientes se muestran una sola vez, junto al saldo", () => {
+  it("el efectivo y la deuda pendientes no se repiten fuera de la cuenta; solo el provisional", () => {
     pintar();
-    expect(screen.getByText("Pendiente después del corte")).toBeTruthy();
-    expect(screen.getByText("Efectivo provisional")).toBeTruthy();
+    expect(screen.queryByText("Pendiente después del corte")).toBeNull();
+    expect(screen.getByText(/Efectivo provisional:/)).toBeTruthy();
+  });
+
+  it("servicios aparece una vez como pestana, sin contador duplicado", () => {
+    pintar();
+    expect(screen.getByRole("tab", { name: "Servicios" })).toBeTruthy();
   });
 
   it("cambia de seccion sin recargar y arranca en la que pide la direccion", () => {

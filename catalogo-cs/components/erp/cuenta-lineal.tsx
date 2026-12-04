@@ -98,7 +98,7 @@ export default function CuentaLineal({
             >
               {/* El signo lo da la columna de la izquierda; aqui va la magnitud. */}
               <span className="sr-only">
-                {fila.signo === "-" ? "menos " : "mas "}
+                {fila.signo === "-" ? "menos " : "más "}
               </span>
               {formatCurrency(fila.importe)}
             </span>

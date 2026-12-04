@@ -3,6 +3,11 @@ import { Panel, StatusBadge } from "@/components/erp/primitives";
 import type { BloqueTablero } from "@/components/erp/tablero-personalizable";
 import { formatCurrency } from "@/lib/calculations";
 import {
+  APP_LOCALE,
+  APP_TIME_ZONE,
+  formatearRangoDeFechas,
+} from "@/lib/locale";
+import {
   gruposDelResumen,
   textoDeEstado,
   VERIFICACIONES_RESINCRONIZABLES,
@@ -30,7 +35,7 @@ function DesgloseDelDinero({ conciliacion }: { conciliacion: Conciliacion }) {
   return (
     <Panel
       title="Desglose del dinero"
-      subtitle={`Semana del ${conciliacion.desde} al ${conciliacion.hasta}`}
+      subtitle={`Semana del ${formatearRangoDeFechas(conciliacion.desde, conciliacion.hasta)}`}
     >
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
         {grupos.map((grupo) => (
@@ -182,12 +187,11 @@ function ConciliacionDeDinero({ conciliacion }: { conciliacion: Conciliacion }) 
       </ul>
       <p className="border-t border-zinc-800 px-4 py-3 text-xs text-zinc-600 sm:px-5">
         Generada el{" "}
-        {new Date(conciliacion.generadoAt).toLocaleString("es-MX", {
+        {new Date(conciliacion.generadoAt).toLocaleString(APP_LOCALE, {
           dateStyle: "medium",
           timeStyle: "short",
-          timeZone: "America/Mexico_City",
+          timeZone: APP_TIME_ZONE,
         })}
-        .
       </p>
     </Panel>
   );

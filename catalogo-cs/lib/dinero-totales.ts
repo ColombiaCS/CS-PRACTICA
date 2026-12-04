@@ -21,6 +21,8 @@ export interface TotalesDelListado {
   comision: number;
   ganancia: number;
   compensado: number;
+  /** Lo destinado de su paga a liquidar deuda al cerrar la semana. */
+  abonoDeuda: number;
   sePaga: number;
   efectivo: number;
   deuda: number;
@@ -43,6 +45,7 @@ export function totalesDelListado(filas: MoneyOverviewRow[]): TotalesDelListado 
     comision: sumaDe(filas, (f) => f.companyCommission),
     ganancia: sumaDe(filas, (f) => f.employeeGrossPay),
     compensado: sumaDe(filas, (f) => f.cashOffset),
+    abonoDeuda: sumaDe(filas, (f) => f.debtOffset),
     sePaga: sumaDe(filas, (f) => f.netEmployeePay),
     efectivo: sumaDe(filas, (f) => f.remainingCashDebt),
     deuda: sumaDe(filas, (f) => f.debtOutstanding),

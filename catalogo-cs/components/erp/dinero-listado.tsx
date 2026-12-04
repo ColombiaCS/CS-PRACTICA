@@ -56,6 +56,14 @@ function estadoDelSaldo(fila: MoneyOverviewRow): {
   return { label: "Al día", tone: "zinc" };
 }
 
+/** Bajo el nombre: el nombre legal y cuantos servicios hizo en la semana. */
+function metaDePersona(fila: MoneyOverviewRow): string | undefined {
+  const servicios = fila.servicesCount
+    ? `${fila.servicesCount} ${fila.servicesCount === 1 ? "servicio" : "servicios"}`
+    : null;
+  return [fila.realName, servicios].filter(Boolean).join(" - ") || undefined;
+}
+
 /** Barra de avance del cierre: cuantas liquidaciones van de las que hay. */
 function AvanceDelCierre({ hechas, total }: { hechas: number; total: number }) {
   const porcentaje = total ? Math.round((hechas / total) * 100) : 0;
@@ -167,17 +175,10 @@ export default function DineroListado({
       celda: (fila) => (
         <PersonCell
           name={fila.employeeName}
-          meta={fila.realName ?? undefined}
+          meta={metaDePersona(fila)}
           href={rutas.ficha(fila.employeeId, startDate, endDate)}
         />
       ),
-    },
-    {
-      clave: "servicios",
-      titulo: "Servicios",
-      numeric: true,
-      celda: (fila) => fila.servicesCount || <Empty />,
-      pie: totalesVisibles.servicios,
     },
     {
       clave: "generado",
@@ -201,6 +202,20 @@ export default function DineroListado({
         fila.cashOffset ? formatCurrency(fila.cashOffset) : <Empty />,
       pie: formatCurrency(totalesVisibles.compensado),
     },
+    // Solo aparece cuando alguna semana liquidada destino paga a deuda: sin
+    // esta columna, ganancia menos compensado no explicaba "se le paga".
+    ...(totalesVisibles.abonoDeuda > 0
+      ? [
+          {
+            clave: "abono-deuda",
+            titulo: "Abono a deuda",
+            numeric: true,
+            celda: (fila: MoneyOverviewRow) =>
+              fila.debtOffset ? formatCurrency(fila.debtOffset) : <Empty />,
+            pie: formatCurrency(totalesVisibles.abonoDeuda),
+          },
+        ]
+      : []),
     {
       clave: "se-le-paga",
       titulo: "Se le paga",
@@ -227,8 +242,8 @@ export default function DineroListado({
             <Empty />
           )}
           {fila.cashProvisional ? (
-            <div className="text-[11px] text-zinc-500">
-              Provisional {formatCurrency(fila.cashProvisional)}
+            <div className="text-[10px] font-normal text-zinc-600">
+              Provisional (no cuenta) {formatCurrency(fila.cashProvisional)}
             </div>
           ) : null}
         </>
@@ -253,25 +268,26 @@ export default function DineroListado({
       clave: "saldo",
       titulo: "Saldo",
       numeric: true,
-      celda: (fila) => (
-        <span
-          className={cn(
-            "font-semibold",
-            fila.balance < 0 ? "text-red-400" : "text-white",
-          )}
-        >
-          {formatCurrency(fila.balance)}
-        </span>
-      ),
-      pie: formatCurrency(totalesVisibles.saldo),
-    },
-    {
-      clave: "estado",
-      titulo: "Estado",
+      // El estado va bajo la cifra y no en su propia columna: con diez
+      // columnas la tabla desbordaba su contenedor en pantallas de 1400 px y
+      // el estado quedaba tras el scroll horizontal.
       celda: (fila) => {
         const estado = estadoDelSaldo(fila);
-        return <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>;
+        return (
+          <div className="flex flex-col items-end gap-1">
+            <span
+              className={cn(
+                "font-semibold",
+                fila.balance < 0 ? "text-red-400" : "text-white",
+              )}
+            >
+              {formatCurrency(fila.balance)}
+            </span>
+            <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
+          </div>
+        );
       },
+      pie: formatCurrency(totalesVisibles.saldo),
     },
   ];
 
@@ -403,10 +419,10 @@ export default function DineroListado({
               icon={Wallet}
               footnote={
                 totales.provisional
-                  ? `Efectivo y deuda. Provisional: ${formatCurrency(
+                  ? `Efectivo y deuda de la semana, después de compensar con su paga. Provisional: ${formatCurrency(
                       totales.provisional,
                     )} (no cuenta)`
-                  : "Efectivo por entregar y deuda"
+                  : "Efectivo y deuda de la semana, después de compensar con su paga"
               }
             />
             <KpiCard
@@ -561,9 +577,29 @@ export default function DineroListado({
                     },
                     cifras: [
                       {
+                        etiqueta: "Generado",
+                        valor: formatCurrency(fila.totalCollected),
+                      },
+                      {
                         etiqueta: "Su ganancia",
                         valor: formatCurrency(fila.employeeGrossPay),
                       },
+                      ...(fila.cashOffset
+                        ? [
+                            {
+                              etiqueta: "Compensado",
+                              valor: formatCurrency(fila.cashOffset),
+                            },
+                          ]
+                        : []),
+                      ...(fila.debtOffset
+                        ? [
+                            {
+                              etiqueta: "Abono a deuda",
+                              valor: formatCurrency(fila.debtOffset),
+                            },
+                          ]
+                        : []),
                       {
                         etiqueta: "Se le paga",
                         valor: formatCurrency(fila.netEmployeePay),

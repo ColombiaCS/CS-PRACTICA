@@ -917,3 +917,68 @@ Alcance: solo los cambios de `b994014` (total grupal, reintento de reparto, 63 a
 - Efectos secundarios en datos: el servicio `09947aa5` queda `pendiente` con viaje de ida `llegado`; el viaje sembrado `ce458686` paso a `llegado` por mi clic; el chofer 2 queda con ubicacion fresca y sin turnos asignados.
 - La barra lateral del admin no expulso al login en esta tanda.
 - Los avisos de reparto solo se comprobaron en la tabla `push_notification_events` (todos `skipped`); no se vio el toast en tiempo real porque el jefe no tenia la sesion abierta en ese momento.
+
+
+## Verificacion del rediseño del dinero (4 de diciembre de 2026)
+
+Codigo: HEAD `fbd76db` de la rama `fase-6-retirar-telegram` (el encargo decia "main", pero `main` apunta a `e0ad738`; el commit del rediseño esta en HEAD). Imagenes `colombia-sexys-local-backend` y `-frontend` reconstruidas desde un worktree limpio de HEAD; base `colombia_sexys_qa2`, migraciones 105 a 112 ya aplicadas (`migration:show`: ninguna pendiente). No se toco el stack `colombia-sexys` ni se uso `down -v`. Sin commit ni push.
+
+Siembra (SQL sobre `colombia_sexys_qa2`, sin servicios asociados): Valentina (dos jefes, provisional 1,019,450, deuda 2,200, semana anterior liquidada), Camila (jefe 1, un servicio de oficina en efectivo, dos servicios propios con `source_role = empleada`, provisional 1,200, deuda 400), Salome (jefe 2, tarjeta, deuda 500, semana anterior liquidada), Cuarta (jefe 2, efectivo exigible 5,000 y dos multas por 4,500 contra 3,600 de ganancia), chofer Gerardo con multa de 40. Limite: la semana se armo con registros de liquidacion, no recorriendo el flujo completo de servicio, asi que los bloques del Centro de Mando que leen `servicios` (Ingreso por dia, Ingreso por modelo, Composicion) no coinciden con el listado por esa razon y no se juzgan.
+
+Ancho: la ventana de Chrome no pasa de 500 px, asi que el escritorio se midio con un iframe de 1400 px y los 390 px con otro de 390.
+
+### Resultado por caso
+
+| Caso | Estado | Observado |
+|---|---|---|
+| 1 Listado unico | PASA | Pestañas Empleadas, Choferes y Equipos, selector de semana (Semana 49, 30 nov al 6 dic). Filas: Valentina 863,172-0-2,200=860,972; Camila 22,190-0-400=21,790 (tras liquidar 21,790-0-0); Salome 890-0-500=390; Cuarta 0-5,000-0=-5,000. Pie: ganancia 895,471, se le paga 886,252, efectivo 5,000, deuda 3,100, saldo 878,152, todos iguales a la suma de la columna; tarjetas Por pagar 883,152 (suma de saldos positivos) y Por cobrar 5,000. A 390 px solo se ven tarjetas (cero tablas visibles, sin desborde en las tres pestañas). |
+| 2 Ficha de empleada | PASA | Saldo y accion arriba, cuenta A a D que cuadra (Camila: 42,500 generado; 25,200-10=25,190; 25,190-3,000=22,190; 22,190-400=21,790). Saldo de ficha igual al del listado en las 4 personas. Multa no cubierta de Cuarta: 900. Marcar como pagada con 50 por ciento a deuda: debt_offset 400, deuda pagada, ganancia guardada 25,190 igual a la previsualizada (sin los 2,280 de servicios propios), saldo 21,790 antes y despues. |
+| 3 Servicios propios de la empleada | PASA | Camila muestra 2 servicios (no 4), generado 42,500 y ganancia 25,190 en listado, ficha y liquidacion; el portal de la empleada muestra 25,190 de ganancias del mes. |
+| 4 Ficha del chofer | FALLA | Ver D1. |
+| 5 Equipos y jefes | PASA | Jefe 1: 3 modelos, se le paga 885,852, generado 1,076,189, 1 de 3 liquidadas; Jefe 2: 3 modelos, 864,062, 1,039,689, por cobrar 5,000. Coinciden con la suma de las filas de cada equipo (Valentina cuenta en los dos, avisado en pantalla). |
+| 6 Centro de Mando | PASA parcial | Bloque «A quién atender»: Cuarta (debe 5,000), Valentina y Salome; Camila liquidada no aparece. «Generado en la semana» 1,082,189 igual al total generado del listado. Una sola cifra de efectivo («Efectivo en calle» 11,219), pero no es la del listado (Por cobrar 5,000): una es efectivo exigible antes de compensar y la otra despues. Ver P3-3. |
+| 7 Redirecciones | PASA | `/admin/liquidations` a `/admin/dinero`; `/admin/liquidations/[id]?start&end` a la ficha con `seccion=servicios` conservando las fechas (con fechas invalidas las descarta); `/admin/driver-settlements` a `/admin/dinero?tab=choferes`; `/auditor/cortes` a `/auditor/dinero`; `/admin/cartera` a `/admin/dinero`. Jefe en `/admin/driver-settlements` y en `/admin/dinero?tab=choferes` termina en `/jefe` sin pantalla de error. |
+| 8 Auditor | PASA | Mismas vistas sin botones de escritura; Equipo 1 y Equipo 2 (el HTML no contiene los nombres de los jefes y `money-overview` da `nombre: null`; el id del jefe si viaja); no se ve el nombre legal de las empleadas; confirm, undo, debts, driver pay y cash-payments con 403. |
+| 9 Legibilidad | Ver abajo | |
+| 10 Regresion | PASA | Login de los 5 roles (admin a `/admin/dashboard`, jefe a `/jefe`, empleada a `/empleada/portal`, chofer a `/chofer/portal`, auditor a `/auditor/dinero`); los 26 enlaces del menu del admin responden 200 sin 404, con una sola entrada «Dinero del personal»; consola sin errores en listado, ficha y portal; la barra lateral no expulso al login en esta tanda; el cierre de sesion del auditor redirige (AUD-10 pasa). |
+
+### Defectos
+
+P1
+- **D1. La ficha del chofer no se muestra.** `/admin/drivers/[id]` (con o sin `?start&end`) solo muestra perfil y mapa. `catalogo-cs/app/admin/drivers/[id]/page.tsx` en `fbd76db` añade los imports de `DineroChofer`, `getDriversMoneyOverview`, `getDriverReport`, `getCurrentUser`, `optionalSource` y `getOperationalWeek`, pero el cuerpo no los usa (no recibe `searchParams` ni renderiza la ficha). Consecuencia: en pantalla no hay manera de ver el desglose de un chofer ni de marcar pagado o reabrir con motivo, y la lista ya no tiene esos botones (decision del paso 7). El backend si funciona: `POST driver-settlements/:id/pay` dio 201 con total 180 (220 menos la multa de 40) y `undo` con motivo de 1 letra da 400 «al menos 10 caracteres» y con motivo valido 200. Casos afectados: FIN-11, FIN-18; «marcar pagado y reabrir» queda BLOQUEADO en la interfaz.
+
+P2
+- **D2. Falsa discrepancia en la conciliacion tras abonar a deuda (FIN-14).** Despues de liquidar a Camila con 400 a deuda, el Centro de Mando marca «Cortes semanales confirmados: neto igual a bruto menos compensacion» con esperado 22,190, guardado 21,790, diferencia -400. La verificacion no resta `debt_offset`. Una operacion normal deja el tablero con «discrepancias». La otra (corte de chofer 220 contra 180) viene de que la multa del chofer se sembro por SQL y no cuenta como defecto.
+
+P3
+- **P3-1.** Fechas ISO sin formato («Dinero de la semana del 2026-11-30 al 2026-12-06», «Del 2026-11-30 al 2026-12-06») en la ficha y «Semana del 2026-11-30 al 2026-12-06» en el Centro de Mando, junto al selector que dice «30 nov al 6 dic».
+- **P3-2.** A 1400 px el cuadro de 10 columnas de empleadas desborda su contenedor (tabla 1203 px, contenedor 1074 px): la columna Estado queda tras scroll horizontal.
+- **P3-3.** Centro de Mando: «Efectivo en calle» 11,219 y el listado «Por cobrar» 5,000 son dos cifras de efectivo distintas con rotulos que no explican la diferencia (antes y despues de compensar).
+- **P3-4.** Textos sin tilde para lectores de pantalla («mas», «menos» junto a cada signo de la cuenta lineal) y doble punto en «Generada el 4 dic 2026, 1:34 a.m..».
+- **P3-5.** En el Centro de Mando, los tres auditores aparecen en «Personal fuera de jornada: No recibe servicios hasta que vuelva a abrirla» (no tienen jornada).
+
+### Caso 9. Legibilidad del desglose por persona
+
+Se entiende de un vistazo:
+- El saldo grande con la frase «A favor de ella: esto es lo que hay que entregarle» y, para Cuarta, «Saldo en contra: debe mas de lo que se le paga» en rojo.
+- La cuenta lineal A (lo que genero), B (su ganancia), C (el corte), D (saldo): cada bloque tiene su subtotal resaltado y los signos hacen evidente la resta. La nota «Multa no cubierta: 900...» explica un caso que antes era invisible.
+- En movil las tarjetas del listado son legibles: saldo en dorado y cuatro cifras en rejilla de dos columnas.
+
+Confunde o sobra:
+1. En la tarjeta movil del listado faltan Generado y Compensado, y entonces «Su ganancia 866,141» y «Se le paga 863,172» no se explican entre si; hay que abrir la ficha. Tras liquidar con abono a deuda, la diferencia entre Su ganancia menos Compensado y Se le paga (400 en Camila y en el pie) no aparece en ninguna columna: el abono a deuda queda escondido dentro de «Se le paga».
+2. Valentina muestra «Provisional 1,019,450» en la columna de efectivo: una cifra enorme que «no cuenta» pero ocupa el lugar visual mas fuerte; convendria atenuarla.
+3. «Saldo: A favor de la casa: -5,000» (Cuarta) mezcla «a favor de la casa» con signo negativo; basta una de las dos formas.
+4. En la ficha, el deslizador «Destinar de su paga a liquidar la deuda» con sus tres lineas (A la deuda, Se le entrega, Deuda restante) ocupa casi una pantalla antes de ver la cuenta; en 390 px la cuenta lineal queda debajo de «Pendiente despues del corte» y de las cinco pestañas. «Pendiente despues del corte» repite efectivo y deuda que ya salen en la cuenta y en las pestañas.
+5. «Servicios (2)» aparece como enlace dentro de la cuenta y tambien como pestaña «Servicios 2»: dos entradas para lo mismo.
+
+### No ejecutado
+
+- Marcar pagado y reabrir con motivo del chofer desde la pantalla (D1; solo por API).
+- Deshacer la liquidacion de la empleada, registrar deuda, abonar y efectivo por entregar desde la ficha (FIN-04, FIN-05).
+- Secciones Servicios, Efectivo, Deudas y Rendimiento: se comprobo que cargan sin desborde a 390 px, no su contenido cifra por cifra.
+- Cambio de semana con el selector (se probo la URL con otra semana, no el clic) y el filtro por jefe de Equipos.
+- Capturas legibles del escritorio a 1400 px (la ventana no pasa de 500 px; las medidas salen del DOM).
+- Mutaciones del auditor desde la interfaz: solo por peticion con CSRF.
+- Flujo completo por servicios (siembra por SQL) y coherencia de los bloques que leen la tabla de servicios.
+
+Capturas: `C:\Users\holaj\AppData\Local\Temp\claude-chrome-screenshots-0fpEtb\screenshot-1796369601992-0.jpg` (ficha de Cuarta, 1000 px), `screenshot-1796369943365-1.jpg` y `screenshot-1796369944714-2.jpg` (ficha de Salome a 500 px), en la misma carpeta.

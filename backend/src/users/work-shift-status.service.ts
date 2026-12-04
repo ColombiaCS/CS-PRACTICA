@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Usuarios } from './entities/user.entity';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -205,7 +205,13 @@ export class WorkShiftStatusService {
     }>
   > {
     const users = await this.usuarios.find({
-      where: { enJornada: false, activo: true },
+      // El auditor y el cliente no tienen jornada que abrir ni cerrar: sin este
+      // filtro el tablero los listaba como "fuera de jornada" para siempre.
+      where: {
+        enJornada: false,
+        activo: true,
+        rol: In(['admin', 'jefe', 'empleada', 'chofer']),
+      },
       order: { jornadaActualizadaAt: 'DESC' },
       select: {
         id: true,

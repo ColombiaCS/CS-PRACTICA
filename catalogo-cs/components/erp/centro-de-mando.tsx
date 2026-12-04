@@ -336,7 +336,7 @@ export function bloquesDeCentroDeMando({
 
                   {offDuty.length > 6 ? (
                     <p className="border-t border-zinc-800 px-5 py-3 text-center text-[11px] text-zinc-500">
-                      {`y ${offDuty.length - 6} personas mas`}
+                      {`y ${offDuty.length - 6} personas más`}
                     </p>
                   ) : null}
                 </div>
@@ -391,18 +391,18 @@ export function bloquesDeCentroDeMando({
     },
     {
       id: "kpi-efectivo-calle",
-      titulo: "Efectivo en calle",
+      titulo: "Efectivo exigible en calle",
       contenido: (
         <KpiCard
-          label="Efectivo en calle"
+          label="Efectivo exigible en calle"
           icon={Wallet}
           value={formatCurrency(metrics.cashInStreet)}
           footnote={
             metrics.cashInStreet > 0 ? (
               <Down>
                 {metrics.cashInStreetProvisional > 0
-                  ? `Pendiente de conciliar - Provisional: ${formatCurrency(metrics.cashInStreetProvisional)}`
-                  : "Pendiente de conciliar"}
+                  ? `Total de todas las semanas, antes de compensar con su paga. Provisional: ${formatCurrency(metrics.cashInStreetProvisional)} (no cuenta)`
+                  : "Total de todas las semanas, antes de compensar con su paga"}
               </Down>
             ) : metrics.cashInStreetProvisional > 0 ? (
               `Provisional: ${formatCurrency(metrics.cashInStreetProvisional)}`

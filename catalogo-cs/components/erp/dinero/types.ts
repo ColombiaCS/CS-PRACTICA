@@ -31,6 +31,8 @@ export interface MoneyOverviewRow {
   finesTotal: number;
   employeeGrossPay: number;
   cashOffset: number;
+  /** Lo que se destinó de su paga a liquidar su deuda al cerrar la semana. */
+  debtOffset: number;
   netEmployeePay: number;
   cashOutstanding: number;
   debtOutstanding: number;

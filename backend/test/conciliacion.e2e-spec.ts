@@ -47,6 +47,78 @@ describe('conciliacion de dinero: las consultas son validas contra el esquema re
     },
   );
 
+  describe('corte-semanal-empleada con abono a deuda', () => {
+    const ids = {
+      usuario: '00000000-0000-4000-8000-0000000000c1',
+      empleadaUsuario: '22222222-2222-4222-8222-2222222222c1',
+      empleada: '33333333-3333-4333-8333-3333333333c1',
+    };
+    const sql = VERIFICACIONES.find(
+      (v) => v.id === 'corte-semanal-empleada',
+    )!.sql;
+
+    async function limpiar() {
+      await base.query(
+        'DELETE FROM employee_weekly_settlements WHERE employee_id = $1',
+        [ids.empleada],
+      );
+      await base.query('DELETE FROM empleadas WHERE id = $1', [ids.empleada]);
+      await base.query('DELETE FROM usuarios WHERE id = ANY($1)', [
+        [ids.usuario, ids.empleadaUsuario],
+      ]);
+    }
+
+    async function sembrarCorte(neto: number) {
+      await base.query(
+        `INSERT INTO usuarios (id, email, password_hash, rol, nombre, activo)
+         VALUES ($1, 'concil-admin@example.com', 'hash', 'admin', 'Admin', true),
+                ($2, 'concil-emp@example.com', 'hash', 'empleada', 'Emp', true)`,
+        [ids.usuario, ids.empleadaUsuario],
+      );
+      await base.query(
+        `INSERT INTO empleadas
+          (id, usuario_id, nombre_real, nombre_artistico, slug_catalogo,
+           precio_base_hora, disponible, catalogo_activo)
+         VALUES ($1, $2, 'Emp Real', 'Emp Art', 'concil-emp', 200, true, true)`,
+        [ids.empleada, ids.empleadaUsuario],
+      );
+      // Bruto 22190, sin efectivo compensado, 400 destinados a la deuda.
+      await base.query(
+        `INSERT INTO employee_weekly_settlements
+          (employee_id, week_start, week_end, gross_employee_pay, cash_offset,
+           net_employee_pay, remaining_cash_debt, debt_offset, confirmed_by_user_id)
+         VALUES ($1, '2026-11-23', '2026-11-29', 22190, 0, $2, 0, 400, $3)`,
+        [ids.empleada, neto, ids.usuario],
+      );
+    }
+
+    beforeEach(limpiar);
+    afterEach(limpiar);
+
+    it('un corte liquidado con abono a deuda no es una discrepancia', async () => {
+      await sembrarCorte(21790);
+
+      const filas: unknown[] = await base.query(consultaDeVerificacion(sql), [
+        desde,
+        hasta,
+      ]);
+
+      expect(filas).toEqual([]);
+    });
+
+    it('un neto que no descuenta el abono a deuda si se marca', async () => {
+      await sembrarCorte(22190);
+
+      const filas = await base.query<Array<{ esperado: string }>>(
+        consultaDeVerificacion(sql),
+        [desde, hasta],
+      );
+
+      expect(filas).toHaveLength(1);
+      expect(Number(filas[0].esperado)).toBe(21790);
+    });
+  });
+
   it('hay al menos una verificacion y ninguna repite su identificador', () => {
     const ids = VERIFICACIONES.map((v) => v.id);
 
