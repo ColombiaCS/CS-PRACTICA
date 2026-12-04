@@ -1091,3 +1091,40 @@ P3
 ### Efectos secundarios en los datos
 
 Cuarta: entrega de 5,000 registrada con «Dar por entregada» y deshecha (pendiente 5,000 de nuevo; quedan dos abonos marcados como deshechos). Salome: deuda «Cargo QA tercera ronda» de 50 creada, abonada 20, abono deshecho y deuda deshecha. El registro de liquidacion del servicio 05c1eb39 de Salome se corrompio por SQL y se regenero desde la interfaz (extras de nuevo en 0). La sesion de jefe de 127.0.0.1 se cerro y se reemplazo por la del auditor demo.
+
+
+## Verificacion final del dinero (4 de diciembre de 2026)
+
+Codigo: HEAD `adeeeb5` (fix: cabecera de panel que envuelve, fechas legibles, origen de entrega sin columna y tipografia de KPIs). Solo el frontend de `colombia-sexys-local` se reconstruyo, desde un worktree limpio de ese commit; el backend (construido desde `595c34d`) y la base `colombia_sexys_qa2` se conservaron. No se toco el stack `colombia-sexys`, no se uso `down -v`, sin commit ni push. Esta vez la ventana real midio 1584 x 805 (se vieron capturas de escritorio de 1543 px), pero las medidas por ancho siguen saliendo de iframes (el ancho de layout es el del iframe menos 4 px de barra: 1020, 1096, 1275, 1276, 1396 y 386).
+
+### Resultado por punto
+
+| Punto | Estado | Medido |
+|---|---|---|
+| 1 `/admin/dinero`: titulo y filtros | PASA | Titulo «Empleadas» de 347 px de ancho a 1024, 1100, 1200, 1279, 1280 y 1400 px (antes 0, 19 y 198). La barra de filtros baja de linea en todo el rango (arranca en x=309, como el titulo, y 36 a 60 px por debajo): mide 658 px a 1024 y 699 px desde 1100; a 1584 de ventana real titulo y barra comparten fila. Documento sin desborde: 1020/1020, 1096/1096, 1275/1275, 1276/1276, 1396/1396 y 386/386. |
+| 2 Ficha: Servicios y Entregas | PASA con reserva | Servicios: «transferencias de sus servicios del 30 nov al 6 dic 2026», cero fechas ISO a 1280, 1400 y 390 (Cuarta y Camila). «Entregas registradas» (Cuarta, 1280): columnas Cuándo y Monto, 266 de 266 px, origen «En mano» como etiqueta bajo la fecha, sin columna Origen. Reserva 1: la nota de la entrega sigue diciendo «Cierre del servicio null» (F3). Reserva 2 (nuevo P3, F7): la tabla de arriba, «Efectivo por entregar» (Servicio, Debe, Estado), desborda su contenedor a 1280: 280 de 266 px en Cuarta, 287 en Camila, 314 en Valentina, con `overflow-x: auto` (la columna Estado queda tras scroll); a 1400 (302/302) y 390 (352/352) cabe. |
+| 3 Regenerar registro | PASA | Registro de Salome (servicio 05c1eb39) corrompido por SQL con `extra_amount` 7 contra 0: el dashboard dice «1 discrepancia». Al pulsar, el aviso salio a los 0.5 s y la cabecera pasa a «Todo cuadra» entre 4.0 y 4.5 s despues, sin recargar (el tipo de navegacion sigue siendo el de la carga inicial; 8 sondeos de 500 ms con la cabecera vieja y luego el cambio). La base vuelve a 0. Reserva: unos 4 s de cabecera obsoleta tras el aviso. |
+| 4 KPIs, StatCard, retos, candidatas | PASA con limitacion | `/admin/dashboard`: 7 cifras de 18 px o mas, 6 en Cinzel y 1 en Montserrat; `/admin/kpis`: 1 cifra en Cinzel. Cero cifras recortadas ni fuera del borde, y documento sin desborde a 1280 (1276/1276) y 390 (386/386) en las cuatro rutas. A 390 px el dashboard recorta con puntos suspensivos 7 textos de reportes (pensado: `truncate`). `/admin/retos` y `/admin/candidatas` no muestran ninguna cifra con los datos actuales (texto de 1173 y 1299 caracteres a 1280), asi que alli la tipografia de cifras NO se pudo comprobar. |
+| 5 `/jefe/caja` con obligacion sin servicio | PASA | Jefe 2 (demo): carga sin error, titula 11,219 pendientes (Valentina 5 servicios 2,969; Salome 3,250; Cuarta 5,000), y la fila de Cuarta dice «Sin servicio asociado» (1 aparicion, de las 3 filas con `service_id` nulo en la base: las otras dos estan pagada y provisional). Documento 1580/1580, cero errores de consola. Corrige F1. |
+| 6a Capturas de escritorio | PASA | Capturas reales (1543 x 784 de `/admin/dinero`; 784 x 371 de `/jefe/caja`) legibles. Ruta de la de `/admin/dinero`: `C:\Users\holaj\AppData\Local\Temp\claude-chrome-screenshots-0fpEtb\screenshot-1796373653469-3.jpg`. |
+| 6b Portal de empleada | PASA | Valentina (en jornada) y Camila: las seis pestanas (Resumen, Ranking, Servicios, Reseñas, Mis Fotos, Retos) sin pantalla de error, documento 1580/1580, cero errores de consola. |
+| 6c Persona realmente fuera de jornada | PASA | Camila cerro la jornada por la interfaz («Terminar mi jornada» > «Cerrar jornada»): base `en_jornada = false`, el portal dice «Fuera de jornada desde las 02:39 a.m.», «Jornada cerrada. Ya no se te van a asignar mas trabajos hoy» y «Volver a mi jornada»; tras recargar y recorrer las seis pestanas, sin error ni errores de consola. Se restauro con «Volver a mi jornada» («dentro de tu jornada»). |
+| 6d Portal de chofer | PASA | Gerardo (demo.chofer1) con viaje en curso: pestanas Resumen, Ranking, Viajes, Reputación y Retos sin error, documento 1580/1580. Fuera de jornada («Fuera de jornada desde las 02:40 a.m.») sin errores de consola, y restaurado a «dentro de tu jornada». |
+
+### Defectos
+
+P3
+- **F3 (sigue abierto). «Cierre del servicio null»** en la nota de la entrega de cierre registrada en Cuarta. El texto lo guarda el backend; no depende del frontend reconstruido.
+- **F7 (nuevo). Tabla «Efectivo por entregar» de la ficha desborda a 1280 px**: 280, 287 y 314 contra 266 px (Cuarta, Camila, Valentina). La columna Estado queda tras scroll horizontal interno. Reproducir: `/admin/dinero/<id>` a 1280 px, pestana Efectivo.
+- **F4 (reserva). Cabecera obsoleta unos 4 s** tras «Regenerar registro»: se actualiza sin recargar, pero tarda de 4.0 a 4.5 s tras el aviso.
+
+Corregidos y verificados: F1, F2, F5, F6.
+
+### No ejecutado
+
+- Tipografia de cifras en `/admin/retos` y `/admin/candidatas`: sin cifras con los datos de la base.
+- Ancho 390 px de los portales de empleada y chofer (solo escritorio) y de `/jefe/caja` (solo 1580 px).
+
+### Efectos secundarios en los datos
+
+El registro de liquidacion de Salome (servicio 05c1eb39) se corrompio por SQL y se regenero desde la interfaz (extras de nuevo en 0). Camila y Gerardo cerraron y reabrieron su jornada (de nuevo `en_jornada`). Sesiones de 127.0.0.1 cambiadas: auditor, jefe 2, Camila (empleada) y Gerardo (chofer); queda abierta la de Gerardo. El frontend local corre ahora desde `adeeeb5`; worktree en `scratchpad/qa8`.

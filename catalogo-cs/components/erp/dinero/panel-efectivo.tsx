@@ -193,7 +193,6 @@ export default function PanelEfectivo({
             <tr>
               <Th>Servicio</Th>
               <Th numeric>Debe</Th>
-              <Th>Estado</Th>
             </tr>
           </thead>
           <tbody>
@@ -208,11 +207,6 @@ export default function PanelEfectivo({
                     <div className="text-[11px] text-zinc-500">
                       {formatDate(fila.serviceDate)}
                     </div>
-                  </Td>
-                  <Td numeric>
-                    {restante ? formatCurrency(restante) : <Empty />}
-                  </Td>
-                  <Td>
                     <StatusBadge
                       tone={CALCULO_TONE[fila.calculationStatus] ?? "zinc"}
                     >
@@ -241,13 +235,16 @@ export default function PanelEfectivo({
                       ) : null}
                     </div>
                   </Td>
+                  <Td numeric>
+                    {restante ? formatCurrency(restante) : <Empty />}
+                  </Td>
                 </tr>
               );
             })}
 
             {!obligaciones.length ? (
               <tr>
-                <Td colSpan={3} className="py-8 text-center text-zinc-500">
+                <Td colSpan={2} className="py-8 text-center text-zinc-500">
                   No tiene efectivo pendiente.
                 </Td>
               </tr>

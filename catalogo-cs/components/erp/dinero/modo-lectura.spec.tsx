@@ -109,10 +109,10 @@ describe("PanelEfectivo: acciones sin recorte", () => {
   it("las acciones no tienen columna propia y envuelven dentro de su celda", () => {
     render(<PanelEfectivo employeeId="e1" obligaciones={[obligacion]} abonos={[abono]} esAdmin />);
 
-    // Obligaciones: 3 columnas. Entregas: 2, porque el origen va bajo la fecha
-    // (a 1280 px una tercera columna se cortaba 10 px).
+    // Obligaciones y entregas: 2 columnas. El estado va bajo el servicio y el
+    // origen bajo la fecha (a 1280 px una tercera columna se cortaba).
     const tablas = Array.from(document.querySelectorAll("table"));
-    expect(tablas.map((t) => t.querySelectorAll("thead th").length)).toEqual([3, 2]);
+    expect(tablas.map((t) => t.querySelectorAll("thead th").length)).toEqual([2, 2]);
     expect(screen.queryByRole("columnheader", { name: "Origen" })).toBeNull();
     expect(screen.getByText("En mano")).toBeTruthy();
     for (const nombre of ["Dar por entregada", "Deshacer"]) {
