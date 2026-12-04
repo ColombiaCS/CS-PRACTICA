@@ -359,3 +359,58 @@ describe('calculateCut: cuantos servicios cuenta', () => {
     expect(cut.salesTotal).toBe(0);
   });
 });
+
+/**
+ * La cuenta de la ficha escribe "su parte de los servicios" y "multa no
+ * cubierta" sin restar nada en el cliente: el calculador expone esas cifras.
+ */
+describe('calculateCut: cifras para desglosar la ganancia', () => {
+  it('separa su parte de los servicios de la base y de las promociones', () => {
+    const cut = calculateCut([
+      record({ serviceTotal: 1000, promotion: true }),
+      record({ serviceTotal: 500 }),
+    ]);
+
+    // 1500 de servicios mas 300 de promocion en ventas.
+    expect(cut.salesTotal).toBe(1800);
+    expect(cut.servicesBase).toBe(1500);
+    // 60 % de lo que costaron los servicios; la promocion no entra.
+    expect(cut.employeeServiceShare).toBe(900);
+    expect(cut.employeeGrossPay).toBe(900);
+  });
+
+  it('la promocion deja un resto de la casa que no se asigna a la empleada', () => {
+    const cut = calculateCut([record({ serviceTotal: 1000, promotion: true })]);
+
+    // 60 % de 300.
+    expect(cut.promotionHouseShare).toBe(180);
+    // Ventas = comision + parte de ella + resto de la promocion: cuadra.
+    expect(
+      cut.companyCommission +
+        cut.employeeServiceShare +
+        cut.promotionHouseShare,
+    ).toBe(cut.salesTotal);
+  });
+
+  it('muestra la multa que no cubre lo generado en vez de perderla', () => {
+    const cut = calculateCut([
+      record({ serviceTotal: 1000 }),
+      record({ isFine: true, fineAmount: 1000 }),
+    ]);
+
+    // Gano 600 y la multa es de 1000: se cubren 600 y faltan 400.
+    expect(cut.employeeGrossPay).toBe(0);
+    expect(cut.finesTotal).toBe(1000);
+    expect(cut.uncoveredFines).toBe(400);
+  });
+
+  it('sin exceso de multas no hay multa no cubierta', () => {
+    const cut = calculateCut([
+      record({ serviceTotal: 1000 }),
+      record({ isFine: true, fineAmount: 200 }),
+    ]);
+
+    expect(cut.employeeGrossPay).toBe(400);
+    expect(cut.uncoveredFines).toBe(0);
+  });
+});

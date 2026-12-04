@@ -361,10 +361,10 @@ export default function LiquidationsClient({
               <h2 className="font-serif text-2xl text-brand-gold">Corte de {selectedEmployee.name}</h2>
               <section className="rounded-3xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6">
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <SettlementMetric label="Pago bruto semanal" value={report.weeklySettlement.grossEmployeePay} />
+                  <SettlementMetric label="Su ganancia" value={report.weeklySettlement.grossEmployeePay} />
                   <SettlementMetric label="Efectivo compensado" value={report.weeklySettlement.cashOffset} />
-                  <SettlementMetric label="Pago neto" value={report.weeklySettlement.netEmployeePay} />
-                  <SettlementMetric label="Efectivo pendiente posterior" value={report.weeklySettlement.remainingCashDebt} />
+                  <SettlementMetric label="Se le paga" value={report.weeklySettlement.netEmployeePay} />
+                  <SettlementMetric label="Efectivo por entregar" value={report.weeklySettlement.remainingCashDebt} />
                 </div>
                 {soloLectura && report.weeklySettlement.status !== "confirmed" ? null : (
                 <DeudaEnElCorte

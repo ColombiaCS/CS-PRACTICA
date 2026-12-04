@@ -84,13 +84,13 @@ export default function CorteSemanal({
           } liquidados`}
         />
         <KpiCard
-          label="Efectivo retenido"
+          label="Efectivo compensado"
           icon={Banknote}
           value={formatCurrency(totales.retenido)}
           footnote="Compensado contra obligaciones"
         />
         <KpiCard
-          label="Neto a pagar"
+          label="Se le paga"
           icon={Landmark}
           value={formatCurrency(totales.neto)}
           footnote={`${confirmadas} de ${summary.length} cortes confirmados`}
@@ -123,8 +123,8 @@ export default function CorteSemanal({
               <Th numeric>Ventas</Th>
               <Th numeric>Comisión empresa</Th>
               <Th numeric>Bruto</Th>
-              <Th numeric>Efectivo retenido</Th>
-              <Th numeric>Neto a pagar</Th>
+              <Th numeric>Efectivo compensado</Th>
+              <Th numeric>Se le paga</Th>
               <Th numeric>Efectivo por entregar</Th>
               <Th>Estado</Th>
             </tr>

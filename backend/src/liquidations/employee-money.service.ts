@@ -14,7 +14,13 @@ import { EmployeeWeeklySettlement } from './entities/employee-weekly-settlement.
 import { LiquidationDebt } from './entities/liquidation-debt.entity';
 import { LiquidationRecord } from './entities/liquidation-record.entity';
 import { calculateCut } from './liquidation-calculator';
+import {
+  armarCuenta,
+  calcularSaldo,
+  efectivoPorEntregar,
+} from './cuenta-de-dinero';
 import { deudaVivaPorEmpleada } from './debt-balance';
+import { resumirEfectivoPendiente } from '../transport-operations/cash-obligation-balance';
 import { LiquidationsService } from './liquidations.service';
 
 /** Cuantos periodos hacia atras dibuja la tendencia de la ficha. */
@@ -93,27 +99,33 @@ export class EmployeeMoneyService {
     return deudaVivaPorEmpleada(deudas);
   }
 
-  /** Efectivo cobrado al cliente que la empleada todavia no ha entregado. */
+  /**
+   * Efectivo cobrado al cliente que la empleada todavia no ha entregado.
+   *
+   * Devuelve aparte lo exigible y lo provisional (Uber sin confirmar): lo
+   * provisional todavia puede cambiar, asi que se informa pero no entra en el
+   * saldo, igual que en el portal y en `resumirEfectivoPendiente`.
+   */
   private async efectivoPorEmpleada(hasta: Date, employeeIds?: string[]) {
     const pendientes = await this.obligations.find({
       where: {
         status: 'pending',
-        calculationStatus: 'ready',
+        calculationStatus: In(['ready', 'provisional']),
         administrativelyExcluded: false,
         serviceDate: LessThanOrEqual(hasta),
         ...(employeeIds ? { employeeId: In(employeeIds) } : {}),
       },
     });
 
-    const porEmpleada = new Map<string, number>();
+    const exigible = new Map<string, number>();
+    const provisional = new Map<string, number>();
     for (const fila of pendientes) {
       const vivo = Math.max(0, toCents(fila.amount) - toCents(fila.paidAmount));
-      porEmpleada.set(
-        fila.employeeId,
-        (porEmpleada.get(fila.employeeId) ?? 0) + vivo,
-      );
+      const destino =
+        fila.calculationStatus === 'provisional' ? provisional : exigible;
+      destino.set(fila.employeeId, (destino.get(fila.employeeId) ?? 0) + vivo);
     }
-    return porEmpleada;
+    return { exigible, provisional };
   }
 
   /**
@@ -150,7 +162,7 @@ export class EmployeeMoneyService {
       );
     }
 
-    const [deudas, efectivo] = await Promise.all([
+    const [deudas, { exigible: efectivo, provisional }] = await Promise.all([
       this.deudaPorEmpleada(),
       this.efectivoPorEmpleada(query.endDate),
     ]);
@@ -169,7 +181,7 @@ export class EmployeeMoneyService {
 
     const empleadas = await this.employees.find({
       where: { id: In([...candidatas]) },
-      relations: { usuario: true },
+      relations: { usuario: true, jefe: true, jefeSecundario: true },
     });
     const visibles = empleadas.filter(
       (empleada) =>
@@ -198,10 +210,12 @@ export class EmployeeMoneyService {
           : cut.employeeGrossPay;
         const compensado = confirmada
           ? Number(confirmada.cashOffset)
-          : Math.min(brutoEmpleada, efectivoPendiente);
+          : fromCents(
+              Math.min(toCents(brutoEmpleada), toCents(efectivoPendiente)),
+            );
         const netoEmpleada = confirmada
           ? Number(confirmada.netEmployeePay)
-          : brutoEmpleada - compensado;
+          : fromCents(toCents(brutoEmpleada) - toCents(compensado));
         /*
          * El efectivo que sigue en su poder despues de compensarlo.
          *
@@ -209,16 +223,24 @@ export class EmployeeMoneyService {
          * pago: quien cobro 15.500 en efectivo y esta semana no genero nada
          * tiene compensado 0 y los 15.500 enteros por entregar. Ese resto es
          * dinero de la casa en su bolsillo, y sin contarlo aparecia "al dia".
+         *
+         * En una semana liquidada se lee el efectivo vivo y no el guardado en
+         * la liquidacion: el corte ya compenso lo que pudo, y lo que la
+         * empleada entrega en mano despues tiene que bajar esta cifra.
          */
-        const efectivoPorEntregar = confirmada
-          ? Number(confirmada.remainingCashDebt)
-          : Math.max(0, efectivoPendiente - compensado);
+        const porEntregar = efectivoPorEntregar({
+          confirmada: Boolean(confirmada),
+          exigibleVivo: efectivoPendiente,
+          compensado,
+        });
 
         return {
           employeeId: empleada.id,
           employeeName: empleada.nombreArtistico,
           realName: esAuditor(actor) ? null : empleada.nombreReal,
           active: empleada.usuario?.activo ?? true,
+          // Quienes la atienden; al auditor le llegan los ids sin nombre.
+          jefes: this.jefesDe(empleada, actor),
           servicesCount: cut.count,
           salesTotal: cut.salesTotal,
           totalCollected: cut.totalCollected,
@@ -229,10 +251,12 @@ export class EmployeeMoneyService {
           netEmployeePay: netoEmpleada,
           cashOutstanding: efectivoPendiente,
           debtOutstanding: deudaViva,
-          remainingCashDebt: efectivoPorEntregar,
+          remainingCashDebt: porEntregar,
+          cashProvisional: fromCents(provisional.get(empleada.id) ?? 0),
           /*
            * El numero que responde "que hago hoy con esta persona": lo que se
            * le paga, menos lo que debe, menos el efectivo que no ha entregado.
+           * La ficha usa la misma formula (`calcularSaldo`).
            *
            * `netEmployeePay` ya trae descontado el efectivo COMPENSADO, pero
            * solo hasta donde llegaba su pago; lo que sobra de ahi no estaba en
@@ -240,11 +264,7 @@ export class EmployeeMoneyService {
            * los dos tramos del mismo efectivo-- y es lo que hace que quien
            * tiene dinero de la casa salga en rojo y no "al dia".
            */
-          balance: fromCents(
-            toCents(netoEmpleada) -
-              toCents(deudaViva) -
-              toCents(efectivoPorEntregar),
-          ),
+          balance: calcularSaldo(netoEmpleada, deudaViva, porEntregar),
           settlementStatus: confirmada
             ? ('confirmed' as const)
             : ('preview' as const),
@@ -256,6 +276,24 @@ export class EmployeeMoneyService {
         };
       })
       .sort((a, b) => b.balance - a.balance);
+  }
+
+  /** Jefes de una empleada; al auditor se le quita el nombre. */
+  private jefesDe(
+    empleada: Pick<Empleadas, 'jefe' | 'jefeSecundario'>,
+    actor: Usuarios,
+  ) {
+    const vistos = new Set<string>();
+    const jefes: Array<{ id: string; nombre: string | null }> = [];
+    for (const jefe of [empleada.jefe, empleada.jefeSecundario]) {
+      if (!jefe || vistos.has(jefe.id)) continue;
+      vistos.add(jefe.id);
+      jefes.push({
+        id: jefe.id,
+        nombre: esAuditor(actor) ? null : (jefe.nombre ?? jefe.email),
+      });
+    }
+    return jefes;
   }
 
   /** Metricas derivadas del periodo: lo que el corte no dice por si solo. */
@@ -384,6 +422,14 @@ export class EmployeeMoneyService {
       0,
     );
     const netoEmpleada = reporte.weeklySettlement.netEmployeePay;
+    // Efectivo vivo: en una semana liquidada `getReport` ya lo devuelve asi.
+    const porEntregar = reporte.weeklySettlement.remainingCashDebt;
+    const provisional = resumirEfectivoPendiente(
+      obligaciones.filter(
+        (obligacion) =>
+          new Date(obligacion.serviceDate).getTime() <= query.endDate.getTime(),
+      ),
+    ).provisional;
 
     const ficha = {
       ...reporte,
@@ -416,8 +462,18 @@ export class EmployeeMoneyService {
         netEmployeePay: fromCents(toCents(netoEmpleada)),
         debtOutstanding: fromCents(deudaViva),
         cashOutstanding: reporte.weeklySettlement.cashOutstanding,
-        total: fromCents(toCents(netoEmpleada) - deudaViva),
+        remainingCashDebt: porEntregar,
+        cashProvisional: provisional,
+        // La misma formula que la fila del listado (`calcularSaldo`).
+        total: calcularSaldo(netoEmpleada, fromCents(deudaViva), porEntregar),
       },
+      cuenta: armarCuenta({
+        cut,
+        corte: reporte.weeklySettlement,
+        efectivoPorEntregar: porEntregar,
+        deudaViva: fromCents(deudaViva),
+        efectivoProvisional: provisional,
+      }),
     };
     // El auditor lee las mismas cifras sin los ids de las cuentas del personal.
     return esAuditor(actor) ? recortarFichaParaAuditor(ficha) : ficha;

@@ -15,6 +15,9 @@ jest.mock("@/app/admin/dinero/actions", () => ({
   deshacerEfectivo: jest.fn(),
   cerrarObligacion: jest.fn(),
 }));
+jest.mock("@/app/admin/liquidations/actions", () => ({
+  getDebts: jest.fn().mockResolvedValue([]),
+}));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 jest.mock("@/components/erp/dinero/tendencia-chart", () => ({
   __esModule: true,
@@ -58,7 +61,14 @@ function detalle(estado: "preview" | "confirmed"): EmployeeMoneyDetail {
     debts: [],
     cashObligations: [],
     cashPayments: [],
-    balance: { netEmployeePay: 0, debtOutstanding: 0, cashOutstanding: 0, total: 0 },
+    balance: {
+      netEmployeePay: 0,
+      debtOutstanding: 0,
+      cashOutstanding: 0,
+      remainingCashDebt: 0,
+      cashProvisional: 0,
+      total: 0,
+    },
   } as unknown as EmployeeMoneyDetail;
 }
 
@@ -104,5 +114,80 @@ describe("DineroFicha ante un fallo de la accion", () => {
     });
     expect(toast.error).toHaveBeenCalledWith("El abono supera el saldo pendiente");
     expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe("DineroFicha confirma con el porcentaje a deuda", () => {
+  const deudaPendiente = {
+    id: "d1",
+    employeeId: "e1",
+    amount: 500,
+    description: "Prestamo",
+    status: "pending",
+    createdAt: "2026-11-10T12:00:00Z",
+    paidAmount: 0,
+    remainingAmount: 500,
+    payments: [],
+  };
+
+  function conGanancia() {
+    const base = detalle("preview");
+    base.weeklySettlement.grossEmployeePay = 1000;
+    return base;
+  }
+
+  it("envia el porcentaje elegido y no un 0 fijo", async () => {
+    const { getDebts } = jest.requireMock("@/app/admin/liquidations/actions");
+    const { marcarComoPagada } = jest.requireMock("@/app/admin/dinero/actions");
+    getDebts.mockResolvedValueOnce([deudaPendiente]);
+    marcarComoPagada.mockResolvedValueOnce({ id: "s1" });
+    render(
+      <DineroFicha detalle={conGanancia()} startDate="2026-11-16" endDate="2026-11-22" esAdmin />,
+    );
+
+    const deslizador = await screen.findByRole("slider");
+    fireEvent.change(deslizador, { target: { value: "50" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Marcar como pagada/ }));
+    });
+
+    expect(marcarComoPagada).toHaveBeenLastCalledWith("e1", "2026-11-16", "2026-11-22", 50);
+  });
+
+  it("sin tocar el selector confirma con 0 %", async () => {
+    const { marcarComoPagada } = jest.requireMock("@/app/admin/dinero/actions");
+    marcarComoPagada.mockResolvedValueOnce({ id: "s1" });
+    render(
+      <DineroFicha detalle={conGanancia()} startDate="2026-11-16" endDate="2026-11-22" esAdmin />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Marcar como pagada/ }));
+    });
+
+    expect(marcarComoPagada).toHaveBeenLastCalledWith("e1", "2026-11-16", "2026-11-22", 0);
+  });
+
+  it("el auditor no ve el selector de porcentaje ni el boton", async () => {
+    render(
+      <DineroFicha detalle={conGanancia()} startDate="2026-11-16" endDate="2026-11-22" esAdmin={false} soloLectura rutaBase="/auditor" />,
+    );
+
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Marcar como pagada/ })).toBeNull();
+  });
+});
+
+describe("DineroFicha: saldo con efectivo por entregar", () => {
+  it("rotula el efectivo por entregar con la cifra viva y no con la exigible", () => {
+    const base = detalle("preview");
+    base.balance.cashOutstanding = 900;
+    base.balance.remainingCashDebt = 300;
+    base.balance.total = -300;
+    render(
+      <DineroFicha detalle={base} startDate="2026-11-16" endDate="2026-11-22" esAdmin />,
+    );
+
+    expect(screen.getAllByText("Efectivo por entregar").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Efectivo que no ha entregado")).toBeNull();
   });
 });

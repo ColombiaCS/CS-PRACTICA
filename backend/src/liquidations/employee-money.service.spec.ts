@@ -1,4 +1,5 @@
 import { EmployeeMoneyService } from './employee-money.service';
+import { LiquidationsService } from './liquidations.service';
 import type { LiquidationPeriodQueryDto } from './dto/liquidation-query.dto';
 import type { LiquidationRecord } from './entities/liquidation-record.entity';
 import type { Usuarios } from '../users/entities/user.entity';
@@ -407,5 +408,260 @@ describe('Listado de dinero por empleada', () => {
   it('devuelve la lista vacia cuando no hay nadie que mostrar', async () => {
     const servicio = montar({});
     await expect(servicio.overview(semana, admin)).resolves.toEqual([]);
+  });
+});
+
+/**
+ * El saldo de la ficha y el de su fila del listado eran dos cuentas: la ficha
+ * restaba la deuda y no el efectivo por entregar. Aqui las dos lecturas salen
+ * de los mismos datos, con el `LiquidationsService` de verdad detras.
+ */
+describe('Saldo unico entre listado y ficha', () => {
+  type Mundo = {
+    registros?: LiquidationRecord[];
+    obligaciones?: Record<string, unknown>[];
+    deudas?: Record<string, unknown>[];
+    confirmada?: Record<string, unknown> | null;
+  };
+
+  const empleadaBase = {
+    id: 'emp-1',
+    usuarioId: 'u-emp-1',
+    nombreArtistico: 'Vale',
+    nombreReal: 'Valentina',
+    jefeId: null as string | null,
+    jefeSecundarioId: null as string | null,
+    jefe: null as Record<string, unknown> | null,
+    jefeSecundario: null as Record<string, unknown> | null,
+    usuario: { activo: true },
+  };
+
+  /** Filtra como lo haria la base: por estado de calculo del `where`. */
+  function filtrarObligaciones(
+    filas: Record<string, unknown>[],
+    where: { calculationStatus?: unknown },
+  ) {
+    const filtro = where.calculationStatus as
+      { value?: string[] } | string | undefined;
+    // Sin filtro (la ficha lista todas las obligaciones) pasan todas.
+    if (filtro === undefined) return filas;
+    const permitidos =
+      typeof filtro === 'string' ? [filtro] : (filtro.value ?? []);
+    return filas.filter((fila) =>
+      permitidos.includes(fila.calculationStatus as string),
+    );
+  }
+
+  function montar(mundo: Mundo, empleada = empleadaBase) {
+    const obligaciones = (mundo.obligaciones ?? []).map((fila) => ({
+      status: 'pending',
+      calculationStatus: 'ready',
+      employeeId: 'emp-1',
+      paidAmount: 0,
+      serviceDate: new Date('2026-08-18T15:00:00.000Z'),
+      ...fila,
+    }));
+    const registros = mundo.registros ?? [];
+
+    const liquidations = Object.create(
+      LiquidationsService.prototype,
+    ) as LiquidationsService;
+    const interno = liquidations as unknown as Record<string, unknown>;
+    interno.repository = {
+      findEmployee: () => Promise.resolve(empleada),
+      findRecords: () => Promise.resolve(registros),
+    };
+    interno.weeklySettlements = {
+      findOneBy: () => Promise.resolve(mundo.confirmada ?? null),
+    };
+    interno.cashObligations = {
+      find: ({ where }: { where: { calculationStatus?: unknown } }) =>
+        Promise.resolve(filtrarObligaciones(obligaciones, where)),
+    };
+    liquidations.listDebts = () =>
+      Promise.resolve(
+        (mundo.deudas ?? []).map((deuda) => ({
+          remainingAmount: Number(deuda.remainingAmount),
+        })) as never,
+      );
+
+    const servicio = Object.create(
+      EmployeeMoneyService.prototype,
+    ) as EmployeeMoneyService;
+    const dobles = servicio as unknown as Record<string, unknown>;
+    dobles.liquidations = liquidations;
+    dobles.employees = { find: () => Promise.resolve([empleada]) };
+    dobles.debts = {
+      find: () =>
+        Promise.resolve(
+          (mundo.deudas ?? []).map((deuda) => ({
+            employeeId: 'emp-1',
+            amount: Number(deuda.remainingAmount),
+            status: 'pending',
+            payments: [],
+          })),
+        ),
+    };
+    dobles.obligations = {
+      find: ({ where }: { where: { calculationStatus?: unknown } }) =>
+        Promise.resolve(filtrarObligaciones(obligaciones, where)),
+    };
+    dobles.cashPayments = { find: () => Promise.resolve([]) };
+    dobles.settlements = {
+      find: () => Promise.resolve(mundo.confirmada ? [mundo.confirmada] : []),
+    };
+    return servicio;
+  }
+
+  const consulta = {
+    ...semana,
+    employeeId: 'emp-1',
+  } as LiquidationPeriodQueryDto;
+
+  async function ambos(mundo: Mundo, actor = admin, empleada = empleadaBase) {
+    const servicio = montar(mundo, empleada);
+    const [fila] = await servicio.overview(semana, actor);
+    const ficha = await servicio.detail(consulta, actor);
+    return { fila, ficha };
+  }
+
+  const liquidada = {
+    employeeId: 'emp-1',
+    grossEmployeePay: 600,
+    cashOffset: 600,
+    debtOffset: 0,
+    debtPercentage: 0,
+    netEmployeePay: 0,
+    remainingCashDebt: 400,
+    confirmedAt: new Date('2026-08-24T10:00:00.000Z'),
+  };
+
+  it('con efectivo sin compensar, ficha y listado dan el mismo saldo', async () => {
+    const { fila, ficha } = await ambos({
+      registros: [registro({ serviceTotal: 1000 })],
+      obligaciones: [{ amount: 1000 }],
+      deudas: [{ remainingAmount: 100 }],
+    });
+
+    // 600 de ganancia, 600 compensados, 400 siguen en su poder y 100 de deuda.
+    expect(fila.balance).toBe(-500);
+    expect(ficha.balance.total).toBe(fila.balance);
+    expect(ficha.balance.remainingCashDebt).toBe(fila.remainingCashDebt);
+  });
+
+  it('sin efectivo, el saldo es el neto menos la deuda en las dos lecturas', async () => {
+    const { fila, ficha } = await ambos({
+      registros: [registro({ serviceTotal: 1000 })],
+      deudas: [{ remainingAmount: 150 }],
+    });
+
+    expect(fila.balance).toBe(450);
+    expect(ficha.balance.total).toBe(450);
+  });
+
+  it('quien debe efectivo y no trabajo sale en contra en la ficha tambien', async () => {
+    const { fila, ficha } = await ambos({ obligaciones: [{ amount: 15500 }] });
+
+    expect(fila.balance).toBe(-15500);
+    expect(ficha.balance.total).toBe(-15500);
+  });
+
+  it('liquidada la semana, el efectivo vivo manda sobre el guardado', async () => {
+    // La liquidacion guardo 400 por entregar, pero ya entrego todo en mano.
+    const { fila, ficha } = await ambos({
+      registros: [registro({ serviceTotal: 1000 })],
+      confirmada: liquidada,
+    });
+
+    expect(fila.remainingCashDebt).toBe(0);
+    expect(fila.balance).toBe(0);
+    expect(ficha.weeklySettlement.remainingCashDebt).toBe(0);
+    expect(ficha.balance.total).toBe(0);
+  });
+
+  it('liquidada con efectivo pendiente, lo que sigue vivo cuenta una sola vez', async () => {
+    // Tras el corte quedan 400 vivos (los 1000 originales menos los 600).
+    const { fila, ficha } = await ambos({
+      registros: [registro({ serviceTotal: 1000 })],
+      obligaciones: [{ amount: 1000, paidAmount: 600 }],
+      confirmada: liquidada,
+    });
+
+    expect(fila.remainingCashDebt).toBe(400);
+    expect(fila.balance).toBe(-400);
+    expect(ficha.balance.total).toBe(-400);
+  });
+
+  it('el efectivo provisional se informa pero no entra en el saldo', async () => {
+    const { fila, ficha } = await ambos({
+      registros: [registro({ serviceTotal: 1000 })],
+      obligaciones: [
+        { amount: 300, calculationStatus: 'provisional' },
+        { amount: 200 },
+      ],
+    });
+
+    expect(fila.cashProvisional).toBe(300);
+    expect(fila.cashOutstanding).toBe(200);
+    expect(fila.balance).toBe(400);
+    expect(ficha.balance.cashProvisional).toBe(300);
+    expect(ficha.balance.total).toBe(400);
+  });
+
+  describe('jefes en cada fila', () => {
+    const jefe = { id: 'jefe-1', nombre: 'Andres', email: 'a@example.com' };
+    const empleada = {
+      ...empleadaBase,
+      jefeId: 'jefe-1',
+      jefe,
+      jefeSecundario: jefe,
+    };
+
+    it('el admin recibe id y nombre, sin repetir al jefe principal', async () => {
+      const { fila } = await ambos(
+        { registros: [registro({})] },
+        admin,
+        empleada,
+      );
+      expect(fila.jefes).toEqual([{ id: 'jefe-1', nombre: 'Andres' }]);
+    });
+
+    it('el auditor recibe el id y nombre nulo', async () => {
+      const auditor = { id: 'aud-1', rol: 'auditor' } as Usuarios;
+      const { fila } = await ambos(
+        { registros: [registro({})] },
+        auditor,
+        empleada,
+      );
+      expect(fila.jefes).toEqual([{ id: 'jefe-1', nombre: null }]);
+      expect(JSON.stringify(fila)).not.toContain('Andres');
+    });
+
+    it('una empleada sin jefe sale con la lista vacia', async () => {
+      const { fila } = await ambos({ registros: [registro({})] });
+      expect(fila.jefes).toEqual([]);
+    });
+  });
+
+  describe('bloque de cuenta de la ficha', () => {
+    it('cada subtotal coincide con el corte y el saldo con la formula', async () => {
+      const { ficha } = await ambos({
+        registros: [
+          registro({ serviceTotal: 1000, promotion: true, extraAmount: 100 }),
+          registro({ isFine: true, fineAmount: 100 }),
+        ],
+        obligaciones: [{ amount: 200 }],
+        deudas: [{ remainingAmount: 50 }],
+      });
+      const { cuenta, finalCut, weeklySettlement, balance } = ficha;
+
+      expect(cuenta.generado.total).toBe(finalCut.totalCollected);
+      expect(cuenta.ganancia.total).toBe(finalCut.employeeGrossPay);
+      expect(cuenta.corte.total).toBe(weeklySettlement.netEmployeePay);
+      expect(cuenta.saldo.total).toBe(balance.total);
+      expect(cuenta.pendiente.efectivoPorEntregar).toBe(
+        balance.remainingCashDebt,
+      );
+    });
   });
 });

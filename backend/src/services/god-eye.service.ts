@@ -1,6 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
-import { APP_TIME_ZONE } from '../common/locale';
+import { Between, DataSource } from 'typeorm';
+import {
+  APP_TIME_ZONE,
+  desdeHoraDelNegocio,
+  lunesDeLaSemana,
+} from '../common/locale';
+import { LiquidationRecord } from '../liquidations/entities/liquidation-record.entity';
+import { calculateCut } from '../liquidations/liquidation-calculator';
 import { resumirEfectivoPendiente } from '../transport-operations/cash-obligation-balance';
 
 /** Respuesta cacheada del resumen del panel. */
@@ -26,7 +32,6 @@ type OverviewMetricsRow = {
   clients_total: number;
   pending_offers: number;
   revenue_today: string | number;
-  revenue_week: string | number;
 };
 
 @Injectable()
@@ -57,13 +62,19 @@ export class GodEyeService {
       return cached.value;
     }
 
-    const [metricsRow, efectivo, pendingReportsList, activeServicesList] =
-      await Promise.all([
-        this.queryOverviewMetrics(),
-        this.queryEfectivoEnCalle(),
-        this.queryPendingReports(),
-        this.queryActiveServices(),
-      ]);
+    const [
+      metricsRow,
+      efectivo,
+      ingresoSemana,
+      pendingReportsList,
+      activeServicesList,
+    ] = await Promise.all([
+      this.queryOverviewMetrics(),
+      this.queryEfectivoEnCalle(),
+      this.queryIngresoDeLaSemana(),
+      this.queryPendingReports(),
+      this.queryActiveServices(),
+    ]);
 
     const value: OverviewPayload = {
       metrics: {
@@ -84,7 +95,8 @@ export class GodEyeService {
         clientsTotal: metricsRow.clients_total ?? 0,
         pendingOffers: metricsRow.pending_offers ?? 0,
         revenueToday: Number(metricsRow.revenue_today ?? 0),
-        revenueWeek: Number(metricsRow.revenue_week ?? 0),
+        // De los registros del corte, como "Generado" de /admin/dinero.
+        revenueWeek: ingresoSemana,
       },
       activeServices: activeServicesList,
       pendingReports: pendingReportsList,
@@ -123,6 +135,29 @@ export class GodEyeService {
     );
   }
 
+  /**
+   * Lo generado en la semana operativa, con la cuenta del corte.
+   *
+   * "Facturado en la semana" salia de sumar `total_final` de los servicios y
+   * "Ingreso de la semana" de /admin/dinero de los registros de liquidacion:
+   * dos fuentes, dos nombres y cifras que no coincidian sin explicacion. Aqui se
+   * lee la misma fuente que el listado (`calculateCut` sobre los registros del
+   * periodo), asi que tablero y listado dicen lo mismo.
+   */
+  private async queryIngresoDeLaSemana(): Promise<number> {
+    const desde = desdeHoraDelNegocio(
+      `${lunesDeLaSemana(new Date())}T00:00:00`,
+    );
+    if (!desde) return 0;
+    const hasta = new Date(desde.getTime() + 7 * 86_400_000 - 1);
+    const registros = await this.dataSource
+      .getRepository(LiquidationRecord)
+      .find({
+        where: { occurredAt: Between(desde, hasta), excludedFromCut: false },
+      });
+    return calculateCut(registros).totalCollected;
+  }
+
   /** Los quince contadores del panel en una sola pasada. */
   private async queryOverviewMetrics(): Promise<OverviewMetricsRow> {
     const [row]: OverviewMetricsRow[] = await this.dataSource.query(`
@@ -156,12 +191,7 @@ export class GodEyeService {
           WHERE estado = 'finalizado'
             AND deleted_at IS NULL
             AND hora_fin_servicio AT TIME ZONE '${APP_TIME_ZONE}'
-                >= date_trunc('day', now() AT TIME ZONE '${APP_TIME_ZONE}')) AS revenue_today,
-        (SELECT COALESCE(SUM(total_final), 0)::numeric FROM servicios
-          WHERE estado = 'finalizado'
-            AND deleted_at IS NULL
-            AND hora_fin_servicio AT TIME ZONE '${APP_TIME_ZONE}'
-                >= date_trunc('week', now() AT TIME ZONE '${APP_TIME_ZONE}')) AS revenue_week
+                >= date_trunc('day', now() AT TIME ZONE '${APP_TIME_ZONE}')) AS revenue_today
     `);
     return row ?? ({} as OverviewMetricsRow);
   }

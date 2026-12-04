@@ -4,6 +4,11 @@ import IngresoPorDiaChart from "@/components/erp/ingreso-por-dia-chart";
 
 import { Panel, StatusBadge } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
+import {
+  descripcionDeAtencion,
+  type PersonaPorAtender,
+} from "@/lib/a-quien-atender";
+import { rutasDeDinero } from "@/lib/rutas-de-dinero";
 import { APP_TIME_ZONE } from "@/lib/locale";
 import type { Service } from "@/lib/types";
 import type {
@@ -98,6 +103,7 @@ export function bloquesDeSemanaEnCurso({
   services,
   summary,
   deuda,
+  atender = [],
   startDate,
   endDate,
 }: {
@@ -105,6 +111,8 @@ export function bloquesDeSemanaEnCurso({
   summary: WeeklySettlementSummary[];
   /** Deuda pendiente de /admin/dinero; el corte solo sabe de lo que dejo cada confirmacion. */
   deuda?: DebtSummary | null;
+  /** Personas que piden una accion hoy, ya elegidas de /admin/dinero. */
+  atender?: PersonaPorAtender[];
   startDate: string;
   endDate: string;
 }): BloqueTablero[] {
@@ -208,10 +216,6 @@ export function bloquesDeSemanaEnCurso({
   /* Cierre semanal: cuantos cortes estan confirmados y que falta por pagar. */
   const confirmadas = summary.filter((row) => row.status === "confirmed").length;
   const netoAPagar = summary.reduce((s, row) => s + num(row.netEmployeePay), 0);
-  const efectivoPendiente = summary.reduce(
-    (s, row) => s + num(row.cashOutstanding),
-    0,
-  );
 
   return [
     {
@@ -365,7 +369,7 @@ export function bloquesDeSemanaEnCurso({
       contenido: (
         <Panel
           title="Cierre semanal"
-          subtitle="liquidaciones_semanales - estado del corte"
+          subtitle="Cuántas liquidaciones van y cuánto falta por pagar"
           action={
             <Link
               href="/admin/liquidations"
@@ -393,8 +397,10 @@ export function bloquesDeSemanaEnCurso({
               </div>
 
               {[
-                { label: "Neto a pagar", valor: netoAPagar },
-                { label: "Efectivo por recaudar", valor: efectivoPendiente },
+                // El efectivo pendiente vive en una sola cifra del tablero
+                // ("Efectivo en calle"); aqui contaba otra, solo de quien
+                // trabajo esta semana y antes de compensar.
+                { label: "Se le paga", valor: netoAPagar },
                 { label: "Deuda pendiente", valor: deuda?.total ?? 0 },
               ].map((fila) => (
                 <div
@@ -408,6 +414,69 @@ export function bloquesDeSemanaEnCurso({
                 </div>
               ))}
             </div>
+          )}
+        </Panel>
+      ),
+    },
+    {
+      id: "a-quien-atender",
+      titulo: "A quién atender",
+      contenido: (
+        <Panel
+          title="A quién atender"
+          subtitle="Quien debe y a quién ya se le puede pagar"
+          action={
+            <Link
+              href={rutasDeDinero("/admin").dinero(startDate, endDate)}
+              className="rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-zinc-300 transition-colors hover:text-white"
+            >
+              Abrir el dinero
+            </Link>
+          }
+        >
+          {atender.length === 0 ? (
+            <p className="text-[13px] text-zinc-500">
+              Nadie requiere atención en el dinero de esta semana.
+            </p>
+          ) : (
+            <ul className="flex flex-col">
+              {atender.map((persona) => (
+                <li
+                  key={persona.employeeId}
+                  className="flex items-center justify-between gap-3 border-t border-zinc-800/55 py-3 first:border-t-0 first:pt-0"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-zinc-100">
+                      {persona.nombre}
+                    </p>
+                    <p className="text-[12px] text-zinc-500">
+                      {descripcionDeAtencion(persona)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span
+                      className={`font-heading text-[15px] font-semibold tabular-nums ${
+                        persona.motivo === "debe"
+                          ? "text-red-400"
+                          : "text-[#E8D5A3]"
+                      }`}
+                    >
+                      {formatCurrency(persona.importe)}
+                    </span>
+                    <Link
+                      href={rutasDeDinero("/admin").ficha(
+                        persona.employeeId,
+                        startDate,
+                        endDate,
+                      )}
+                      className="rounded-lg border border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-300 transition-colors hover:border-[#C5A55A]/50 hover:text-[#C5A55A]"
+                    >
+                      Abrir
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </Panel>
       ),

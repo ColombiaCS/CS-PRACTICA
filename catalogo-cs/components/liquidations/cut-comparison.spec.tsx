@@ -27,7 +27,8 @@ const cut: CutResult = {
   cardTotal: 0, calculatedExtras: 0, membershipTotal: 0, promotionTotal: 0, nearbyTripsCount: 0,
   nearbyTripsCost: 0, customerTransportCharges: 0, employeeUberReimbursements: 0,
   employeeCashDue: 600, employeeGrossPay: 500, result: -700, direction: "employee_owes_company",
-  count: 1, cardExtrasTotal: 0, cardExtraCommission: 0,
+  count: 1, cardExtrasTotal: 0, cardExtraCommission: 0, employeeServiceShare: 600,
+  servicesBase: 1200, uncoveredFines: 0, promotionHouseShare: 0,
 };
 
 const report = (overrides: Partial<LiquidationReport> = {}): LiquidationReport => ({

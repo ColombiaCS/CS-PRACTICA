@@ -32,6 +32,7 @@ import {
   DEFAULT_CARD_EXTRA_COMMISSION,
   type CardExtraCommissionPolicy,
 } from './liquidation-calculator';
+import { efectivoPorEntregar } from './cuenta-de-dinero';
 import { LiquidationSetting } from './entities/liquidation-setting.entity';
 import { UpdateLiquidationSettingsDto } from './dto/liquidation-settings.dto';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
@@ -272,9 +273,13 @@ export class LiquidationsService {
         // Lo que se descontó de la paga para su deuda con la empresa.
         debtOffset: existing ? Number(existing.debtOffset) : 0,
         debtPercentage: existing?.debtPercentage ?? 0,
-        remainingCashDebt: existing
-          ? Number(existing.remainingCashDebt)
-          : Math.max(0, cashOutstanding - cashOffset),
+        // Liquidada, el efectivo exigible vivo ya es lo que quedo tras compensar:
+        // el `remaining_cash_debt` guardado no baja si despues entrega en mano.
+        remainingCashDebt: efectivoPorEntregar({
+          confirmada: Boolean(existing),
+          exigibleVivo: cashOutstanding,
+          compensado: cashOffset,
+        }),
         confirmedAt: existing?.confirmedAt ?? null,
       },
     };
@@ -371,11 +376,11 @@ export class LiquidationsService {
           cashOutstanding,
           cashOffset,
           netEmployeePay,
-          remainingCashDebt: existing
-            ? Number(existing.remainingCashDebt)
-            : fromCents(
-                Math.max(0, toCents(cashOutstanding) - toCents(cashOffset)),
-              ),
+          remainingCashDebt: efectivoPorEntregar({
+            confirmada: Boolean(existing),
+            exigibleVivo: cashOutstanding,
+            compensado: cashOffset,
+          }),
           status: existing ? ('confirmed' as const) : ('preview' as const),
           confirmedAt: existing?.confirmedAt ?? null,
         };

@@ -18,6 +18,11 @@ export interface MoneyOverviewRow {
   employeeName: string;
   realName: string | null;
   active: boolean;
+  /**
+   * Quienes la atienden. Al auditor le llega el id sin nombre: la pestaña de
+   * equipos se agrupa por id y no ve personal de la oficina.
+   */
+  jefes: { id: string; nombre: string | null }[];
   servicesCount: number;
   salesTotal: number;
   totalCollected: number;
@@ -35,6 +40,8 @@ export interface MoneyOverviewRow {
    * una semana en la que no generó nada tiene el importe entero por entregar.
    */
   remainingCashDebt: number;
+  /** Pendiente de confirmar Uber: se informa, pero no cuenta en el saldo. */
+  cashProvisional: number;
   /** Lo que se le paga, menos lo que debe, menos el efectivo sin entregar. */
   balance: number;
   settlementStatus: "preview" | "confirmed";
@@ -92,8 +99,46 @@ export interface WeeklySettlementBlock {
   cashOutstanding: number;
   cashOffset: number;
   netEmployeePay: number;
+  debtOffset: number;
+  debtPercentage: number;
   remainingCashDebt: number;
   confirmedAt: string | null;
+}
+
+export interface FilaDeCuenta {
+  clave: string;
+  etiqueta: string;
+  signo: "+" | "-" | "=";
+  /** Magnitud sin signo: el signo de la fila dice si suma o resta. */
+  importe: number;
+}
+
+export interface SeccionDeCuenta {
+  filas: FilaDeCuenta[];
+  /** Subtotal calculado en el servidor: el cliente no suma importes. */
+  total: number;
+}
+
+/** Cuenta de la semana ya armada por el backend (secciones A a E). */
+export interface CuentaDeDinero {
+  generado: SeccionDeCuenta & {
+    comoSeCobro: { efectivo: number; transferencia: number; tarjeta: number };
+  };
+  ganancia: SeccionDeCuenta & {
+    multaNoCubierta: number;
+    diferenciaConLoLiquidado: number;
+  };
+  corte: SeccionDeCuenta & {
+    efectivoExigible: number;
+    porcentajeADeuda: number;
+  };
+  pendiente: {
+    efectivoPorEntregar: number;
+    deudaViva: number;
+    efectivoProvisional: number;
+  };
+  saldo: SeccionDeCuenta;
+  paraLaCasa: { comision: number; transporteNeto: number; promocion: number };
 }
 
 export interface EmployeeMoneyDetail {
@@ -128,6 +173,11 @@ export interface EmployeeMoneyDetail {
     netEmployeePay: number;
     debtOutstanding: number;
     cashOutstanding: number;
+    /** Efectivo que sigue en su poder tras el corte (el vivo). */
+    remainingCashDebt: number;
+    cashProvisional: number;
+    /** Se le paga, menos deuda, menos efectivo por entregar. */
     total: number;
   };
+  cuenta: CuentaDeDinero;
 }

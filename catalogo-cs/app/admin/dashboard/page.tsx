@@ -28,6 +28,8 @@ import {
   getWeeklySummary,
 } from "@/app/admin/liquidations/actions";
 import { getServices } from "@/lib/data/services";
+import { getMoneyOverview } from "@/app/admin/dinero/actions";
+import { quienAtender } from "@/lib/a-quien-atender";
 import { getConciliacion } from "@/lib/data/conciliacion";
 import { getControlDeTransferencias } from "@/lib/data/transferencias";
 import ControlDeTransferencias from "@/components/erp/control-de-transferencias";
@@ -85,6 +87,7 @@ export default async function DashboardPage() {
     mapDrivers,
     conciliacion,
     transferencias,
+    dineroPersonal,
   ] = await Promise.all([
     optionalSource(getGodEyeOverviewAction(), OVERVIEW_VACIO, contexto),
     optionalSource(
@@ -113,6 +116,8 @@ export default async function DashboardPage() {
       null,
       contexto,
     ),
+    // Un fallo aqui solo deja vacio el bloque "A quien atender".
+    optionalSource(getMoneyOverview(startDate, endDate), [], contexto),
   ]);
 
   const { contadores, ahora, dinero } = bloquesDeCentroDeMando({
@@ -124,6 +129,7 @@ export default async function DashboardPage() {
     services: services ?? [],
     summary: summary ?? [],
     deuda,
+    atender: quienAtender(dineroPersonal ?? []),
     startDate,
     endDate,
   });

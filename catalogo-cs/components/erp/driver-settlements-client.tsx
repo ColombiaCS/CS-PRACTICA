@@ -155,10 +155,10 @@ export default function DriverSettlementsClient({
           footnote={`${totales.ida} de ida - ${totales.regreso} de regreso`}
         />
         <KpiCard
-          label="Payout a choferes"
+          label="Pago a choferes"
           icon={CreditCard}
           value={formatCurrency(totales.payout)}
-          footnote="Suma de driver_payout de los trayectos"
+          footnote="Suma de lo que se paga por cada trayecto"
         />
         <KpiCard
           label="Choferes con actividad"
@@ -199,7 +199,7 @@ export default function DriverSettlementsClient({
               <Th numeric>Ida</Th>
               <Th numeric>Regreso</Th>
               <Th numeric>Trayectos</Th>
-              <Th numeric>Payout</Th>
+              <Th numeric>Se le paga</Th>
               <Th>Estado</Th>
               <Th />
             </tr>

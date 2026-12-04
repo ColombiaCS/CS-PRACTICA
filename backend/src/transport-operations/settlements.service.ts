@@ -31,6 +31,7 @@ import { desdeHoraDelNegocio, lunesDeLaSemana } from '../common/locale';
 import { fromCents, roundMoney, sumMoney, toCents } from '../common/money';
 import { resumirEfectivoPendiente } from './cash-obligation-balance';
 import { LiquidationAudit } from '../liquidations/entities/liquidation-audit.entity';
+import { corteDeChoferes } from './driver-overview';
 
 @Injectable()
 export class SettlementsService {
@@ -676,6 +677,25 @@ export class SettlementsService {
     if (!driverIds.length) return [];
     const drivers = await this.drivers.findBy({ id: In(driverIds) });
     return drivers.map((driver) => ({ id: driver.id, name: driver.nombre }));
+  }
+
+  /**
+   * Corte de todos los choferes con viajes en el periodo, una fila por chofer.
+   *
+   * Cada fila sale de `getDriverReport`, la misma cuenta que la ficha del
+   * chofer, para que la lista y el detalle no puedan discrepar; aqui solo se
+   * agrega. Son pocos choferes por semana, asi que no se justifica una
+   * consulta aparte que duplicaria la regla de las multas y de los viajes
+   * recogidos de semanas anteriores.
+   */
+  async getDriversOverview(startDate: string, endDate: string) {
+    const activos = await this.getActiveDrivers(startDate, endDate);
+    const reportes = await Promise.all(
+      activos.map((chofer) =>
+        this.getDriverReport(chofer.id, startDate, endDate),
+      ),
+    );
+    return corteDeChoferes(reportes);
   }
 
   async getDriverReport(driverId: string, startDate: string, endDate: string) {

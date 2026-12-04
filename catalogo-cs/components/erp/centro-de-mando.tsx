@@ -367,15 +367,16 @@ export function bloquesDeCentroDeMando({
     {
       /*
         La semana corre de lunes a domingo en hora de Ciudad de Mexico, igual
-        que el corte: el backend la calcula con date_trunc sobre esa zona, no
-        sobre UTC, para que un servicio de la noche del domingo no se cuente en
-        la semana siguiente.
+        que el corte, y la cifra sale de los registros del corte: es el mismo
+        "Generado" de /admin/dinero, no una suma aparte de servicios. El id
+        sigue siendo `kpi-facturado-semana` para no perder la disposicion que
+        cada administrador ya guardo.
       */
       id: "kpi-facturado-semana",
-      titulo: "Facturado en la semana",
+      titulo: "Generado en la semana",
       contenido: (
         <KpiCard
-          label="Facturado en la semana"
+          label="Generado en la semana"
           icon={CalendarRange}
           value={formatCurrency(metrics.revenueWeek)}
           footnote={

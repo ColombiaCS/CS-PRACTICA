@@ -22,6 +22,7 @@ import {
   Panel,
   StatusBadge,
 } from "@/components/erp/primitives";
+import DeudaEnElCorte from "@/components/liquidations/deuda-en-el-corte";
 import TendenciaChart from "@/components/erp/dinero/tendencia-chart";
 import PanelEfectivo from "@/components/erp/dinero/panel-efectivo";
 import PanelDeudas from "@/components/erp/dinero/panel-deudas";
@@ -91,6 +92,8 @@ export default function DineroFicha({
 }) {
   const [pendiente, iniciar] = useTransition();
   const [confirmandoDeshacer, setConfirmandoDeshacer] = useState(false);
+  // Parte de su paga que va a la deuda; la misma regla que la hoja de corte.
+  const [porcentajeADeuda, setPorcentajeADeuda] = useState(0);
 
   const {
     employee,
@@ -108,7 +111,12 @@ export default function DineroFicha({
   function liquidar() {
     iniciar(async () => {
       try {
-        const resultado = await marcarComoPagada(employee.id, startDate, endDate);
+        const resultado = await marcarComoPagada(
+          employee.id,
+          startDate,
+          endDate,
+          porcentajeADeuda,
+        );
         if (esFallo(resultado)) {
           toast.error(resultado.falloDeAccion);
           return;
@@ -173,7 +181,7 @@ export default function DineroFicha({
       {/* ------------------------------------------------------------------ */}
       <Panel
         title="Saldo"
-        subtitle="Lo que se le paga esta semana, menos lo que debe"
+        subtitle="Lo que se le paga, menos lo que debe y el efectivo por entregar"
       >
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -237,6 +245,20 @@ export default function DineroFicha({
           </div>
         </div>
 
+        {soloLectura && !liquidada ? null : (
+          <DeudaEnElCorte
+            employeeId={employee.id}
+            disponible={
+              weeklySettlement.grossEmployeePay - weeklySettlement.cashOffset
+            }
+            confirmado={liquidada}
+            descontado={weeklySettlement.debtOffset}
+            porcentajeConfirmado={weeklySettlement.debtPercentage}
+            porcentaje={porcentajeADeuda}
+            onPorcentaje={setPorcentajeADeuda}
+          />
+        )}
+
         <div className="mt-1 grid gap-x-8 sm:grid-cols-2">
           <Fila
             label="Se le paga por sus servicios"
@@ -244,9 +266,9 @@ export default function DineroFicha({
             hint="Su parte del corte, ya descontado el efectivo que retuvo"
           />
           <Fila
-            label="Efectivo que no ha entregado"
-            value={formatCurrency(balance.cashOutstanding)}
-            hint="Cobrado al cliente y todavía en su poder"
+            label="Efectivo por entregar"
+            value={formatCurrency(balance.remainingCashDebt)}
+            hint="Cobrado al cliente y todavía en su poder tras el corte"
           />
           <Fila
             label="Deuda pendiente"
@@ -304,8 +326,8 @@ export default function DineroFicha({
           footnote={`${performance.cancelRate}% de los agendados`}
         />
         <KpiCard
-          label="Efectivo sin entregar"
-          value={formatCurrency(balance.cashOutstanding)}
+          label="Efectivo por entregar"
+          value={formatCurrency(balance.remainingCashDebt)}
           icon={Wallet}
         />
         <KpiCard

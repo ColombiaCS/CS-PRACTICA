@@ -48,6 +48,26 @@ export interface CutResult {
   cardExtrasTotal: number;
   /** Lo que la comision de tarjeta le resto a la empleada en el periodo. */
   cardExtraCommission: number;
+  /**
+   * Su parte de los servicios (sin extras ni promociones): el porcentaje que le
+   * toca del precio base. Antes se calculaba y se descartaba, asi que la cuenta
+   * de la ficha no podia escribir "su parte de los servicios" sin restarla.
+   */
+  employeeServiceShare: number;
+  /** Ventas por servicios sin promociones: la base sobre la que se reparte. */
+  servicesBase: number;
+  /**
+   * Multas que superan lo que generaron sus servicios, extras y reembolsos.
+   * `employeeGrossPay` se acota en 0, asi que sin este campo el exceso
+   * desaparecia. No se convierte en deuda por si solo: es una cifra visible.
+   */
+  uncoveredFines: number;
+  /**
+   * Parte de la promocion que no recibe la empleada: (100 - %) de cada una.
+   * La comision de la casa ya lleva su porcentaje; este es el resto que el
+   * reparto no asigna a nadie y que la cuenta presenta como "de la casa".
+   */
+  promotionHouseShare: number;
 }
 
 /*
@@ -85,6 +105,7 @@ export function calculateCut(
   let transferTotal = 0;
   let cardExtrasTotal = 0;
   let cardExtraCommission = 0;
+  let promotionHouseShare = 0;
 
   for (const record of records) {
     if (record.excludedFromCut) continue;
@@ -221,6 +242,9 @@ export function calculateCut(
       companyPercentage,
     );
     employeeShareTotal += percentOfCents(serviceTotal, 100 - companyPercentage);
+    if (promotion > 0) {
+      promotionHouseShare += percentOfCents(promotion, 100 - companyPercentage);
+    }
   }
 
   const resultCents =
@@ -281,6 +305,10 @@ export function calculateCut(
     companyTransportExpenses: fromCents(companyTransportExpenses),
     cardExtrasTotal: fromCents(cardExtrasTotal),
     cardExtraCommission: fromCents(cardExtraCommission),
+    employeeServiceShare: fromCents(employeeShareTotal),
+    servicesBase: fromCents(salesTotal - promotionTotal),
+    uncoveredFines: fromCents(Math.max(0, resultCents)),
+    promotionHouseShare: fromCents(promotionHouseShare),
   };
 }
 

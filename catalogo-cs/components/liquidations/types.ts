@@ -57,6 +57,14 @@ export interface CutResult {
   count: number;
   cardExtrasTotal: number;
   cardExtraCommission: number;
+  /** Su parte de los servicios, sin extras ni promociones. */
+  employeeServiceShare: number;
+  /** Ventas por servicios sin promociones. */
+  servicesBase: number;
+  /** Multa que supera lo generado: se muestra, no se convierte en deuda. */
+  uncoveredFines: number;
+  /** Parte de la promocion que no recibe la empleada: "de la casa". */
+  promotionHouseShare: number;
 }
 
 /** Politica de comision vigente, para poder explicarla y editarla en pantalla. */

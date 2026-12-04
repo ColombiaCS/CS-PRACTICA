@@ -133,16 +133,29 @@ export async function cerrarObligacion(id: string, employeeId: string) {
 /* Liquidacion semanal                                                        */
 /* -------------------------------------------------------------------------- */
 
-/** Marca a la empleada como pagada en esta semana. */
+/**
+ * Marca a la empleada como pagada en esta semana.
+ *
+ * `porcentajeADeuda` es la parte de su paga que se destina a saldar su deuda con
+ * la empresa. Antes la ficha confirmaba siempre con 0 %: el unico sitio que
+ * dejaba elegirlo era la hoja de corte. Solo se envia cuando es mayor que cero,
+ * igual que `confirmWeeklySettlement`.
+ */
 export async function marcarComoPagada(
   employeeId: string,
   startDate: string,
   endDate: string,
+  porcentajeADeuda = 0,
 ) {
   return capturar(async () => {
     const resultado = await apiFetch("/liquidations/weekly-settlements/confirm", {
       method: "POST",
-      body: JSON.stringify({ employeeId, startDate, endDate }),
+      body: JSON.stringify({
+        employeeId,
+        startDate,
+        endDate,
+        ...(porcentajeADeuda > 0 ? { porcentajeADeuda } : {}),
+      }),
     });
     refrescarDinero(employeeId);
     return resultado;

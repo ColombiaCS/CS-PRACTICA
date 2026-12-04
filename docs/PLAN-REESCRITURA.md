@@ -2243,3 +2243,46 @@ Cierre de dos pendientes de la verificacion del ultimo cierre (sin migracion nue
 - Reparto agotado visible: la entidad `Viajes` deriva `sinChoferDisponible` al cargarse (`repartoAgotado` en `backend/src/trips/reparto.constants.ts`: interno, `notificado`, sin chofer y `reparto_reintentos >= REPARTO_MAX_INTENTOS`); el tope se movio a ese archivo para que lo compartan servicio y entidad. `TripCard` del jefe muestra "Sin chofer disponible" con "Reintentar búsqueda" (`POST /services/trips/:tripId/retry-dispatch`, `ServicesService.retryDispatch`, mismo alcance que gestionar el servicio) y "Uber / DiDi" (la hoja de transporte externo que ya existia). `changeTripTransport` y `assignInternalTransport` reinician el contador. La asignacion manual de un chofer concreto sigue siendo solo de admin (`reasignarChofer`); el jefe no la tiene.
 - Nota fuera del HTML: `aligerarServicio` recorta `notas` y `notasJefe` a 600 caracteres y marca `notasRecortada` / `notasJefeRecortada`; el texto entero se pide a `GET /services/:id/notas` (`findNotesForActor`, alcance de `findOneForActor`) por la accion `getServiceFullNotes`. `NotaTruncada` lo usa para las notas internas y `EditPendingServiceDialog` carga el texto completo al abrir (campo y guardado cerrados mientras tanto; si falla, no envia `notas`). Los refrescos por Server Action traen el servicio entero, no recortado.
 - Sin verificar en navegador ni contra la pila local: solo pruebas unitarias, e2e y tipos.
+
+## Rediseño del dinero del admin, primera mitad (4 de diciembre de 2026)
+
+Origen: `docs/PROPUESTA-REDISENO-ADMIN.md`. Decisiones de producto tomadas: se aceptan las recomendaciones P1 a P8 de la seccion 7. Cuando algo era ambiguo se eligio la opcion mas conservadora y queda anotado aqui. Sin migraciones.
+
+Cambios de cifra visible (avisar en la nota del despliegue):
+
+- Saldo de la ficha (`/admin/dinero/[id]`, `balance.total`): ahora es `se le paga - deuda - efectivo por entregar`, la misma formula que la fila del listado (`calcularSaldo` en `backend/src/liquidations/cuenta-de-dinero.ts`). Antes la ficha restaba solo la deuda. Una persona con efectivo sin compensar salia "A favor" en la ficha y "Debe" en el listado.
+- Efectivo por entregar de una semana ya liquidada: se lee el efectivo exigible vivo y no el `remaining_cash_debt` guardado (`efectivoPorEntregar`). Verificado con e2e (`backend/test/dinero-saldo-unico.e2e-spec.ts`): antes de la correccion, tras liquidar con 400 por entregar y entregarlos en mano, el listado seguia diciendo 400 y saldo -400; ahora 0. Afecta a `money-overview`, `employees/:id/money`, `report` y `weekly-summary`. La columna guardada sigue existiendo y sigue siendo el valor al liquidar.
+- Columnas del listado `/admin/dinero`: ahora Su ganancia, Se le paga, Efectivo por entregar, Deuda y Saldo. "Efectivo" ya no pinta el efectivo exigible antes de compensar y "Deuda" ya no suma el efectivo que no se compensó: cada cifra vive en una columna y `Se le paga - Efectivo por entregar - Deuda = Saldo` en cada fila y en el pie. La tarjeta "Efectivo por entregar" suma esa misma columna. El efectivo provisional sale como nota (no cuenta).
+- Rotulos: "Deuda remanente" (era efectivo) pasa a "Efectivo por entregar"; "Bruto de la empleada", "Efectivo retenido", "Neto a pagar", "Pago bruto semanal", "Pago neto" y "Efectivo pendiente posterior" pasan a "Su ganancia", "Efectivo compensado" y "Se le paga"; "Payout" pasa a "Se le paga" o "Pago al chofer".
+- Centro de Mando: se quita "Efectivo por recaudar" del Cierre semanal (queda una sola cifra de efectivo, "Efectivo en calle") y el subtitulo `liquidaciones_semanales - estado del corte` ahora explica el bloque. "Facturado en la semana" pasa a "Generado en la semana" y sale de los registros del corte (`calculateCut().totalCollected`, misma fuente que el listado) en vez de sumar `total_final` de los servicios; "Facturado hoy" se queda con su SQL. Puede diferir de la cifra anterior: el corte incluye extras, transporte cobrado y membresias, y excluye lo que no tiene registro de liquidacion. El id del bloque sigue siendo `kpi-facturado-semana` para no perder disposiciones guardadas.
+- Bloque nuevo "A quién atender" en el Centro de Mando (`lib/a-quien-atender.ts`): hasta cinco personas, primero quien tiene saldo en contra y luego a quien ya se le puede pagar y sigue sin liquidar, con enlace a su ficha.
+
+Defectos cerrados:
+
+- Marcar como pagada desde la ficha ahora ofrece el selector de abono a deuda (`DeudaEnElCorte`) y envia `porcentajeADeuda` (`marcarComoPagada` lo acepta; solo lo manda si es mayor que cero). El auditor sigue sin selector ni boton.
+- `/admin/driver-settlements`: solo admin (el backend ya lo limitaba) y la llamada va envuelta en `optionalSource`. Un jefe es redirigido al Centro de Mando en vez de ver la pantalla de error. Decision conservadora: no se le abre al jefe un endpoint de dinero de choferes.
+
+Datos de backend (D1 a D7):
+
+- D1 saldo unico (arriba). `balance` de la ficha anade `remainingCashDebt` y `cashProvisional`.
+- D2 `CutResult` anade `employeeServiceShare`, `servicesBase`, `uncoveredFines` y `promotionHouseShare` (P2: la multa que supera lo generado se expone como "Multa no cubierta"; no se convierte en deuda automaticamente; `employeeGrossPay` sigue acotado en 0). P7: `promotionHouseShare` es (100 - %) de cada promocion y se presenta como "de la casa".
+- D3 `cashProvisional` por persona en el listado y en `balance` de la ficha (no entra en el saldo).
+- D4 `jefes: {id, nombre}[]` en cada fila del listado; al auditor le llega el id con `nombre: null` (P6).
+- D5 bloque `cuenta` en la ficha (secciones A a E, `armarCuenta`): subtotales calculados en el servidor y probados contra el corte en centavos. El porcentaje de abono usa lo guardado (0 en una semana sin liquidar); la simulacion con el porcentaje elegido sigue en el cliente (`DeudaEnElCorte`).
+- D6 `porcentajeADeuda` desde la ficha (arriba).
+- D7 `GET transport-operations/driver-settlements/overview` (admin y auditor): una fila por chofer (ida, regreso, viajes, multas, se le paga, estado) y totales, armada sobre `getDriverReport` para que lista y detalle no discrepen. Aun no hay UI que lo consuma.
+
+Pruebas: `cuenta-de-dinero.spec.ts`, `employee-money.service.spec.ts` (saldo unico entre listado y ficha, jefes, provisional, cuenta), `liquidation-calculator.spec.ts`, `driver-overview.spec.ts`, `god-eye.service.spec.ts`, e2e `dinero-saldo-unico.e2e-spec.ts`; en frontend `dinero-ficha.spec.tsx`, `dinero-listado.spec.tsx`, `semana-en-curso.spec.tsx`, `a-quien-atender.spec.ts`, `app/admin/dinero/actions.spec.ts` y `app/admin/driver-settlements/page.spec.tsx`.
+
+Observacion no corregida (conservador): `overview` y `getWeeklySummary` calculan el corte con todos los registros del periodo, mientras la ficha usa solo los de oficina (`finalCut = officeCut`). Si una empleada tambien registra servicios (`sourceRole = empleada`) el listado los sumaria aparte. No se cambio para no mover cifras sin decision de producto; conviene revisarlo antes de la segunda mitad.
+
+Queda para la segunda mitad (UI nueva y pasos 3 a 9 del documento):
+
+- Paso 3: `CuentaLineal` (con spec de cuadre), `SelectorDeSemana` y `ListaDePersonas` (tarjetas en movil, `ErpTable` desde `md`, pie de totales).
+- Paso 4: reescribir `dinero-ficha.tsx` con `CuentaLineal` usando el bloque `cuenta`, selector de semana, secciones Servicios (con `CutComparison` y comprobantes), Efectivo, Deudas y Rendimiento; la ficha de hoy solo tiene el selector de porcentaje y los rotulos corregidos.
+- Paso 5: redirecciones de `/admin/liquidations/[id]` y `/auditor/cortes/[id]` a la ficha (`seccion=servicios`), `rutas-de-dinero.ts#corte`, enlace de `expediente-modelo.tsx`, y borrar `liquidacion-empleada.tsx`.
+- Paso 6: listado unico (fusion de la hoja de corte y el dinero del personal), pestana Equipos con los `jefes` de cada fila (auditor: "Equipo 1", "Equipo 2"), filtro por jefe, menu con una sola entrada, retiro de `corte-semanal.tsx` y de `LiquidationsClient`.
+- Paso 7: pestana Choferes sobre `driver-settlements/overview` y la ficha del chofer dentro de `/admin/drivers/[id]` (P5); quitar el modo chofer de `LiquidationsClient` y el `Payout` restante.
+- Paso 8 (resto): cifras canonicas "Generado, Por pagar, Por cobrar, Cierre x de y" como una sola fila del Centro de Mando.
+- P4 (jefe: su equipo mas servicios aceptados y rechazados) y P8 (exportar) siguen sin implementar.
+- Sin verificar en navegador ni contra la pila local: solo pruebas unitarias, e2e contra Postgres desechable y tipos.

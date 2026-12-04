@@ -78,7 +78,10 @@ export default function DineroListado({
   const totales = useMemo(
     () => ({
       porPagar: filas.reduce((suma, f) => suma + Math.max(0, f.balance), 0),
-      efectivo: filas.reduce((suma, f) => suma + f.cashOutstanding, 0),
+      // El efectivo que sigue en su poder tras el corte: la misma cifra que
+      // la columna "Efectivo por entregar" y que el saldo, sin contarla dos veces.
+      efectivo: filas.reduce((suma, f) => suma + f.remainingCashDebt, 0),
+      provisional: filas.reduce((suma, f) => suma + f.cashProvisional, 0),
       deuda: filas.reduce((suma, f) => suma + f.debtOutstanding, 0),
       ingreso: filas.reduce((suma, f) => suma + f.totalCollected, 0),
       servicios: filas.reduce((suma, f) => suma + f.servicesCount, 0),
@@ -129,10 +132,14 @@ export default function DineroListado({
           }
         />
         <KpiCard
-          label="Efectivo sin entregar"
+          label="Efectivo por entregar"
           value={formatCurrency(totales.efectivo)}
           icon={Wallet}
-          footnote="Cobrado al cliente y aún en su poder"
+          footnote={
+            totales.provisional
+              ? `Provisional: ${formatCurrency(totales.provisional)} (no cuenta)`
+              : "Cobrado al cliente y aún en su poder"
+          }
         />
         <KpiCard
           label="Deuda del personal"
@@ -141,7 +148,7 @@ export default function DineroListado({
           footnote="Préstamos y cargos pendientes"
         />
         <KpiCard
-          label="Ingreso de la semana"
+          label="Generado en la semana"
           value={formatCurrency(totales.ingreso)}
           icon={Banknote}
           footnote={`${totales.servicios} servicios`}
@@ -191,7 +198,8 @@ export default function DineroListado({
               <Th numeric>Servicios</Th>
               <Th numeric>Ingreso</Th>
               <Th numeric>Su ganancia</Th>
-              <Th numeric>Efectivo</Th>
+              <Th numeric>Se le paga</Th>
+              <Th numeric>Efectivo por entregar</Th>
               <Th numeric>Deuda</Th>
               <Th numeric>Saldo</Th>
               <Th>Estado</Th>
@@ -218,21 +226,30 @@ export default function DineroListado({
                   </Td>
                   <Td numeric>{formatCurrency(fila.totalCollected)}</Td>
                   <Td numeric>{formatCurrency(fila.employeeGrossPay)}</Td>
+                  <Td numeric>{formatCurrency(fila.netEmployeePay)}</Td>
+                  {/*
+                    Se le paga, menos efectivo por entregar, menos deuda, igual
+                    a saldo: cada cifra vive en una sola columna. El efectivo
+                    provisional va como nota porque no entra en la cuenta.
+                  */}
                   <Td numeric>
-                    {fila.cashOutstanding ? (
+                    {fila.remainingCashDebt ? (
                       <span className="text-amber-400">
-                        {formatCurrency(fila.cashOutstanding)}
+                        {formatCurrency(fila.remainingCashDebt)}
                       </span>
                     ) : (
                       <Empty />
                     )}
+                    {fila.cashProvisional ? (
+                      <div className="text-[11px] text-zinc-500">
+                        Provisional {formatCurrency(fila.cashProvisional)}
+                      </div>
+                    ) : null}
                   </Td>
                   <Td numeric>
-                    {fila.debtOutstanding || fila.remainingCashDebt ? (
+                    {fila.debtOutstanding ? (
                       <span className="text-red-400">
-                        {formatCurrency(
-                          fila.debtOutstanding + fila.remainingCashDebt,
-                        )}
+                        {formatCurrency(fila.debtOutstanding)}
                       </span>
                     ) : (
                       <Empty />
@@ -250,7 +267,7 @@ export default function DineroListado({
 
             {!visibles.length ? (
               <tr>
-                <Td colSpan={8} className="py-10 text-center text-zinc-500">
+                <Td colSpan={9} className="py-10 text-center text-zinc-500">
                   {filas.length
                     ? "Nadie coincide con el filtro."
                     : "Sin movimientos de dinero en esta semana."}
@@ -278,15 +295,17 @@ export default function DineroListado({
                 </Td>
                 <Td numeric>
                   {formatCurrency(
-                    visibles.reduce((s, f) => s + f.cashOutstanding, 0),
+                    visibles.reduce((s, f) => s + f.netEmployeePay, 0),
                   )}
                 </Td>
                 <Td numeric>
                   {formatCurrency(
-                    visibles.reduce(
-                      (s, f) => s + f.debtOutstanding + f.remainingCashDebt,
-                      0,
-                    ),
+                    visibles.reduce((s, f) => s + f.remainingCashDebt, 0),
+                  )}
+                </Td>
+                <Td numeric>
+                  {formatCurrency(
+                    visibles.reduce((s, f) => s + f.debtOutstanding, 0),
                   )}
                 </Td>
                 <Td numeric>

@@ -480,7 +480,7 @@ export default function TransporteClient({
               <Th>Zona</Th>
               <Th>Proveedor</Th>
               <Th numeric>Tarifa</Th>
-              <Th numeric>Payout</Th>
+              <Th numeric>Pago al chofer</Th>
               <Th>Confirmación</Th>
             </tr>
           </thead>

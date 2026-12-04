@@ -107,7 +107,7 @@ export default function LiquidacionEmpleada({
 
       <KpiGrid columns={4}>
         <KpiCard
-          label="Bruto de la empleada"
+          label="Su ganancia"
           icon={CreditCard}
           value={formatCurrency(corte.grossEmployeePay)}
           footnote={`${cut.count} ${
@@ -115,13 +115,13 @@ export default function LiquidacionEmpleada({
           } en el periodo`}
         />
         <KpiCard
-          label="Efectivo retenido"
+          label="Efectivo compensado"
           icon={Banknote}
           value={formatCurrency(corte.cashOffset)}
-          footnote={`Efectivo en calle: ${formatCurrency(corte.cashOutstanding)}`}
+          footnote="Lo que se descuenta de su ganancia"
         />
         <KpiCard
-          label="Neto a pagar"
+          label="Se le paga"
           icon={Landmark}
           value={formatCurrency(corte.netEmployeePay)}
           footnote={
@@ -131,7 +131,7 @@ export default function LiquidacionEmpleada({
           }
         />
         <KpiCard
-          label="Deuda remanente"
+          label="Efectivo por entregar"
           icon={Wallet}
           value={formatCurrency(corte.remainingCashDebt)}
           footnote={

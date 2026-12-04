@@ -201,6 +201,15 @@ export class TransportOperationsController {
       dto.motivo,
     );
   }
+  /** Una fila por chofer con sus viajes de ida y regreso y lo que se le paga. */
+  @Get('driver-settlements/overview')
+  @Roles('admin', 'auditor')
+  driversOverview(@Query() period: SettlementPeriodDto) {
+    return this.settlements.getDriversOverview(
+      period.startDate,
+      period.endDate,
+    );
+  }
   @Get('driver-settlements/active-drivers')
   @Roles('admin', 'auditor')
   activeDrivers(@Query() period: SettlementPeriodDto) {
