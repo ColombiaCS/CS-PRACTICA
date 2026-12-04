@@ -46,7 +46,7 @@ export default async function ChatsPage({
   const [conversaciones, catalogo] = await Promise.all([
     optionalSource<ResumenDeConversacion[] | null>(getConversaciones(), null, "chats"),
     pedirModelo
-      ? optionalSource(getCatalogModelos(false), [], "chats (catalogo)")
+      ? optionalSource(getCatalogModelos(false), [], "chats (catálogo)")
       : Promise.resolve([]),
   ]);
   const modelo = pedirModelo ? catalogo.find((m) => m._id === pedirModelo) : undefined;

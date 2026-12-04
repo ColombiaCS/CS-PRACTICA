@@ -162,7 +162,7 @@ export default function LiquidacionEmpleada({
           comprobantes={capturas}
           subtitle={`transferencias de sus servicios del ${startDate} al ${endDate}`}
           mostrarServicio
-          vacio="No se recibieron comprobantes de transferencia en este periodo."
+          vacio="No se recibieron comprobantes de transferencia en este período."
         />
       )}
 

@@ -412,10 +412,10 @@ export default function ServiceDetailDialog({
                       <p className="mt-2 text-[11px] text-zinc-500">
                         {service.canceladoAt
                           ? `Cancelado el ${formatAvailabilityTime(service.canceladoAt)}`
-                          : "Sin fecha de cancelacion registrada"}
+                          : "Sin fecha de cancelación registrada"}
                         {service.canceladoPorUserId
                           ? ""
-                          : " - cancelacion automatica del sistema"}
+                          : " - cancelación automática del sistema"}
                       </p>
                     </>
                   )}

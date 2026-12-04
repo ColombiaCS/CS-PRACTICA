@@ -78,7 +78,7 @@ export default function CancelServiceDialog({
 
         <div className="px-7 py-6 space-y-5">
           <SelectField
-            label="Motivo de la cancelacion"
+            label="Motivo de la cancelación"
             value={reason}
             onChange={(e) => setReason(e.target.value as CancellationReason)}
             options={[

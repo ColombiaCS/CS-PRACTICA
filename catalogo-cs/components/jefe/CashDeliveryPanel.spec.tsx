@@ -1,7 +1,8 @@
 /** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import CashDeliveryPanel from "./CashDeliveryPanel";
 import type { CashObligationSummary } from "@/lib/types";
+import { registerJefeCashPayment } from "@/lib/actions/jefe-panel";
 
 jest.mock("@/lib/actions/jefe-panel", () => ({
   closeJefeCashObligation: jest.fn(),
@@ -73,5 +74,41 @@ describe("CashDeliveryPanel", () => {
       (screen.getByRole("button", { name: "Abonar" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  describe("monto recibido", () => {
+    const summary: CashObligationSummary = {
+      obligations: [obligacion("a", 5000, "ready")],
+      employees: empleadas,
+      total: 5000,
+      provisionalTotal: 0,
+    };
+
+    async function abonar(resultado: { success: boolean; error?: string }) {
+      (registerJefeCashPayment as jest.Mock).mockResolvedValue(resultado);
+      // `run` del panel real ejecuta la accion y devuelve su resultado.
+      const run = jest.fn(
+        async (accion: () => Promise<{ success: boolean }>) => {
+          await accion();
+        },
+      );
+      render(<CashDeliveryPanel summary={summary} pending={false} run={run} />);
+      const campo = screen.getByLabelText("Monto recibido") as HTMLInputElement;
+      fireEvent.change(campo, { target: { value: "1000" } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Abonar" }));
+      });
+      return campo;
+    }
+
+    it("se limpia tras un abono exitoso", async () => {
+      const campo = await abonar({ success: true });
+      expect(campo.value).toBe("");
+    });
+
+    it("se conserva si el abono falla", async () => {
+      const campo = await abonar({ success: false, error: "Sin saldo" });
+      expect(campo.value).toBe("1000");
+    });
   });
 });

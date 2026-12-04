@@ -140,6 +140,67 @@ const PLANTILLAS: Record<string, Plantilla> = {
   ],
 };
 
+/**
+ * Nombres de campo del API que llegan en ingles (o en camelCase) y como se le
+ * dicen a quien usa el panel. Lo que no esta aqui se muestra tal cual: es mejor
+ * un nombre tecnico que uno inventado.
+ */
+const NOMBRES_DE_CAMPO: Record<string, string> = {
+  reason: 'motivo',
+  amount: 'monto',
+  notes: 'notas',
+  note: 'nota',
+  name: 'nombre',
+  email: 'correo',
+  password: 'contraseña',
+  phone: 'teléfono',
+  address: 'dirección',
+  description: 'descripción',
+  status: 'estado',
+  date: 'fecha',
+  type: 'tipo',
+  title: 'título',
+  message: 'mensaje',
+  platform: 'plataforma',
+  sharedLink: 'enlace del viaje',
+  durationHours: 'duración en horas',
+  hours: 'horas',
+  employeeId: 'empleada',
+  driverId: 'chofer',
+  serviceId: 'servicio',
+  tripId: 'viaje',
+  clientId: 'cliente',
+  userId: 'usuario',
+  latitude: 'latitud',
+  longitude: 'longitud',
+  paymentMethod: 'método de pago',
+  startDate: 'fecha de inicio',
+  endDate: 'fecha de fin',
+  comment: 'comentario',
+  rating: 'calificación',
+};
+
+/**
+ * Restricciones que dicen de que tipo debe ser el valor. Si una falla, las
+ * demas del mismo campo (largo, formato, rango) ya no tienen sentido: class
+ * validator las evalua igual y salia "5 no puede pasar de 255 caracteres" donde
+ * el valor ni siquiera era un texto.
+ */
+const RESTRICCIONES_DE_TIPO = new Set([
+  'isString',
+  'isNumber',
+  'isInt',
+  'isBoolean',
+  'isArray',
+  'isObject',
+  'isDateString',
+  'isDate',
+  'isNumberString',
+  'isEnum',
+  'isIn',
+  'isDefined',
+]);
+
 const PREFIJO_CADA_VALOR = 'each value in ';
 const PREFIJO_CAMPO = 'El campo ';
 
@@ -192,8 +253,15 @@ function recoger(
 ): void {
   for (const error of errores) {
     const camino = [...ruta, error.property];
-    const campo = `${PREFIJO_CAMPO}${camino.join('.')}`;
-    for (const [codigo, mensaje] of Object.entries(error.constraints ?? {})) {
+    const campo = `${PREFIJO_CAMPO}${camino
+      .map((segmento) => NOMBRES_DE_CAMPO[segmento] ?? segmento)
+      .join('.')}`;
+    const restricciones = Object.entries(error.constraints ?? {});
+    const falloElTipo = restricciones.some(([codigo]) =>
+      RESTRICCIONES_DE_TIPO.has(codigo),
+    );
+    for (const [codigo, mensaje] of restricciones) {
+      if (falloElTipo && !RESTRICCIONES_DE_TIPO.has(codigo)) continue;
       salida.push(traducir(codigo, mensaje, error.property, campo) ?? mensaje);
     }
     if (error.children?.length) recoger(error.children, camino, salida);

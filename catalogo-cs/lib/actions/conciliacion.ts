@@ -21,5 +21,5 @@ export async function resincronizarServicio(
       { method: "POST", authenticated: true },
     );
     revalidatePath("/admin/dashboard");
-  }, "No se pudo regenerar el registro de liquidacion.");
+  }, "No se pudo regenerar el registro de liquidación.");
 }

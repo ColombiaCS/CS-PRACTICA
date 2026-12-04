@@ -198,7 +198,7 @@ export default function ServicioDetalle({
       />
 
       {service.estado === "cancelado" ? (
-        <Panel title="Cancelacion" subtitle="servicios - motivo_cancelacion">
+        <Panel title="Cancelación" subtitle="servicios - motivo_cancelacion">
           <div className="flex flex-col">
             <Row
               label="Motivo"
@@ -215,8 +215,8 @@ export default function ServicioDetalle({
               hint="cancelado_por_user_id"
               value={
                 service.canceladoPorUserId
-                  ? "Cancelacion manual desde la oficina"
-                  : "Cancelacion automatica del sistema"
+                  ? "Cancelación manual desde la oficina"
+                  : "Cancelación automática del sistema"
               }
             />
             {service.notaCancelacion ? (
@@ -235,7 +235,7 @@ export default function ServicioDetalle({
           label="Total final"
           icon={CreditCard}
           value={formatCurrency(totalFinal)}
-          footnote={`Metodo: ${service.metodoPago}`}
+          footnote={`Método: ${service.metodoPago}`}
         />
         <KpiCard
           label="Pagado"
@@ -252,13 +252,13 @@ export default function ServicioDetalle({
           footnote={saldo > 0 ? "Servicio sin saldar" : "Servicio saldado"}
         />
         <KpiCard
-          label="Duracion"
+          label="Duración"
           icon={Clock}
           value={`${num(duracion).toLocaleString(APP_LOCALE)} h`}
           footnote={
             service.duracionFinalHoras
               ? `Pactado ${num(service.duracionPactadaHoras)} h`
-              : "Aun sin duracion final"
+              : "Aún sin duración final"
           }
         />
       </KpiGrid>
@@ -266,7 +266,7 @@ export default function ServicioDetalle({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-6">
           <Panel
-            title="Composicion del cobro"
+            title="Composición del cobro"
             subtitle="servicios - totales"
           >
             <div className="flex flex-col">
@@ -594,7 +594,7 @@ export default function ServicioDetalle({
             )}
           </Panel>
 
-          <Panel title="Calificacion" subtitle="calificacion del cliente">
+          <Panel title="Calificación" subtitle="calificación del cliente">
             {service.calificacion == null ? (
               <p className="py-4 text-center text-sm text-zinc-500">
                 El cliente todavia no califico este servicio.

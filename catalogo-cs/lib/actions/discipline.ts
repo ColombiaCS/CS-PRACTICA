@@ -191,7 +191,7 @@ export async function createSanction(input: {
       body: JSON.stringify(input),
     });
     revalidatePath("/admin/reports");
-  }, "No se pudo aplicar la sancion.");
+  }, "No se pudo aplicar la sanción.");
 }
 
 export async function revokeSanction(
@@ -204,7 +204,7 @@ export async function revokeSanction(
       body: JSON.stringify({ reason }),
     });
     revalidatePath("/admin/reports");
-  }, "No se pudo revocar la sancion.");
+  }, "No se pudo revocar la sanción.");
 }
 
 export async function getPendingAppeals() {
@@ -221,5 +221,5 @@ export async function resolveAppeal(
       body: JSON.stringify({ decision }),
     });
     revalidatePath("/admin/reports");
-  }, "No se pudo resolver la apelacion.");
+  }, "No se pudo resolver la apelación.");
 }

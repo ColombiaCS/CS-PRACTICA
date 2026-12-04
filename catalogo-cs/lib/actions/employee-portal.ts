@@ -97,7 +97,7 @@ export async function getMyWeeklyPhotos(): Promise<{
     return { success: true, ...(await response.json()) };
   } catch (error) {
     console.error("Error al obtener las fotos semanales:", error);
-    return { success: false, error: "Error de conexion con el servidor" };
+    return { success: false, error: "Error de conexión con el servidor" };
   }
 }
 
@@ -147,7 +147,7 @@ export async function uploadMyWeeklyPhotos(
     return { success: true, ...(await response.json()) };
   } catch (error) {
     console.error("Error al subir fotos semanales:", error);
-    return { success: false, error: "Error de conexion con el servidor" };
+    return { success: false, error: "Error de conexión con el servidor" };
   }
 }
 
@@ -187,7 +187,7 @@ export async function updateMyTripStatus(
     return { success: true };
   } catch (error) {
     console.error("Error al actualizar el viaje:", error);
-    return { success: false, error: "Error de conexion con el servidor" };
+    return { success: false, error: "Error de conexión con el servidor" };
   }
 }
 
@@ -290,7 +290,7 @@ export async function finishMyService(
     return { success: true, resumen: await response.json() };
   } catch (error) {
     console.error("Error al finalizar el servicio:", error);
-    return { success: false, error: "Error de conexion con el servidor" };
+    return { success: false, error: "Error de conexión con el servidor" };
   }
 }
 
@@ -317,7 +317,7 @@ export async function getAvailableExtras(
     return { success: true, extras: await response.json() };
   } catch (error) {
     console.error("Error al cargar los extras:", error);
-    return { success: false, error: "Error de conexion con el servidor" };
+    return { success: false, error: "Error de conexión con el servidor" };
   }
 }
 
@@ -379,7 +379,7 @@ export async function addServiceExtra(
     };
   } catch (error) {
     console.error("Error al agregar el extra:", error);
-    return { success: false, error: "Error de conexion con el servidor" };
+    return { success: false, error: "Error de conexión con el servidor" };
   }
 }
 
@@ -466,7 +466,7 @@ export async function responderReporte(
     console.error("Error al responder el reporte:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -500,10 +500,10 @@ export async function apelarCalificacion(
     }
     return { success: true };
   } catch (error: any) {
-    console.error("Error al apelar la calificacion:", error);
+    console.error("Error al apelar la calificación:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -545,7 +545,7 @@ export async function reportarConducta(
     console.error("Error al reportar:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -576,7 +576,7 @@ export async function registrarMiUbicacion(
     return { success: response.ok };
   } catch (error) {
     // Un envio perdido no se avisa: el siguiente lo corrige.
-    console.error("Error al registrar la ubicacion:", error);
+    console.error("Error al registrar la ubicación:", error);
     return { success: false };
   }
 }
@@ -616,7 +616,7 @@ export async function marcarListaParaSalir(
     console.error("Error al marcar que ya esta lista:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -646,7 +646,7 @@ export async function leerCanal(): Promise<{ success: boolean; mensajes: Mensaje
     return {
       success: false,
       mensajes: [],
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -680,7 +680,7 @@ export async function escribirEnCanal(
     console.error("Error al escribir en el canal:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -731,7 +731,7 @@ export async function pedirProrroga(
     console.error("Error al pedir la prorroga:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -858,7 +858,7 @@ export async function calificarCliente(
       const err = await response.json().catch(() => ({}));
       return {
         success: false,
-        error: err.message || "No se pudo enviar la calificacion",
+        error: err.message || "No se pudo enviar la calificación",
       };
     }
     revalidatePath("/empleada/portal");
@@ -867,7 +867,7 @@ export async function calificarCliente(
     console.error("Error al calificar al cliente:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -924,7 +924,7 @@ export async function calificarChofer(input: {
       const err = await response.json().catch(() => ({}));
       return {
         success: false,
-        error: err.message || "No se pudo enviar la calificacion",
+        error: err.message || "No se pudo enviar la calificación",
       };
     }
     revalidatePath("/empleada/portal");
@@ -933,7 +933,7 @@ export async function calificarChofer(input: {
     console.error("Error al calificar al chofer:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }

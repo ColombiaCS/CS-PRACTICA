@@ -253,7 +253,7 @@ export default function ChoferesDashboard({
           <ConfirmDialog
             key="confirm-delete"
             title={`Eliminar a "${confirmDelete.nombre}"`}
-            description="Esta accion es permanente. El chofer perdera acceso de inmediato a la aplicacion."
+            description="Esta acción es permanente. El chofer perderá acceso de inmediato a la aplicación."
             labelConfirm="Si, eliminar"
             onConfirm={() => handleDeleteChofer(confirmDelete)}
             onCancel={() => setConfirmDelete(null)}
@@ -302,7 +302,7 @@ export default function ChoferesDashboard({
                     placeholder="Carlos"
                   />
                   <InputField
-                    label="Telefono"
+                    label="Teléfono"
                     type="text"
                     value={telefono}
                     onChange={(e) => setTelefono(formatPhoneNumber(e.target.value))}
@@ -311,7 +311,7 @@ export default function ChoferesDashboard({
                 </div>
 
                 <InputField
-                  label="Correo Electronico"
+                  label="Correo Electrónico"
                   type="email"
                   required
                   value={email}
@@ -320,7 +320,7 @@ export default function ChoferesDashboard({
                 />
 
                 <InputField
-                  label={editingChofer ? "Contrasena (opcional)" : "Contrasena"}
+                  label={editingChofer ? "Contraseña (opcional)" : "Contraseña"}
                   type="password"
                   autoComplete="new-password"
                   required={!editingChofer}

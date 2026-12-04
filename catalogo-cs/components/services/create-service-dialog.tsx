@@ -348,7 +348,7 @@ export default function CreateServiceDialog({
                   <div className="space-y-2">
                     <input aria-label="Filtrar clientes por nombre o teléfono"
                       type="text"
-                      placeholder="Filtrar por nombre o telefono..."
+                      placeholder="Filtrar por nombre o teléfono..."
                       value={clientSearch}
                       onChange={(e) => setClientSearch(e.target.value)}
                       className="w-full px-3.5 py-2 bg-zinc-900/90 border border-zinc-800 rounded-xl text-xs text-white placeholder:text-zinc-500 focus:border-[#C5A55A] outline-none"

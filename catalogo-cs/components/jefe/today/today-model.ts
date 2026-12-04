@@ -43,7 +43,7 @@ const OPERATION_PRESENTATION: Record<
   },
   esperando_transporte_ida: {
     label: "Esperando transporte",
-    summary: "El transporte de ida necesita atencion.",
+    summary: "El transporte de ida necesita atención.",
     tone: "blue",
   },
   transporte_ida_asignado: {

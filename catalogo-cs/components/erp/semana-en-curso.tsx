@@ -216,10 +216,10 @@ export function bloquesDeSemanaEnCurso({
   return [
     {
       id: "ingreso-por-dia",
-      titulo: "Ingreso por dia",
+      titulo: "Ingreso por día",
       contenido: (
       <Panel
-        title="Ingreso por dia"
+        title="Ingreso por día"
         subtitle={`Semana del ${startDate} al ${endDate}`}
       >
         {ingresoSemana === 0 ? (
@@ -318,10 +318,10 @@ export function bloquesDeSemanaEnCurso({
     },
     {
       id: "composicion-ingreso",
-      titulo: "Composicion del ingreso",
+      titulo: "Composición del ingreso",
       contenido: (
         <Panel
-          title="Composicion del ingreso"
+          title="Composición del ingreso"
           subtitle="sobre lo facturado en la semana"
         >
           {composicion.length === 0 ? (

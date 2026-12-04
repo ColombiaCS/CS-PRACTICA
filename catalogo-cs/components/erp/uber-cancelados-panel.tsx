@@ -127,7 +127,7 @@ function ViajeCard({
         return;
       }
       setMotivoGuardado(true);
-      toast.success("Motivo de la cancelacion guardado");
+      toast.success("Motivo de la cancelación guardado");
     });
   };
 

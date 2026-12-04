@@ -130,7 +130,7 @@ export function gruposDelResumen(resumen: ResumenDeDinero): GrupoDelResumen[] {
       filas: [
         { etiqueta: "Parte de la empresa", valor: resumen.parteDeLaEmpresa },
         {
-          etiqueta: "Comision de extras con tarjeta",
+          etiqueta: "Comisión de extras con tarjeta",
           valor: resumen.comisionExtrasTarjeta,
           ayuda: "El 15 % de cada extra con tarjeta desde 1.000.",
         },

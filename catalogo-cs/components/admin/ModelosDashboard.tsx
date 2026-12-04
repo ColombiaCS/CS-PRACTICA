@@ -244,7 +244,7 @@ export default function ModelosDashboard({
           <ConfirmDialog
             key="confirm-delete"
             title={`Eliminar a "${confirmDelete.nombre}"`}
-            description="Esta accion es permanente. El perfil, sus datos y sus fotos asociadas en la nube seran removidos por completo de inmediato."
+            description="Esta acción es permanente. El perfil, sus datos y sus fotos asociadas en la nube serán removidos por completo de inmediato."
             labelConfirm="Si, eliminar"
             onConfirm={() => confirmDeleteHandler(confirmDelete)}
             onCancel={() => setConfirmDelete(null)}

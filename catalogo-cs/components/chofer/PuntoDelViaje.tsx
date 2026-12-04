@@ -39,11 +39,11 @@ export default function PuntoDelViaje({
   async function copiar() {
     try {
       await navigator.clipboard.writeText(paraCopiar);
-      toast.success("Ubicacion copiada");
+      toast.success("Ubicación copiada");
     } catch {
       // Sin permiso de portapapeles --o fuera de https-- no hay nada que hacer
       // desde aqui, pero el chofer tiene que enterarse de que no se copio.
-      toast.error("No se pudo copiar la ubicacion");
+      toast.error("No se pudo copiar la ubicación");
     }
   }
 

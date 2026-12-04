@@ -122,7 +122,9 @@ export default function ExternalTransportSheet({
           </button>
         </header>
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        {/* noValidate: el aviso nativo sale en el idioma del navegador; `submit` ya
+            valida cada campo con su mensaje en español. */}
+        <form onSubmit={submit} noValidate className="mt-6 space-y-4">
           <label className="block">
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C5A55A]">
               Plataforma

@@ -98,7 +98,7 @@ export async function createChoferAction(
     console.error("createChoferAction error:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -131,7 +131,7 @@ export async function setChoferDisponibilidadAction(
     console.error("setChoferDisponibilidadAction error:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -173,7 +173,7 @@ export async function updateChoferAction(
     console.error("updateChoferAction error:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -193,7 +193,7 @@ export async function deleteChoferAction(
     console.error("deleteChoferAction error:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }

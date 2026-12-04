@@ -150,7 +150,7 @@ export default function ConversacionChatWeb({
       try {
         const pagina = await pedirPagina(null);
         if (!vigente) return;
-        if (!pagina) throw new Error("pagina no disponible");
+        if (!pagina) throw new Error("página no disponible");
         setMensajes(mezclarMensajes([], pagina.items));
         setHistorial(new Set(pagina.items.map((m) => m.id)));
         setCursor(pagina.nextCursor);
@@ -184,7 +184,7 @@ export default function ConversacionChatWeb({
           const recibidos: MensajeParaElEquipo[] = [];
           for (let i = 0; i < MAXIMO_PAGINAS_HUECO; i++) {
             const pagina = await pedirPagina(desde);
-            if (!pagina) throw new Error("pagina no disponible");
+            if (!pagina) throw new Error("página no disponible");
             recibidos.push(...pagina.items);
             if (!pagina.nextCursor || enlazaConLoConocido(mensajesRef.current, pagina.items)) {
               break;
@@ -240,7 +240,7 @@ export default function ConversacionChatWeb({
     setCargandoAntiguos(true);
     try {
       const pagina = await pedirPagina(cursorMasAntiguo(mensajesRef.current) ?? cursor);
-      if (!pagina) throw new Error("pagina no disponible");
+      if (!pagina) throw new Error("página no disponible");
       const zona = zonaRef.current;
       if (zona) anclaAntiguos.current = { alto: zona.scrollHeight, scroll: zona.scrollTop };
       setHistorial((previo) => new Set([...previo, ...pagina.items.map((m) => m.id)]));

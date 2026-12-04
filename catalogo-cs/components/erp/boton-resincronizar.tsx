@@ -21,7 +21,7 @@ export default function BotonResincronizar({ servicioId }: { servicioId: string 
     iniciar(async () => {
       try {
         await desenvolver(resincronizarServicio(servicioId));
-        toast.success("Registro de liquidacion regenerado");
+        toast.success("Registro de liquidación regenerado");
         router.refresh();
       } catch (error) {
         toast.error(

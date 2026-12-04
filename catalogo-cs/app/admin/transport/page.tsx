@@ -42,7 +42,7 @@ export default async function TransportPage() {
   return (
     <TransporteClient services={services ?? []} drivers={drivers ?? []}>
       <Panel
-        title="Configuracion de transporte"
+        title="Configuración de transporte"
         subtitle="destinos preestablecidos y tarifa para ubicaciones externas"
         action={
           <div className="flex flex-wrap items-center gap-2">

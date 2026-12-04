@@ -76,7 +76,7 @@ const KISSING_PREVIEW: Record<ReturnType<typeof previewKissingPolicy>, string> =
   no_besa: "que no da besos en la boca",
   besos_bien_dados: "que si da besos y los da muy bien",
   besos: "que si da besos",
-  sin_dato: "que eso se ve en persona (la descripcion no lo dice)",
+  sin_dato: "que eso se ve en persona (la descripción no lo dice)",
 };
 
 /** Antes era 5, fijo. Sin tope tecnico real del lado del backend o de R2. */
@@ -347,7 +347,7 @@ export default function ModelModal({
 
     if (galleryItems.length + files.length > MAX_FOTOS_GALERIA) {
       showNotification(
-        `No puedes subir mas de ${MAX_FOTOS_GALERIA} fotos a la galeria`,
+        `No puedes subir mas de ${MAX_FOTOS_GALERIA} fotos a la galería`,
         "error",
       );
       return;
@@ -1271,7 +1271,7 @@ export default function ModelModal({
                             exit={{ opacity: 0, scale: 0.8 }}
                             className="aspect-[3/4] relative border border-zinc-800 group"
                           >
-                            <Image src={src} alt={`Galeria ${i}`} fill className="object-cover" unoptimized />
+                            <Image src={src} alt={`Galería ${i}`} fill className="object-cover" unoptimized />
                             <button
                               type="button"
                               onClick={() => removeFotoGaleria(i)}
@@ -1290,7 +1290,7 @@ export default function ModelModal({
                   </div>
                 ) : (
                   <div className="border border-dashed border-zinc-800 p-6 text-center">
-                    <p className="text-xs text-zinc-500">Sin fotos adicionales en la galeria.</p>
+                    <p className="text-xs text-zinc-500">Sin fotos adicionales en la galería.</p>
                   </div>
                 )}
               </div>

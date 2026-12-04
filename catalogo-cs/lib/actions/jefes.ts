@@ -64,7 +64,7 @@ export async function createJefeAction(
   } catch (error: any) {
     if (isRedirectError(error)) throw error;
     console.error("createJefeAction error:", error);
-    return { success: false, error: error.message || "Error de conexion con el servidor" };
+    return { success: false, error: error.message || "Error de conexión con el servidor" };
   }
 }
 
@@ -91,7 +91,7 @@ export async function updateJefeAction(
   } catch (error: any) {
     if (isRedirectError(error)) throw error;
     console.error("updateJefeAction error:", error);
-    return { success: false, error: error.message || "Error de conexion con el servidor" };
+    return { success: false, error: error.message || "Error de conexión con el servidor" };
   }
 }
 
@@ -106,6 +106,6 @@ export async function deleteJefeAction(id: string): Promise<{ success: boolean; 
   } catch (error: any) {
     if (isRedirectError(error)) throw error;
     console.error("deleteJefeAction error:", error);
-    return { success: false, error: error.message || "Error de conexion con el servidor" };
+    return { success: false, error: error.message || "Error de conexión con el servidor" };
   }
 }

@@ -46,7 +46,7 @@ export default function ConfirmDialog({
         className="w-full max-w-sm bg-black border border-zinc-800 shadow-2xl"
       >
         <div className="px-8 pt-8 pb-6 border-b border-zinc-800/60">
-          <p className="text-[10px] font-bold tracking-[0.2em] text-red-500 uppercase mb-3">Accion irreversible</p>
+          <p className="text-[10px] font-bold tracking-[0.2em] text-red-500 uppercase mb-3">Acción irreversible</p>
           <h3 id={tituloId} className="font-heading text-xl font-semibold text-white tracking-tight leading-snug">{title}</h3>
           <p id={descripcionId} className="text-xs text-zinc-500 font-light mt-2 leading-relaxed">{description}</p>
         </div>

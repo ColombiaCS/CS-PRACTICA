@@ -1090,7 +1090,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       service.estado = 'en_curso';
       service.horaInicioServicio = now;
       service.estadoLiquidacion = 'cerrada';
-      await manager.save(Servicios, service);
+      await this.guardarServicio(manager, service);
       await manager.update(
         GroupServiceRequest,
         { serviceId },
@@ -1348,7 +1348,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           Number(service.customerTransportCharge ?? 0) +
           Number(dto.manualTransportCharge);
         service.totalTransporte = Number(service.customerTransportCharge);
-        await manager.save(Servicios, service);
+        await this.guardarServicio(manager, service);
       }
       await manager.save(
         ServiceGroupAudit,
@@ -1397,7 +1397,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       await manager.save(ServiceParticipant, next);
       service.empleadaId = next.employeeId;
       service.precioBaseHoraPactado = Number(next.hourlyRateSnapshot);
-      await manager.save(Servicios, service);
+      await this.guardarServicio(manager, service);
       await manager.update(
         EmployeeCashObligation,
         { serviceId, status: 'pending' },
@@ -1483,7 +1483,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           dto.durationHours,
         );
       }
-      await manager.save(Servicios, service);
+      await this.guardarServicio(manager, service);
       await manager.save(
         ServiceGroupAudit,
         manager.create(ServiceGroupAudit, {
@@ -1702,7 +1702,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         Number(service.manualTransportAdjustment) + dto.amount;
       service.customerTransportCharge = before + dto.amount;
       service.totalTransporte = Number(service.customerTransportCharge);
-      await manager.save(Servicios, service);
+      await this.guardarServicio(manager, service);
       await manager.save(
         ServiceGroupAudit,
         manager.create(ServiceGroupAudit, {
@@ -1909,7 +1909,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       service.estadoLiquidacion = 'transporte_pendiente';
       service.recordatoriosRegreso = 0;
       service.proximoRecordatorioRegresoAt = new Date(Date.now() + 5 * 60_000);
-      await manager.save(Servicios, service);
+      await this.guardarServicio(manager, service);
 
       const active = await manager.find(ServiceParticipant, {
         where: { serviceId, status: 'activa' },
@@ -2122,6 +2122,39 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     return Math.max(outbound, returns);
   }
 
+  /**
+   * Guarda el servicio sin pisar los totales que la base ya recalculo.
+   *
+   * `total_base` de un grupo es la suma de sus participantes y la mantienen los
+   * triggers (`actualizar_total_participantes`, `actualizar_total_pagos`). La
+   * entidad cargada al bloquear el servicio queda vieja en cuanto se mutan los
+   * participantes, y TypeORM escribiria esa copia vieja encima de la suma
+   * viva. Por eso se releen los importes que gobierna la base justo antes de
+   * guardar: asi solo viajan los campos que este flujo cambio.
+   */
+  private async guardarServicio(manager: EntityManager, service: Servicios) {
+    const filas: Array<{
+      total_base: string;
+      total_extras: string;
+      total_final: string;
+      total_paid: string;
+      pending_balance: string;
+    }> = await manager.query(
+      `SELECT total_base, total_extras, total_final, total_paid, pending_balance
+         FROM servicios WHERE id = $1`,
+      [service.id],
+    );
+    const vivo = filas?.[0];
+    if (vivo) {
+      service.totalBase = Number(vivo.total_base);
+      service.totalExtras = Number(vivo.total_extras);
+      service.totalFinal = Number(vivo.total_final);
+      service.totalPaid = Number(vivo.total_paid);
+      service.pendingBalance = Number(vivo.pending_balance);
+    }
+    return manager.save(Servicios, service);
+  }
+
   private async recalculateTransportCharge(
     manager: EntityManager,
     service: Servicios,
@@ -2138,7 +2171,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       Number(service.transportFeeSnapshot) * ordinaryUnits +
       Number(service.manualTransportAdjustment);
     service.totalTransporte = Number(service.customerTransportCharge);
-    await manager.save(Servicios, service);
+    await this.guardarServicio(manager, service);
   }
 
   private async lockGroupService(
@@ -2200,7 +2233,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     if (service.pendingDurationHours) {
       service.duracionPactadaHoras = Number(service.pendingDurationHours);
       service.pendingDurationHours = null;
-      await manager.save(Servicios, service);
+      await this.guardarServicio(manager, service);
       await this.sincronizarHorasDeLaSolicitud(
         manager,
         service.id,
@@ -2383,7 +2416,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
               { status: 'cancelada', holdExpiresAt: null },
             );
             service.estado = 'cancelado';
-            await manager.save(Servicios, service);
+            await this.guardarServicio(manager, service);
           }
         }
         await manager.update(

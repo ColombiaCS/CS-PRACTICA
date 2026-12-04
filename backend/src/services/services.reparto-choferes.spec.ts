@@ -39,7 +39,18 @@ describe('ServicesService.dispatchViaje: a quien se le ofrece el viaje', () => {
       // Lo usa el diagnostico cuando la lista sale vacia.
       query: jest.fn().mockResolvedValue([{}]),
     };
+    // `.update().set().where().returning().execute()` del contador de intentos.
+    const intentos = { valor: 1 };
+    const constructor: Record<string, jest.Mock> = {};
+    for (const metodo of ['update', 'set', 'where', 'returning']) {
+      constructor[metodo] = jest.fn(() => constructor);
+    }
+    constructor.execute = jest.fn(() =>
+      Promise.resolve({ raw: [{ reparto_reintentos: intentos.valor }] }),
+    );
     const viajesRepository = {
+      createQueryBuilder: jest.fn(() => constructor),
+      find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn().mockResolvedValue({
         id: 'viaje',
         tipo: 'ida',
@@ -66,8 +77,19 @@ describe('ServicesService.dispatchViaje: a quien se le ofrece el viaje', () => {
     const sinChoferes = jest
       .spyOn(service as any, 'notifyNoDriversAvailable')
       .mockResolvedValue(undefined);
+    const agotado = jest
+      .spyOn(service as any, 'notifyDispatchRetriesExhausted')
+      .mockResolvedValue(undefined);
 
-    return { service, condiciones, sinChoferes, consulta };
+    return {
+      service,
+      condiciones,
+      sinChoferes,
+      agotado,
+      consulta,
+      intentos,
+      viajesRepository,
+    };
   }
 
   it('no filtra por modo_bot', async () => {
@@ -110,5 +132,49 @@ describe('ServicesService.dispatchViaje: a quien se le ofrece el viaje', () => {
     await service.dispatchViaje('viaje');
 
     expect(sinChoferes).toHaveBeenCalledTimes(1);
+  });
+
+  describe('reintentos del reparto', () => {
+    it('avisa solo en el primer intento sin chofer', async () => {
+      const { service, sinChoferes, agotado, intentos } = crear();
+
+      intentos.valor = 1;
+      await service.dispatchViaje('viaje');
+      expect(sinChoferes).toHaveBeenCalledTimes(1);
+
+      intentos.valor = 3;
+      await service.dispatchViaje('viaje');
+      expect(sinChoferes).toHaveBeenCalledTimes(1);
+      expect(agotado).not.toHaveBeenCalled();
+    });
+
+    it('al agotar los intentos avisa al jefe con el aviso propio', async () => {
+      const { service, sinChoferes, agotado, intentos } = crear();
+
+      intentos.valor = 5;
+      await service.dispatchViaje('viaje');
+
+      expect(agotado).toHaveBeenCalledTimes(1);
+      expect(sinChoferes).not.toHaveBeenCalled();
+    });
+
+    it('el barrido solo toma viajes sin chofer que ya fallaron y tienen intentos', async () => {
+      const { service, viajesRepository } = crear();
+      viajesRepository.find.mockResolvedValue([{ id: 'v1' }, { id: 'v2' }]);
+      const despachar = jest
+        .spyOn(service, 'dispatchViaje')
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('falla un viaje'));
+
+      await service.sweepUnassignedDispatches();
+
+      const { where } = viajesRepository.find.mock.calls[0][0];
+      expect(where.estado).toBe('notificado');
+      expect(where.choferId).toBeDefined();
+      expect(where.repartoReintentos).toBeDefined();
+      expect(where.repartoUltimoIntentoAt).toBeDefined();
+      // Un viaje que falla no frena a los demas.
+      expect(despachar).toHaveBeenCalledTimes(2);
+    });
   });
 });

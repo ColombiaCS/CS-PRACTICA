@@ -48,14 +48,14 @@ const DISPONIBILIDAD: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 const CONTENIDO: Record<string, { label: string; tone: BadgeTone }> = {
-  al_dia: { label: "Al dia", tone: "green" },
+  al_dia: { label: "Al día", tone: "green" },
   atrasado: { label: "Atrasado", tone: "red" },
   pendiente_revision: { label: "Por revisar", tone: "amber" },
 };
 
 const SANCION_LABEL: Record<string, string> = {
-  suspension: "Suspension",
-  permanent_ban: "Desvinculacion",
+  suspension: "Suspensión",
+  permanent_ban: "Desvinculación",
   fine: "Multa economica",
 };
 
@@ -193,7 +193,7 @@ export default function ExpedienteModelo({
 
       {/* Lo primero que ve el admin: como se porta la modelo. */}
       <section
-        aria-label="Reputacion y reportes"
+        aria-label="Reputación y reportes"
         className="grid grid-cols-1 gap-6 xl:grid-cols-2"
       >
         <Panel
@@ -318,7 +318,7 @@ export default function ExpedienteModelo({
 
       <KpiGrid columns={5}>
         <KpiCard
-          label="Calificacion publica"
+          label="Calificación pública"
           icon={Star}
           value={
             employee.clientRatingAverage ?? employee.promedioCalificacion ?? "-"
@@ -337,7 +337,7 @@ export default function ExpedienteModelo({
           label="Tarifa por hora"
           icon={CreditCard}
           value={formatCurrency(employee.precioBaseHora)}
-          footnote="Precio de catalogo"
+          footnote="Precio de catálogo"
         />
         <KpiCard
           label="Neto de la semana"
@@ -425,7 +425,7 @@ export default function ExpedienteModelo({
         </div>
 
         <div className="flex flex-col gap-6">
-          <Panel title="Perfil de catalogo" subtitle="empleadas">
+          <Panel title="Perfil de catálogo" subtitle="empleadas">
             <div className="flex flex-col">
               <Dato label="Nombre artistico" value={employee.nombreArtistico} />
               <Dato label="Slug" value={employee.slugCatalogo} />
@@ -464,7 +464,7 @@ export default function ExpedienteModelo({
             >
               <p className="text-[13px] leading-relaxed text-zinc-400">
                 {employee.pendingWeeklyPhotosCount
-                  ? `Tiene ${employee.pendingWeeklyPhotosCount} foto(s) esperando revision.`
+                  ? `Tiene ${employee.pendingWeeklyPhotosCount} foto(s) esperando revisión.`
                   : "No hay entregas pendientes de revisar."}
               </p>
 
@@ -478,7 +478,7 @@ export default function ExpedienteModelo({
           ) : null}
 
           {dossier && dossier.ratings.length > 0 ? (
-            <Panel title="Reputacion" subtitle="promedios por direccion">
+            <Panel title="Reputación" subtitle="promedios por dirección">
               <div className="flex flex-col">
                 {dossier.ratings.map((rating) => (
                   <Dato
@@ -493,7 +493,7 @@ export default function ExpedienteModelo({
             </Panel>
           ) : null}
 
-          <Panel title="Operacion" subtitle="estado en vivo">
+          <Panel title="Operación" subtitle="estado en vivo">
             <div className="flex flex-col">
               <Dato label="Estado" value={estado.label} />
               {employee.estimatedAvailableAt ? (
@@ -503,7 +503,7 @@ export default function ExpedienteModelo({
                 />
               ) : null}
               <Dato
-                label="Ultima ubicacion"
+                label="Última ubicación"
                 value={fecha(employee.ultimaUbicacionAt) ?? "Sin registro"}
               />
             </div>

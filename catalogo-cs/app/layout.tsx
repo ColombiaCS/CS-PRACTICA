@@ -50,7 +50,7 @@ export const metadata: Metadata = {
   description:
     "Descubre el pináculo de la belleza colombiana. Nuestro exclusivo catálogo de modelos premium con elegancia, discreción y sofisticación de alta costura.",
   keywords:
-    "modelos, colombia, catalogo premium, modelos colombianas, colombia sexys, agencia premium",
+    "modelos, colombia, catálogo premium, modelos colombianas, colombia sexys, agencia premium",
   openGraph: {
     title: "Colombia Sexys | Catálogo Premium de Modelos",
     description:

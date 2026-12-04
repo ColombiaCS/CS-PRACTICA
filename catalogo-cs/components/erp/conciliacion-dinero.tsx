@@ -126,7 +126,7 @@ function FilaDeVerificacion({
                     <th scope="col" className="px-3 py-2 text-right font-semibold">Guardado</th>
                     <th scope="col" className="px-3 py-2 text-right font-semibold">Diferencia</th>
                     <th scope="col" className="px-3 py-2 font-semibold">Detalle</th>
-                    <th scope="col" className="px-3 py-2"><span className="sr-only">Accion</span></th>
+                    <th scope="col" className="px-3 py-2"><span className="sr-only">Acción</span></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/80">
@@ -166,7 +166,7 @@ function ConciliacionDeDinero({ conciliacion }: { conciliacion: Conciliacion }) 
 
   return (
     <Panel
-      title="Conciliacion del dinero"
+      title="Conciliación del dinero"
       subtitle="Cada importe se recalcula desde los servicios y se compara con lo guardado"
       action={
         <StatusBadge tone={cuadra ? "green" : "red"} dot>
@@ -201,10 +201,10 @@ export function bloquesDeConciliacion(
     return [
       {
         id: "conciliacion-dinero",
-        titulo: "Conciliacion del dinero",
+        titulo: "Conciliación del dinero",
         anchoCompleto: true,
         contenido: (
-          <Panel title="Conciliacion del dinero">
+          <Panel title="Conciliación del dinero">
             <p className="text-sm text-zinc-400">
               No se pudo calcular la conciliacion. Recarga la pagina; si sigue
               fallando, revisa el registro del servidor.
@@ -224,7 +224,7 @@ export function bloquesDeConciliacion(
     },
     {
       id: "conciliacion-dinero",
-      titulo: "Conciliacion del dinero",
+      titulo: "Conciliación del dinero",
       anchoCompleto: true,
       contenido: <ConciliacionDeDinero conciliacion={conciliacion} />,
     },

@@ -13,7 +13,7 @@ export default function Error({
     <RouteError
       error={error}
       reset={reset}
-      title="No pudimos cargar el catalogo"
+      title="No pudimos cargar el catálogo"
     />
   );
 }

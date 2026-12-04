@@ -46,7 +46,7 @@ const ETIQUETA: Record<AreaAsunto, string> = {
   dinero: "Dinero",
   disciplina: "Disciplina",
   personal: "Personal",
-  operacion: "Operacion",
+  operacion: "Operación",
 };
 
 /*

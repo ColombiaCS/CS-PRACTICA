@@ -121,7 +121,7 @@ export default function CorteSemanal({
               <Th>Empleada</Th>
               <Th numeric>Servicios</Th>
               <Th numeric>Ventas</Th>
-              <Th numeric>Comision empresa</Th>
+              <Th numeric>Comisión empresa</Th>
               <Th numeric>Bruto</Th>
               <Th numeric>Efectivo retenido</Th>
               <Th numeric>Neto a pagar</Th>
@@ -218,7 +218,7 @@ export default function CorteSemanal({
 
       {totales.multas > 0 ? (
         <Panel
-          title="Multas del periodo"
+          title="Multas del período"
           subtitle="descontadas del bruto de la empleada"
           flush
           action={

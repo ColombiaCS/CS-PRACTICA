@@ -113,7 +113,7 @@ export default function CutComparison({
         <span>Registro de empleada</span>
       </div>
       <div className="space-y-4">
-        {rows.length === 0 && <p className="py-6 text-center text-sm text-zinc-400">No hay registros en este periodo.</p>}
+        {rows.length === 0 && <p className="py-6 text-center text-sm text-zinc-400">No hay registros en este período.</p>}
         {rows.map((row) => (
           <article key={row.key} className="min-w-0 rounded-2xl border border-zinc-800 p-3 sm:p-4" aria-label={row.serviceId ? `Registro ${row.serviceId.slice(0, 8)}` : "Ajuste independiente"}>
             <header className="mb-3 flex flex-wrap items-start justify-between gap-2">

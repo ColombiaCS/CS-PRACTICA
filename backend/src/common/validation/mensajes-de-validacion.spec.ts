@@ -79,13 +79,9 @@ async function mensajes(cuerpo: object): Promise<string[]> {
 
 describe('mensajes de validacion en español', () => {
   it('traduce los errores de fabrica con el nombre del campo', async () => {
+    // Un numero donde va un texto: el largo minimo ya no tiene sentido.
     const lista = await mensajes({ motivo: 5 });
-    expect(lista).toEqual(
-      expect.arrayContaining([
-        'El campo motivo debe ser un texto',
-        'El campo motivo debe tener al menos 3 caracteres',
-      ]),
-    );
+    expect(lista).toEqual(['El campo motivo debe ser un texto']);
   });
 
   it('un campo de mas ya no sale como "property x should not exist"', async () => {
@@ -96,7 +92,7 @@ describe('mensajes de validacion en español', () => {
   it('un enum conserva los valores permitidos', async () => {
     const lista = await mensajes({ motivo: 'abc', reason: 'z' });
     expect(lista).toEqual([
-      'El campo reason debe ser uno de estos valores: a, b',
+      'El campo motivo debe ser uno de estos valores: a, b',
     ]);
   });
 

@@ -171,11 +171,11 @@ export default function TurnosClient({
 
   const handleCreate = async () => {
     if (title.trim().length < 3) {
-      toast.error("Ponle un titulo al turno (minimo 3 caracteres)");
+      toast.error("Ponle un título al turno (mínimo 3 caracteres)");
       return;
     }
     if (selectedDays.length === 0) {
-      toast.error("Selecciona al menos un dia de la semana");
+      toast.error("Selecciona al menos un día de la semana");
       return;
     }
     if (startsAt === endsAt) {
@@ -208,7 +208,7 @@ export default function TurnosClient({
   const handleDeactivate = async (id: string) => {
     if (
       !confirm(
-        "Desactivar este turno? Los choferes asignados dejaran de ser elegibles por este turno para el despacho automatico.",
+        "Desactivar este turno? Los choferes asignados dejarán de ser elegibles por este turno para el despacho automático.",
       )
     ) {
       return;
@@ -303,7 +303,7 @@ export default function TurnosClient({
     <div className="flex flex-col gap-6">
       <ErpPageHeader
         title="Turnos"
-        description="Malla de choferes - el despacho automatico solo ofrece viajes a quien tiene turno activo"
+        description="Malla de choferes - el despacho automático solo ofrece viajes a quien tiene turno activo"
         actions={
           <button
             type="button"
@@ -331,7 +331,7 @@ export default function TurnosClient({
           footnote={
             cupos.capacidad
               ? `${cupos.asignados} asignados - ${cupos.libres} libres`
-              : "Ningun turno activo declara capacidad"
+              : "Ningún turno activo declara capacidad"
           }
         />
         <KpiCard
@@ -369,7 +369,7 @@ export default function TurnosClient({
         <Panel title="Nuevo turno" subtitle="turnos_chofer">
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="block text-xs text-zinc-400">
-              <span className="mb-1.5 block">Titulo del turno</span>
+              <span className="mb-1.5 block">Título del turno</span>
               <input
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
@@ -460,7 +460,7 @@ export default function TurnosClient({
 
       <Panel
         title="Malla semanal"
-        subtitle="asignados sobre capacidad - un chofer se asigna al turno, asi que cubre todos los dias en que ese turno corre"
+        subtitle="asignados sobre capacidad - un chofer se asigna al turno, así que cubre todos los días en que ese turno corre"
         flush
       >
         <ErpTable>
@@ -550,13 +550,13 @@ export default function TurnosClient({
         </ErpTable>
       </Panel>
 
-      <Panel title="Definicion de turnos" subtitle="turnos_chofer" flush>
+      <Panel title="Definición de turnos" subtitle="turnos_chofer" flush>
         <ErpTable>
           <thead>
             <tr>
               <Th>Turno</Th>
               <Th>Horario</Th>
-              <Th>Dias</Th>
+              <Th>Días</Th>
               <Th numeric>Asignados</Th>
               <Th numeric>Capacidad</Th>
               <Th>Creado por</Th>

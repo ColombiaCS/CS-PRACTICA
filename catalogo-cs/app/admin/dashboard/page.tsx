@@ -141,7 +141,7 @@ export default async function DashboardPage() {
    */
   const porAtender = transferencias ? pendientesDeAtencion(transferencias.porEstado) : 0;
   const pestanas: PestanaTablero[] = [
-    { id: "operacion", titulo: "Operacion" },
+    { id: "operacion", titulo: "Operación" },
     {
       id: "transferencias",
       titulo: porAtender > 0 ? `Transferencias (${porAtender})` : "Transferencias",
@@ -150,7 +150,7 @@ export default async function DashboardPage() {
     },
     {
       id: "analisis",
-      titulo: "Analisis a fondo",
+      titulo: "Análisis a fondo",
       descripcion:
         "Expediente de una persona, interceptor de chat, historico y apelaciones",
     },
@@ -215,7 +215,7 @@ export default async function DashboardPage() {
     },
     {
       id: "dinero-conciliacion",
-      titulo: "Conciliacion",
+      titulo: "Conciliación",
       descripcion: "Si el dinero de la semana cuadra, recalculado desde los servicios",
       gridClassName: "grid grid-cols-1 gap-6",
       bloques: bloquesDeConciliacion(conciliacion),
@@ -269,7 +269,7 @@ export default async function DashboardPage() {
     <div className="flex flex-col gap-6">
       <ErpPageHeader
         title="Centro de Mando"
-        description="Estado de la operacion, alertas y accesos a cada modulo"
+        description="Estado de la operación, alertas y accesos a cada módulo"
       />
 
       {/*

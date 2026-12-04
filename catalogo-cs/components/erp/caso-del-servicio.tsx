@@ -77,7 +77,7 @@ const ESTADO_TONE: Record<ConductReport["status"], BadgeTone> = {
 
 const ESTADO_LABEL: Record<ConductReport["status"], string> = {
   nuevo: "Nuevo",
-  en_revision: "En revision",
+  en_revision: "En revisión",
   cerrado: "Cerrado",
 };
 
@@ -211,12 +211,12 @@ export default function CasoDelServicioPanel({
         await desenvolver(resolveAppeal(rating.id, decision));
         toast.success(
           decision === "overturned"
-            ? "Calificacion anulada"
-            : "Calificacion confirmada",
+            ? "Calificación anulada"
+            : "Calificación confirmada",
         );
         router.refresh();
       } catch {
-        toast.error("No se pudo resolver la apelacion");
+        toast.error("No se pudo resolver la apelación");
       }
     });
   };
@@ -236,7 +236,7 @@ export default function CasoDelServicioPanel({
         title={`Caso del servicio ${codigoServicio(servicio.id)}`}
         description={
           total === 1
-            ? "Lo unico que se puso sobre este servicio"
+            ? "Lo único que se puso sobre este servicio"
             : `Los ${total} reportes y calificaciones de este servicio, juntos para poder compararlos`
         }
         actions={
@@ -479,7 +479,7 @@ export default function CasoDelServicioPanel({
 
                   {report.resolution ? (
                     <p className="text-[11.5px] leading-relaxed text-zinc-600">
-                      {`Resolucion: ${report.resolution}`}
+                      {`Resolución: ${report.resolution}`}
                     </p>
                   ) : null}
                 </div>
@@ -562,8 +562,8 @@ export default function CasoDelServicioPanel({
                       <Star className="h-3.5 w-3.5 text-[#8B7635]" />
                     )}
                     {huboApelacion
-                      ? "Apelacion de calificacion"
-                      : "Calificacion"}
+                      ? "Apelación de calificación"
+                      : "Calificación"}
                   </span>
                   <StatusBadge tone={rating.stars <= 2 ? "red" : "gold"}>
                     {`${rating.stars} de 5`}
@@ -576,10 +576,10 @@ export default function CasoDelServicioPanel({
 
                 <h3 className="font-heading text-[16px] font-semibold text-white">
                   {apelacionAbierta
-                    ? "Pide anular la calificacion"
+                    ? "Pide anular la calificación"
                     : huboApelacion
-                      ? "Apelacion ya resuelta"
-                      : "Sin apelacion"}
+                      ? "Apelación ya resuelta"
+                      : "Sin apelación"}
                 </h3>
 
                 <div className="flex flex-1 flex-col gap-2.5">
@@ -605,9 +605,9 @@ export default function CasoDelServicioPanel({
                     {apelacionAbierta
                       ? "Sin resolver"
                       : rating.appealStatus === "overturned"
-                        ? "Calificacion anulada"
+                        ? "Calificación anulada"
                         : rating.appealStatus === "upheld"
-                          ? "Calificacion confirmada"
+                          ? "Calificación confirmada"
                           : huboApelacion
                             ? "Resuelta"
                             : "Sin apelar"}

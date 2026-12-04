@@ -85,12 +85,12 @@ const ESTADO_TONE: Record<ConductReport["status"], BadgeTone> = {
 
 const ESTADO_LABEL: Record<ConductReport["status"], string> = {
   nuevo: "Nuevo",
-  en_revision: "En revision",
+  en_revision: "En revisión",
   cerrado: "Cerrado",
 };
 
 const SANCION_LABEL: Record<DisciplinarySanction["type"], string> = {
-  suspension: "Suspension",
+  suspension: "Suspensión",
   permanent_ban: "Baneo permanente",
   fine: "Multa economica",
 };
@@ -583,7 +583,7 @@ export default function DisciplinaClient({
           startsAt: inicio.toISOString(),
           endsAt: fin.toISOString(),
         }));
-        toast.success("Suspension programada");
+        toast.success("Suspensión programada");
         setCustomSuspensionDossier(null);
         setCustomStartsAt("");
         setCustomEndsAt("");
@@ -593,7 +593,7 @@ export default function DisciplinaClient({
         toast.error(
           error instanceof Error
             ? error.message
-            : "No se pudo programar la suspension",
+            : "No se pudo programar la suspensión",
         );
       }
     });
@@ -609,14 +609,14 @@ export default function DisciplinaClient({
         setAppeals((prev) => prev.filter((item) => item.id !== appeal.id));
         toast.success(
           decision === "upheld"
-            ? "Calificacion confirmada"
-            : "Calificacion anulada",
+            ? "Calificación confirmada"
+            : "Calificación anulada",
         );
       } catch (error) {
         toast.error(
           error instanceof Error
             ? error.message
-            : "No se pudo resolver la apelacion",
+            : "No se pudo resolver la apelación",
         );
       }
     });
@@ -669,7 +669,7 @@ export default function DisciplinaClient({
           value={appeals.length}
           footnote={
             appeals.length
-              ? "Pendientes de resolucion"
+              ? "Pendientes de resolución"
               : "Sin apelaciones pendientes"
           }
         />
@@ -703,7 +703,7 @@ export default function DisciplinaClient({
 
                 {appeal.appealReason ? (
                   <p className="mt-1 text-[13px] text-zinc-300">
-                    {`Motivo de la apelacion: ${appeal.appealReason}`}
+                    {`Motivo de la apelación: ${appeal.appealReason}`}
                   </p>
                 ) : null}
 
@@ -970,7 +970,7 @@ export default function DisciplinaClient({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Panel
           title="Sanciones disciplinarias"
-          subtitle="sanciones_disciplinarias - vigencia y revocacion"
+          subtitle="sanciones_disciplinarias - vigencia y revocación"
           flush
         >
           <ErpTable>
@@ -1052,7 +1052,7 @@ export default function DisciplinaClient({
 
         <Panel
           title="Motivos mas frecuentes"
-          subtitle={`ultimos ${VENTANA_MOTIVOS} dias`}
+          subtitle={`últimos ${VENTANA_MOTIVOS} días`}
         >
           {motivos.length === 0 ? (
             <p className="text-[13px] text-zinc-500">
@@ -1249,7 +1249,7 @@ export default function DisciplinaClient({
         isOpen={!!bloqueo}
         title="Bloquear a este cliente"
         description="Deja de poder escribir a las modelos. Explica por que, que es lo que queda en su expediente."
-        placeholder="Ej: pidio algo prohibido por el reglamento y el bot corto la conversacion..."
+        placeholder="Ej: pidio algo prohibido por el reglamento y el bot corto la conversación..."
         labelConfirm="Bloquear cliente"
         variant="red"
         minLength={3}
@@ -1295,7 +1295,7 @@ export default function DisciplinaClient({
             : "Aplicar baneo permanente"
         }
         description="Ingresa el motivo que justificará esta sanción en el expediente."
-        placeholder="Ej: Falta reiterada en el protocolo de atencion y quejas formales de clientes..."
+        placeholder="Ej: Falta reiterada en el protocolo de atención y quejas formales de clientes..."
         labelConfirm="Confirmar sanción"
         variant="red"
         minLength={3}
@@ -1309,8 +1309,8 @@ export default function DisciplinaClient({
         isOpen={!!revokeData}
         title="Revocar sanción disciplinaria"
         description="Ingresa el motivo por el cual se revoca la sanción; queda registrado en el expediente."
-        placeholder="Ej: Cumplimiento de compromisos acordados o aclaracion de malentendido..."
-        labelConfirm="Confirmar revocacion"
+        placeholder="Ej: Cumplimiento de compromisos acordados o aclaración de malentendido..."
+        labelConfirm="Confirmar revocación"
         variant="emerald"
         minLength={3}
         maxLength={1000}
@@ -1432,7 +1432,7 @@ export default function DisciplinaClient({
                 rows={3}
                 value={customReason}
                 onChange={(event) => setCustomReason(event.target.value)}
-                placeholder="Ej: Suspension por acuerdo mutuo hasta evaluacion..."
+                placeholder="Ej: Suspensión por acuerdo mutuo hasta evaluación..."
                 className="w-full rounded-xl border border-zinc-800 bg-black px-3.5 py-2.5 text-[13px] text-zinc-200 outline-none placeholder:text-zinc-500 focus:border-[#C5A55A]"
               />
             </label>
@@ -1458,7 +1458,7 @@ export default function DisciplinaClient({
                 onClick={handleConfirmCustomSuspension}
                 className="rounded-xl border border-red-400/25 bg-red-400/[0.08] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.05em] text-red-400 transition-colors hover:bg-red-400/20 disabled:opacity-40"
               >
-                {pending ? "Guardando..." : "Aplicar suspension"}
+                {pending ? "Guardando..." : "Aplicar suspensión"}
               </button>
             </div>
           </div>

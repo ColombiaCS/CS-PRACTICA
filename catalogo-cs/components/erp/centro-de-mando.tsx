@@ -172,7 +172,7 @@ export function bloquesDeCentroDeMando({
   const contadores: BloqueTablero[] = [
     {
       id: "contadores-operacion",
-      titulo: "Contadores de la operacion",
+      titulo: "Contadores de la operación",
       anchoCompleto: true,
       contenido: (
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-800/60 sm:grid-cols-4">
@@ -215,10 +215,10 @@ export function bloquesDeCentroDeMando({
   const ahora: BloqueTablero[] = [
     {
       id: "operacion-en-vivo",
-      titulo: "Operacion en vivo",
+      titulo: "Operación en vivo",
       contenido: (
         <Panel
-          title="Operacion en vivo"
+          title="Operación en vivo"
           subtitle={`${activeServices.length} ${
             activeServices.length === 1
               ? "servicio en curso o agendado"
@@ -383,7 +383,7 @@ export function bloquesDeCentroDeMando({
               ? `Promedio diario: ${formatCurrency(
                   metrics.revenueWeek / diasTranscurridosDeLaSemana(),
                 )}`
-              : "Sin facturacion en la semana"
+              : "Sin facturación en la semana"
           }
         />
       ),

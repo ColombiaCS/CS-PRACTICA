@@ -103,7 +103,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "Operacion",
+    title: "Operación",
     items: [
       {
         label: "Historial semanal",

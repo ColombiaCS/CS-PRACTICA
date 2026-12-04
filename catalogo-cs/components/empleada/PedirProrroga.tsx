@@ -44,7 +44,7 @@ export default function PedirProrroga({
       }
       toast.success(
         resultado.restantes === 0
-          ? "Diez minutos mas. Era la ultima."
+          ? "Diez minutos más. Era la última."
           : `Diez minutos mas. Te quedan ${resultado.restantes}.`,
       );
       setConfirmando(false);
@@ -70,7 +70,7 @@ export default function PedirProrroga({
       <p className="mb-3 text-center text-[11px] leading-relaxed text-gray-400">
         Se avisa al chofer de que la espera se alarga.{" "}
         {restantes === 1
-          ? "Es la ultima que te queda."
+          ? "Es la última que te queda."
           : `Te quedan ${restantes} de 3.`}
       </p>
       <div className="grid grid-cols-2 gap-2">

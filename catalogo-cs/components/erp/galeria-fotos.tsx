@@ -34,7 +34,7 @@ const ETIQUETA: Record<PhotoGallery, string> = {
 };
 
 const DESCRIPCION: Record<PhotoGallery, string> = {
-  publica: "Se muestran en el catalogo de la web",
+  publica: "Se muestran en el catálogo de la web",
   exclusiva: "Se comparten por el chat solo a clientes con membresia",
 };
 
@@ -178,7 +178,7 @@ export default function GaleriaFotos({
         toast.success(
           destino === "exclusiva"
             ? "Foto movida a exclusivas"
-            : "Foto publicada en el catalogo",
+            : "Foto publicada en el catálogo",
         );
       } catch (err: any) {
         toast.error(err.message || "No se pudo mover la foto");
@@ -193,7 +193,7 @@ export default function GaleriaFotos({
           title={`Borrar una foto de ${nombre}`}
           description={
             activa === "publica"
-              ? "Sale del catalogo publico y se borra el archivo. No se puede deshacer."
+              ? "Sale del catálogo público y se borra el archivo. No se puede deshacer."
               : "Sale de las fotos exclusivas y se borra el archivo. No se puede deshacer."
           }
           labelConfirm="Si, borrar"
@@ -252,7 +252,7 @@ export default function GaleriaFotos({
         ) : fotos.length === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500">
             {activa === "publica"
-              ? "Esta modelo no tiene fotos en el catalogo."
+              ? "Esta modelo no tiene fotos en el catálogo."
               : "Esta modelo no tiene fotos exclusivas."}
           </p>
         ) : (
@@ -309,7 +309,7 @@ export default function GaleriaFotos({
                     disabled={ocupado || index === fotos.length - 1}
                     onClick={() => mover(index, 1)}
                     className="flex items-center justify-center rounded-[9px] border border-zinc-800 py-1.5 text-zinc-400 transition-colors hover:text-white disabled:opacity-30"
-                    title="Mover despues"
+                    title="Mover después"
                   >
                     <ArrowRight className="h-3 w-3" />
                   </button>

@@ -162,7 +162,7 @@ export default function JefesDashboard({
           <ConfirmDialog
             key="confirm-delete"
             title={`Eliminar a "${confirmDelete.email}"`}
-            description="Esta accion es permanente. El jefe de area perdera acceso de inmediato al panel de gestion."
+            description="Esta acción es permanente. El jefe de área perderá acceso de inmediato al panel de gestión."
             labelConfirm="Si, eliminar"
             onConfirm={() => handleDeleteJefe(confirmDelete)}
             onCancel={() => setConfirmDelete(null)}
@@ -221,7 +221,7 @@ export default function JefesDashboard({
                 </div>
 
                 <InputField
-                  label="Correo Electronico"
+                  label="Correo Electrónico"
                   type="email"
                   required
                   value={email}
@@ -283,7 +283,7 @@ export default function JefesDashboard({
                 )}
 
                 <InputField
-                  label={editingJefe ? "Contrasena (opcional)" : "Contrasena"}
+                  label={editingJefe ? "Contraseña (opcional)" : "Contraseña"}
                   type="password"
                   autoComplete="new-password"
                   required={!editingJefe}

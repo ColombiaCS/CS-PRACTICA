@@ -69,7 +69,7 @@ export function tiempoEsperando(iso: string | null | undefined): string | null {
   if (horas < 24) return `hace ${horas} h`;
 
   const dias = Math.floor(horas / 24);
-  return dias === 1 ? "hace 1 dia" : `hace ${dias} dias`;
+  return dias === 1 ? "hace 1 día" : `hace ${dias} días`;
 }
 
 /**
@@ -179,8 +179,8 @@ export function asuntosPendientes({
       area: "dinero",
       titulo:
         metrics.pendingReceipts === 1
-          ? "Un comprobante espera validacion"
-          : `${metrics.pendingReceipts} comprobantes esperan validacion`,
+          ? "Un comprobante espera validación"
+          : `${metrics.pendingReceipts} comprobantes esperan validación`,
       detalle: "El pago no cuenta como recibido hasta que se verifica",
       href: "/admin/evidence",
       accion: "Revisar",
@@ -258,9 +258,9 @@ export function asuntosPendientes({
       area: "disciplina",
       titulo:
         metrics.recentNegativeRatings === 1
-          ? "Una calificacion negativa reciente sin revisar"
+          ? "Una calificación negativa reciente sin revisar"
           : `${metrics.recentNegativeRatings} calificaciones negativas recientes`,
-      detalle: "Conviene mirar la interaccion antes de que escale",
+      detalle: "Conviene mirar la interacción antes de que escale",
       href: "/admin/reports",
       accion: "Revisar",
       desde: null,
@@ -283,7 +283,7 @@ export function asuntosPendientes({
           : `${metrics.activeSanctions} sanciones vigentes en curso`,
       detalle:
         metrics.pendingAppeals > 0
-          ? `${metrics.pendingAppeals} de ellas en apelacion`
+          ? `${metrics.pendingAppeals} de ellas en apelación`
           : "Sin apelaciones abiertas",
       href: "/admin/reports",
       accion: "Ver",

@@ -1008,11 +1008,11 @@ function DestinoDelServicio({ service }: { service: Service }) {
   async function copiar() {
     try {
       await navigator.clipboard.writeText(paraCopiar);
-      toast.success("Ubicacion copiada");
+      toast.success("Ubicación copiada");
     } catch {
       // Sin permiso de portapapeles --o fuera de https-- no hay nada que hacer
       // desde aqui, pero el jefe tiene que enterarse de que no se copio.
-      toast.error("No se pudo copiar la ubicacion");
+      toast.error("No se pudo copiar la ubicación");
     }
   }
 
@@ -1025,7 +1025,7 @@ function DestinoDelServicio({ service }: { service: Service }) {
             Destino
           </p>
           <p className="mt-1 text-sm font-semibold text-zinc-200">
-            {nombre || "Ubicacion compartida por el cliente"}
+            {nombre || "Ubicación compartida por el cliente"}
             {service.habitacion && (
               <span className="ml-2 font-normal text-zinc-400">{`Hab. ${service.habitacion}`}</span>
             )}

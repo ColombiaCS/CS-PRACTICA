@@ -74,7 +74,7 @@ export default function ApelarCalificacion({
         toast.error(resultado.error);
         return;
       }
-      toast.success("Apelacion enviada. La va a revisar un jefe.");
+      toast.success("Apelación enviada. La va a revisar un jefe.");
       setAbierta(null);
       setMotivo("");
       await releer();

@@ -106,7 +106,7 @@ export default function FotosClient({
         await deletePhotoSubmission(submission.id);
         setBorradas((prev) => new Set(prev).add(submission.id));
         setPorBorrar(null);
-        toast.success("Foto borrada y retirada del catalogo");
+        toast.success("Foto borrada y retirada del catálogo");
       } catch (error) {
         toast.error(
           error instanceof Error
@@ -158,10 +158,10 @@ export default function FotosClient({
             title={`Borrar la foto de "${nombreDe(porBorrar)}"`}
             description={
               porBorrar.estado === "aprobada_publica"
-                ? "La foto se retirara del catalogo publico y se borrara el archivo. No se puede deshacer."
+                ? "La foto se retirará del catálogo público y se borrará el archivo. No se puede deshacer."
                 : porBorrar.estado === "aprobada_privada"
-                  ? "La foto se retirara de las fotos exclusivas y se borrara el archivo. No se puede deshacer."
-                  : "Se borrara el registro de la revision y el archivo. No se puede deshacer."
+                  ? "La foto se retirará de las fotos exclusivas y se borrará el archivo. No se puede deshacer."
+                  : "Se borrará el registro de la revisión y el archivo. No se puede deshacer."
             }
             labelConfirm="Si, borrar"
             onConfirm={() => borrar(porBorrar)}
@@ -193,12 +193,12 @@ export default function FotosClient({
 
       <ErpPageHeader
         title="Fotos y Contenido"
-        description="Aprobacion de fotos exclusivas, de catalogo y contenido semanal"
+        description="Aprobación de fotos exclusivas, de catálogo y contenido semanal"
       />
 
       <KpiGrid columns={4}>
         <KpiCard
-          label="Pendientes de revision"
+          label="Pendientes de revisión"
           icon={ImageIcon}
           value={pendientes.length}
           footnote={`${conteos.modelos} ${
@@ -209,7 +209,7 @@ export default function FotosClient({
           label="Aprobadas como publicas"
           icon={Check}
           value={conteos.publicas}
-          footnote="Visibles en el catalogo"
+          footnote="Visibles en el catálogo"
         />
         <KpiCard
           label="Aprobadas como exclusivas"
@@ -226,13 +226,13 @@ export default function FotosClient({
       </KpiGrid>
 
       <Panel
-        title="Cola de revision"
+        title="Cola de revisión"
         subtitle="fotos_semanales con estado pendiente"
         action={
           <StatusBadge tone={pendientes.length > 0 ? "amber" : "green"}>
             {pendientes.length > 0
               ? `${pendientes.length} por revisar`
-              : "Cola al dia"}
+              : "Cola al día"}
           </StatusBadge>
         }
       >
@@ -380,7 +380,7 @@ export default function FotosClient({
                       aria-busy={pending}
                       onClick={() => setPorBorrar(submission)}
                       className="inline-flex items-center gap-1.5 rounded-[9px] border border-red-400/25 bg-red-400/[0.08] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-red-400 transition-colors hover:bg-red-400/20 disabled:opacity-50"
-                      title="Borrar la foto y retirarla del catalogo"
+                      title="Borrar la foto y retirarla del catálogo"
                     >
                       <Trash2 className="h-3 w-3 shrink-0" />
                       Borrar

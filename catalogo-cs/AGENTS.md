@@ -15,8 +15,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## Tipografia
 
-- **Titulos y encabezados:** Cormorant Garamond (serif, elegante). Pesos: 300, 400, 500, 600, 700.
-- **Cuerpo de texto, etiquetas, botones:** Inter (sans-serif, limpia). Pesos: 300, 400, 500, 600, 700.
+- **Titulos y encabezados:** Cinzel (serif, elegante), token `font-heading`. Pesos: 400, 500, 600, 700.
+- **Cuerpo de texto, etiquetas, botones:** Montserrat (sans-serif, limpia), token `font-body`. Pesos: 300, 400, 500, 600, 700.
+- **Origen:** las dos se cargan con `next/font` en `app/layout.tsx` y llegan a Tailwind por `--font-heading` y `--font-body` en `app/globals.css`. Para cambiar de familia se tocan esos dos archivos, no los componentes. (Cormorant Garamond e Inter fueron la regla original; en el producto nunca se cargaron y la decision de dic. 2026 fue dejar lo que ya se ve.)
 - **Consistencia absoluta:** Nunca usar fuentes del sistema por defecto. Siempre usar las fuentes definidas.
 
 ## Paleta de Colores

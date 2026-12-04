@@ -108,4 +108,5 @@ export const ADVISORY_LOCKS = {
   groupHoldRelease: 811_022,
   serviceExtensionCheck: 811_023,
   returnTransportReminders: 811_024,
+  tripDispatchRetry: 811_025,
 } as const;

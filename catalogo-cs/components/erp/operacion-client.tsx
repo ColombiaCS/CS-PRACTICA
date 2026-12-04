@@ -446,7 +446,7 @@ export default function OperacionClient({
           footnote={`${delRango.length} en el rango`}
         />
         <KpiCard
-          label="Duracion promedio"
+          label="Duración promedio"
           icon={Clock}
           value={
             kpis.cerrados
@@ -504,9 +504,9 @@ export default function OperacionClient({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Panel
           title={
-            rango === "hoy" ? "Servicios del dia" : "Servicios de la semana"
+            rango === "hoy" ? "Servicios del día" : "Servicios de la semana"
           }
-          subtitle="servicios - el codigo abre la ficha, la fila abre la gestion"
+          subtitle="servicios - el código abre la ficha, la fila abre la gestión"
           flush
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -732,7 +732,7 @@ export default function OperacionClient({
           </Panel>
 
           <Panel
-            title="Ultimos eventos"
+            title="Últimos eventos"
             subtitle="derivado de las marcas de tiempo de cada servicio"
           >
             {eventos.length === 0 ? (

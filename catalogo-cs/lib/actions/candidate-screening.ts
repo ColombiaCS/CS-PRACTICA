@@ -91,7 +91,7 @@ export async function createCandidateScreening(data: {
     });
     revalidatePath("/admin/candidatas");
     return screening;
-  }, "No se pudo crear la evaluacion.");
+  }, "No se pudo crear la evaluación.");
 }
 
 export async function promoteCandidateScreening(

@@ -116,6 +116,29 @@ describe('ServicesService.create', () => {
       expect.objectContaining({ iaActiva: true }),
     );
   });
+  it('guarda el nombre y la direccion del motel del sistema que eligio el panel', async () => {
+    const moteles = [
+      { id: 'motel-1', name: 'Motel Majestic', address: 'Av. Central 10' },
+    ];
+    const activeLocations = jest.fn().mockResolvedValue(moteles);
+    Object.assign(service, { transportOperations: { activeLocations } });
+
+    await service.create({
+      empleadaId: 'employee',
+      jefeId: 'boss',
+      clienteId: 'client',
+      presetLocationId: 'motel-1',
+    });
+
+    expect(manager.create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        locationNameSnapshot: 'Motel Majestic',
+        locationAddressSnapshot: 'Av. Central 10',
+      }),
+    );
+  });
+
   describe('quien es el cliente (SRV-09)', () => {
     it('rechaza un servicio sin cliente, sin nombre y sin notas', async () => {
       await expect(

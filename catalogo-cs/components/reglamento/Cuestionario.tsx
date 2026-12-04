@@ -19,7 +19,8 @@ type Resultado = Extract<AvanceDelCuestionario, { completado: true }>;
 
 /**
  * Una pregunta por pantalla. El servidor lleva el intento: si la persona
- * recarga o cierra, "Continuar" retoma donde iba.
+ * recarga o cierra, vuelve a la portada con "Tienes un intento a medias." y
+ * "Continuar" retoma donde iba.
  */
 export default function Cuestionario({
   cuestionario,
@@ -28,8 +29,13 @@ export default function Cuestionario({
   cuestionario: DatosDelCuestionario;
   puntajeMinimo: number;
 }) {
+  /*
+   * Un intento a medias no abre directo en la pregunta: primero se avisa
+   * ("Tienes un intento a medias.") y la persona decide continuar. La pregunta
+   * pendiente viaja con la pagina y se retoma sin otra peticion.
+   */
   const [pregunta, setPregunta] = useState<PreguntaDelCuestionario | null>(
-    cuestionario.pregunta,
+    null,
   );
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +49,11 @@ export default function Cuestionario({
       setResultado(null);
       setPregunta(avance.pregunta);
     }
+  }
+
+  function continuar() {
+    if (cuestionario.pregunta) setPregunta(cuestionario.pregunta);
+    else empezar();
   }
 
   function empezar() {
@@ -98,7 +109,9 @@ export default function Cuestionario({
             cuestionario={cuestionario}
             puntajeMinimo={puntajeMinimo}
             pendiente={pendiente}
-            onEmpezar={empezar}
+            onEmpezar={
+              estadoVisible(cuestionario) === "en_curso" ? continuar : empezar
+            }
           />
         )}
       </div>

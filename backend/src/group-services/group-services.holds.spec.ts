@@ -30,6 +30,7 @@ describe('GroupServicesService.releaseExpiredHolds', () => {
         .fn()
         .mockResolvedValue({ id: 'serv-1', estado: 'pendiente', totalPaid: 0 }),
       update: jest.fn().mockResolvedValue(undefined),
+      query: jest.fn().mockResolvedValue([]),
       save: jest.fn((_entidad: unknown, valor: object) =>
         Promise.resolve(valor),
       ),

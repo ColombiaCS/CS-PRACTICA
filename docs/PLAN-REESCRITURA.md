@@ -2207,3 +2207,33 @@ Pendiente de decision de producto:
 - UI-04: `app/layout.tsx` carga solo Cinzel (400 a 700) y Montserrat (300 a 700) con `next/font`; Cormorant Garamond aparece unicamente como fallback de `--font-heading` (no se carga, asi que cae a la serif del sistema) e Inter no se carga en ningun sitio. Casi todo pasa por los tokens `font-heading` (90 archivos) y `font-body` (8): cambiar de familia es un cambio de dos lineas en `layout.tsx` y `globals.css`, sin tocar componentes; hay ademas 11 archivos con `font-serif` y 5 con `font-sans` que usan la pila por defecto de Tailwind. Recomendacion: dejar Cinzel y Montserrat (es lo que ve el producto hoy y lo que carga el catalogo) y actualizar `catalogo-cs/AGENTS.md` para que la regla diga lo real; si se prefiere cumplir la regla escrita, cargar Cormorant Garamond e Inter en `layout.tsx` y apuntar los dos tokens, y revisar los 16 usos de `font-serif`/`font-sans`.
 - REGL-04: sigue como decision de UX (ver el cierre anterior). Retomar directo en la pregunta es lo implementado; no se cambio.
 - CHO-14 (aviso en pantalla del jefe cuando falta ubicacion del cliente) y el reintento de SSE de una pestaña de chofer con otra sesion abierta: fuera de esta ronda.
+
+## Cierre de la ronda final del QA (R1 a R6, 3 de diciembre de 2026)
+
+Decisiones de producto tomadas con la recomendacion indicada: UI-04 se queda con Cinzel y Montserrat, REGL-04 muestra el aviso antes de continuar y el total grupal se arregla en la base.
+
+Total grupal (pendiente de decision en el cierre Z4):
+
+- Migracion `1900000000015-TotalGrupalPorParticipantes`: `calcular_total_servicio` conserva `total_base` en los servicios `grupal` (lo escribe `actualizar_total_participantes` como suma de `confirmed_subtotal`) y recalcula `pending_balance` como `total_final - total_paid`; el individual sigue igual y con saldo 0. El descuento del cliente y el snapshot del importe pactado se conservan. La misma migracion repara los grupos abiertos (`pendiente`, `agendado`, `en_curso`) reescribiendo la base con la suma viva de participantes; lo finalizado o cancelado no se toca. Antes de esto el saldo de un grupo nunca bajaba al registrar un pago, porque la redefinicion de 1810000900000 dejo de calcularlo.
+- `GroupServicesService.guardarServicio` sustituye los 9 `manager.save(Servicios, service)` posteriores a mutar participantes: relee `total_base`, `total_extras`, `total_final`, `total_paid` y `pending_balance` antes de guardar para que TypeORM no devuelva la copia vieja a la fila. Consecuencia buscada: un grupo por transferencia con saldo pendiente ahora si lo bloquea (cambiar horas, iniciar), como ya decia el codigo.
+- Pruebas: `backend/test/total-grupal.e2e-spec.ts` (base como suma, cambio de duracion, pago aprobado baja el saldo, individual intacto) contra Postgres real; `group-services.guardar-servicio.spec.ts`.
+
+P3 de la ronda final:
+
+- Destino del servicio manual: `ServicesService.create` completa `locationNameSnapshot` y `locationAddressSnapshot` con el motel del sistema elegido; los paneles dejan de decir "Ubicacion compartida por el cliente".
+- Aviso nativo en ingles: `ExternalTransportSheet` usa `noValidate`; validan los mensajes en español de `submit`.
+- Tildes: barrido sobre literales visibles de `catalogo-cs` (acciones, ubicacion, validacion, etc. mas una lista de palabras frecuentes) con un script de una sola vez; no toca identificadores, claves, rutas ni clases. Quedan textos sin tilde que el barrido no reconoce (palabras fuera de su lista).
+- Validacion: `mensajes-de-validacion.ts` traduce nombres de campo frecuentes (reason a motivo, amount a monto, email a correo, etc.) y, si falla el tipo del valor, no arrastra los mensajes de largo ni de formato.
+- Monto de `/jefe/caja`: se limpia tras un abono exitoso y se conserva si falla.
+- Peso del HTML: `JefeOperationsSectionPage` solo pide lo que pinta cada seccion (caja y equipo ya no cargan los 200 servicios) y `lib/aligerar-servicios.ts` quita de cada servicio lo que ningun componente lee (ficha completa de la empleada, pasajeros, contadores del chofer, JSON de la IA de los comprobantes). Medido contra la pila local en `next dev`: `/jefe/caja` 347 KB a 99 KB, `/jefe/equipo` 342 KB a 92 KB, `/jefe/servicios` 724 KB a 699 KB. En servicios pesa sobre todo la nota sintetica de 100 KB del QA (sale mas de una vez en el HTML); con notas dentro del tope de entrada (2000) no aplica. No se recorto la nota porque el dialogo de edicion de un pendiente la reescribe.
+- Reparto sin choferes: `1900000000016-ReintentoDeRepartoDeViajes` agrega `reparto_reintentos` y `reparto_ultimo_intento_at` a `viajes`. `dispatchViaje` cuenta cada intento sin chofer; `sweepUnassignedDispatches` (cada 60 s bajo `withAdvisoryLock` con `ADVISORY_LOCKS.tripDispatchRetry`) reintenta los viajes `notificado` sin chofer cada 2 minutos hasta 5 intentos. El primer fallo avisa al jefe como antes; los intermedios son silenciosos; al agotar los 5 llega el aviso propio "Viaje sin chofer" (push y evento `no_drivers_available`). Al ofrecer el viaje a un chofer la cuenta vuelve a cero. Prueba: `backend/test/reparto-reintentos.e2e-spec.ts`. No se reintentan los viajes sin ubicacion de empleada o cliente (no se arreglan solos).
+
+UI-04: `catalogo-cs/AGENTS.md` y `CLAUDE.md` dicen ahora Cinzel (`font-heading`) y Montserrat (`font-body`). No se toco el codigo.
+
+REGL-04: `Cuestionario` ya no abre directo en la pregunta cuando hay un intento en curso: muestra "Tienes un intento a medias." con "Continuar", que retoma la pregunta pendiente sin otra peticion. Prueba: `components/reglamento/Cuestionario.spec.tsx`.
+
+Pendiente:
+
+- Repetir en navegador los casos tocados (REGL-04, motel del sistema en un servicio manual, formulario del Uber, `/jefe/caja`, peso del HTML en el build de produccion). Las cifras de HTML son de `next dev`, no de produccion.
+- CHO-14 (aviso en pantalla del jefe por falta de ubicacion del cliente) sigue fuera.
+- ADM-33 y UI-02: los marcadores de `/admin/alerts` y `/admin/catalog` y el titulo del panel ya llevan tilde; falta confirmarlo en navegador.

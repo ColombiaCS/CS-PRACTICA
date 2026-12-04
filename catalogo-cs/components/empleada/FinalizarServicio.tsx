@@ -59,7 +59,7 @@ export default function FinalizarServicio({
 
         <dl className="space-y-1 text-xs text-gray-300">
           <div className="flex justify-between gap-3">
-            <dt className="text-gray-400">Duracion real</dt>
+            <dt className="text-gray-400">Duración real</dt>
             <dd>{resumen.duracion}</dd>
           </div>
 
@@ -71,7 +71,7 @@ export default function FinalizarServicio({
           ) : null}
 
           <div className="flex justify-between gap-3">
-            <dt className="text-gray-400">Metodo de pago</dt>
+            <dt className="text-gray-400">Método de pago</dt>
             <dd className="uppercase">{resumen.metodoPago}</dd>
           </div>
 
@@ -85,7 +85,7 @@ export default function FinalizarServicio({
 
         <p className="text-[11px] text-gray-400">
           {resumen.tieneServicioSiguiente
-            ? "Tienes otro servicio agendado a continuacion."
+            ? "Tienes otro servicio agendado a continuación."
             : "Tu jefe ya esta cuadrando tu viaje de regreso."}
         </p>
       </div>

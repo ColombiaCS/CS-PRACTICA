@@ -40,7 +40,7 @@ interface RouteErrorProps {
 export function RouteError({
   error,
   reset,
-  title = "No pudimos cargar esta seccion",
+  title = "No pudimos cargar esta sección",
 }: RouteErrorProps) {
   return (
     <div className="flex min-h-[50vh] w-full flex-col items-center justify-center gap-5 px-6 text-center">

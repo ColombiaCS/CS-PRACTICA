@@ -140,7 +140,7 @@ export default function AgregarExtra({
       </p>
 
       {extras === null ? (
-        <p className="text-xs text-gray-400">Cargando tu catalogo</p>
+        <p className="text-xs text-gray-400">Cargando tu catálogo</p>
       ) : (
         <>
           {/*

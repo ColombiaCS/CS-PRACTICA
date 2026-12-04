@@ -144,7 +144,7 @@ export default function DriverSettlementsClient({
     <div className="flex flex-col gap-6">
       <ErpPageHeader
         title="Cortes de Choferes"
-        description={`Liquidacion de transporte interno - semana del ${startDate} al ${endDate}`}
+        description={`Liquidación de transporte interno - semana del ${startDate} al ${endDate}`}
       />
 
       <KpiGrid columns={4}>
@@ -173,7 +173,7 @@ export default function DriverSettlementsClient({
           footnote={
             totales.pendientes > 0
               ? "Pendientes de marcar como pagados"
-              : "Todos los cortes estan cerrados"
+              : "Todos los cortes están cerrados"
           }
         />
       </KpiGrid>

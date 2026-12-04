@@ -7,7 +7,7 @@
 export const DAY_LABELS = ["Dom", "Lun", "Mar", "Mie", "Jue", "Vie", "Sab"];
 
 export function formatDays(daysOfWeek: number[]) {
-  if (daysOfWeek.length === 7) return "Todos los dias";
+  if (daysOfWeek.length === 7) return "Todos los días";
   return daysOfWeek
     .toSorted((a, b) => (a || 7) - (b || 7))
     .map((day) => DAY_LABELS[day])

@@ -209,8 +209,9 @@ Definidas en `catalogo-cs/AGENTS.md` (cargado por `catalogo-cs/CLAUDE.md`):
 
 - **Cero emojis**, en cualquier texto, comentario o mensaje. Innegociable.
 - Tono sofisticado y profesional; interfaz íntegramente en español.
-- Tipografía: Cormorant Garamond para títulos, Inter para el resto. Nunca
-  fuentes del sistema.
+- Tipografía: Cinzel para títulos (`font-heading`) y Montserrat para el resto
+  (`font-body`), cargadas con `next/font` en `app/layout.tsx`. Nunca fuentes
+  del sistema.
 - Paleta: negro (#000000, #050505, #0A0A0A), dorado (#C5A55A, #D4AF37, #E8D5A3,
   #8B7635), acentos zinc. Nunca fondo blanco.
 - Mobile-first, scroll natural (sin snap-scroll).

@@ -116,7 +116,7 @@ export default function OnboardingClient({
       { label: "Candidatas registradas", valor: total },
       { label: "Cuestionario iniciado", valor: iniciadas },
       { label: "Cuestionario completado", valor: completadas },
-      { label: "Vinculadas al catalogo", valor: vinculadas },
+      { label: "Vinculadas al catálogo", valor: vinculadas },
     ].map((etapa) => ({
       ...etapa,
       proporcion: porcentaje(etapa.valor, total),
@@ -198,7 +198,7 @@ export default function OnboardingClient({
     <div className="flex flex-col gap-6">
       <ErpPageHeader
         title="Onboarding"
-        description="Seleccion de candidatas y aprobacion de reglamentos"
+        description="Selección de candidatas y aprobación de reglamentos"
         actions={
           <>
             <Link
@@ -226,7 +226,7 @@ export default function OnboardingClient({
           footnote={`${screenings.length} registradas en total`}
         />
         <KpiCard
-          label="Conversion a vinculada"
+          label="Conversión a vinculada"
           icon={ClipboardCheck}
           value={`${porcentaje(
             screenings.filter((item) => item.promotedEmployeeId).length,
@@ -239,7 +239,7 @@ export default function OnboardingClient({
           }
         />
         <KpiCard
-          label="Tiempo medio de seleccion"
+          label="Tiempo medio de selección"
           icon={Timer}
           value={
             tiempoSeleccion
@@ -268,8 +268,8 @@ export default function OnboardingClient({
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Panel
-          title="Embudo de seleccion"
-          subtitle="candidata_seleccion - proporcion sobre las registradas"
+          title="Embudo de selección"
+          subtitle="candidata_seleccion - proporción sobre las registradas"
         >
           {screenings.length === 0 ? (
             <p className="text-[13px] text-zinc-500">
@@ -314,7 +314,7 @@ export default function OnboardingClient({
                 <Th>Rol</Th>
                 <Th>Reglamento</Th>
                 <Th numeric>Preguntas</Th>
-                <Th numeric>Aprobacion minima</Th>
+                <Th numeric>Aprobación mínima</Th>
                 <Th>Publicado</Th>
               </tr>
             </thead>
@@ -359,7 +359,7 @@ export default function OnboardingClient({
       </div>
 
       <Panel
-        title="Candidatas en seleccion"
+        title="Candidatas en selección"
         subtitle="candidata_seleccion - avance del cuestionario"
         flush
         action={
@@ -398,7 +398,7 @@ export default function OnboardingClient({
               <Th>Registro</Th>
               <Th numeric>Respuestas</Th>
               <Th>Cuestionario</Th>
-              <Th>Vinculacion</Th>
+              <Th>Vinculación</Th>
               <Th />
             </tr>
           </thead>
@@ -420,7 +420,7 @@ export default function OnboardingClient({
                     <Td>
                       <PersonCell
                         name={item.candidateName}
-                        meta={item.candidatePhone ?? "Sin telefono"}
+                        meta={item.candidatePhone ?? "Sin teléfono"}
                         href={`/admin/candidatas/${item.id}`}
                       />
                     </Td>

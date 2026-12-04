@@ -174,7 +174,16 @@ export default function CashDeliveryPanel({
                   const amount = Number(amounts[employeeId]);
                   if (!Number.isFinite(amount) || amount <= 0)
                     return toast.error("Ingresa un monto válido");
-                  run(() => registerJefeCashPayment(employeeId, amount));
+                  run(async () => {
+                    const resultado = await registerJefeCashPayment(
+                      employeeId,
+                      amount,
+                    );
+                    // Si queda el monto, un segundo toque repite el abono.
+                    if (resultado.success)
+                      setAmounts((previo) => ({ ...previo, [employeeId]: "" }));
+                    return resultado;
+                  });
                 }}
                 className="h-12 shrink-0 rounded-xl border border-[#C5A55A] px-4 text-xs font-bold uppercase tracking-wider text-[#C5A55A] transition-colors hover:bg-[#C5A55A] hover:text-black disabled:opacity-50"
               >

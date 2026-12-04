@@ -203,7 +203,7 @@ export async function registrarMiUbicacion(
     return { success: response.ok };
   } catch (error) {
     // Un envio perdido no se avisa: el siguiente lo corrige.
-    console.error("Error al registrar la ubicacion:", error);
+    console.error("Error al registrar la ubicación:", error);
     return { success: false };
   }
 }
@@ -270,10 +270,10 @@ export async function apelarCalificacion(
     }
     return { success: true };
   } catch (error: any) {
-    console.error("Error al apelar la calificacion:", error);
+    console.error("Error al apelar la calificación:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -315,7 +315,7 @@ export async function reportarConducta(
     console.error("Error al reportar:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -358,7 +358,7 @@ export async function reportarEmpleadaDelViaje(input: {
     console.error("Error al reportar a la empleada:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -416,7 +416,7 @@ export async function calificarEmpleada(
       const err = await response.json().catch(() => ({}));
       return {
         success: false,
-        error: err.message || "No se pudo enviar la calificacion",
+        error: err.message || "No se pudo enviar la calificación",
       };
     }
     revalidatePath("/chofer/portal");
@@ -425,7 +425,7 @@ export async function calificarEmpleada(
     console.error("Error al calificar a la empleada:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -489,7 +489,7 @@ export async function responderEncuestaDeViaje(input: {
     console.error("Error al contestar la encuesta de viaje:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }
@@ -548,7 +548,7 @@ export async function responderReporte(
     console.error("Error al responder el reporte:", error);
     return {
       success: false,
-      error: error.message || "Error de conexion con el servidor",
+      error: error.message || "Error de conexión con el servidor",
     };
   }
 }

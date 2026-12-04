@@ -37,11 +37,11 @@ export function getOperationalWeek(reference: Date = new Date()) {
 export function getOperationalDateRange(startDate: string, endDate: string) {
   const boundary = (date: string, time: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      throw new RangeError("El periodo debe usar fechas de calendario validas");
+      throw new RangeError("El período debe usar fechas de calendario válidas");
     }
     const instant = desdeHoraDelNegocio(`${date}T${time}`);
     if (!instant || paraInputDeFechaHora(instant).slice(0, 10) !== date) {
-      throw new RangeError("El periodo debe usar fechas de calendario validas");
+      throw new RangeError("El período debe usar fechas de calendario válidas");
     }
     return instant;
   };

@@ -29,11 +29,11 @@ const ESTADO_ENVIO: Record<
   { etiqueta: string; clase: string }
 > = {
   pendiente: {
-    etiqueta: "En revision",
+    etiqueta: "En revisión",
     clase: "bg-blue-500/15 text-blue-300 border-blue-500/30",
   },
   aprobada_publica: {
-    etiqueta: "En el catalogo",
+    etiqueta: "En el catálogo",
     clase: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
   },
   aprobada_privada: {
@@ -92,15 +92,15 @@ export function AvisoFotosSemanales({
         <div className="min-w-0">
           <p className="text-sm font-semibold text-white">
             {enRevision
-              ? "Tus fotos estan en revision"
-              : "Tus fotos de la semana estan al dia"}
+              ? "Tus fotos están en revisión"
+              : "Tus fotos de la semana están al día"}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-gray-400">
             {enRevision
               ? `${estado.fotosPendientesDeRevision} ${
                   estado.fotosPendientesDeRevision === 1
                     ? "foto esta esperando"
-                    : "fotos estan esperando"
+                    : "fotos están esperando"
                 } la aprobacion de administracion.`
               : "No tienes nada pendiente para el ciclo de esta semana."}
           </p>
@@ -128,7 +128,7 @@ export function AvisoFotosSemanales({
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-gray-400">
             {cerradaSinMulta
-              ? "Era tu semana de gracia. Todavia puedes subir tus fotos para regularizar tu catalogo."
+              ? "Era tu semana de gracia. Todavía puedes subir tus fotos para regularizar tu catálogo."
               : "Esta semana es de gracia: si no subes tus fotos no se cobra multa."}
           </p>
           {onIrAFotos ? (
@@ -170,7 +170,7 @@ export function AvisoFotosSemanales({
           {multada
             ? `Se agotaron los ${estado.maxRecordatorios} recordatorios y se cargo una multa de ${formatCurrency(
                 estado.importeMulta,
-              )} a tu corte. Todavia puedes subirlas para regularizar tu catalogo.`
+              )} a tu corte. Todavía puedes subirlas para regularizar tu catalogo.`
             : restantes > 0
               ? `Llevas ${estado.recordatoriosEnviados} de ${estado.maxRecordatorios} recordatorios. Te ${
                   restantes === 1 ? "queda" : "quedan"

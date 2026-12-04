@@ -11,6 +11,7 @@ function montar(servicio: Record<string, unknown>) {
     save: jest.fn((_e: unknown, v: unknown) => Promise.resolve(v)),
     create: jest.fn((_e: unknown, v: object) => v),
     update: jest.fn(),
+    query: jest.fn().mockResolvedValue([]),
   };
   const instancia = Object.create(
     GroupServicesService.prototype,

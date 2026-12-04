@@ -327,7 +327,7 @@ export default function TransporteClient({
           footnote={`${kpis.ida} de ida - ${kpis.regreso} de regreso`}
         />
         <KpiCard
-          label="Espera media de aceptacion"
+          label="Espera media de aceptación"
           icon={Clock}
           value={
             kpis.espera === null
@@ -439,7 +439,7 @@ export default function TransporteClient({
 
       <Panel
         title="Viajes del rango"
-        subtitle="viajes - estado y confirmacion de tarifa"
+        subtitle="viajes - estado y confirmación de tarifa"
         flush
         action={
           <div className="flex flex-wrap items-center gap-2">
@@ -481,7 +481,7 @@ export default function TransporteClient({
               <Th>Proveedor</Th>
               <Th numeric>Tarifa</Th>
               <Th numeric>Payout</Th>
-              <Th>Confirmacion</Th>
+              <Th>Confirmación</Th>
             </tr>
           </thead>
 

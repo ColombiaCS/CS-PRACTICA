@@ -120,7 +120,7 @@ export async function logoutAction() {
     });
     await applyBackendSetCookies(response);
   } catch (error) {
-    console.error("No se pudo avisar al backend del cierre de sesion:", error);
+    console.error("No se pudo avisar al backend del cierre de sesión:", error);
   }
   const cookieStore = await cookies();
   for (const nombre of [ACCESS_COOKIE, REFRESH_COOKIE, CSRF_COOKIE]) {

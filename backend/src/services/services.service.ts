@@ -15,6 +15,7 @@ import {
   EntityManager,
   In,
   IsNull,
+  LessThan,
   LessThanOrEqual,
   Not,
   Repository,
@@ -100,6 +101,13 @@ const DISPATCHED_TRIP_STATES = ['aceptado', 'en_camino', 'llegado', 'en_curso'];
  */
 /** Cuanto vive una oferta de viaje enviada a un chofer. */
 const DISPATCH_OFFER_TTL_MS = 120_000;
+/**
+ * Reintentos del reparto cuando no hay ningun chofer al alcance (sin ubicacion
+ * reciente, fuera de turno): tantos intentos en total, separados por este
+ * intervalo. Despues de eso el viaje es del jefe, que recibe un aviso aparte.
+ */
+const REPARTO_MAX_INTENTOS = 5;
+const REPARTO_INTERVALO_REINTENTO_MS = 2 * 60_000;
 
 /**
  * Ofertas rechazadas seguidas antes de multar, y el monto.
@@ -803,6 +811,29 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         )
         .then((cargo) => cargo.precio)
         .catch(() => 0);
+    }
+
+    /*
+     * El formulario manda solo el id del motel del sistema; sin su nombre y
+     * direccion en la fila, los paneles lo mostraban como "ubicacion compartida
+     * por el cliente" y el nombre del motel solo quedaba en las notas.
+     */
+    if (
+      createServiceDto.presetLocationId &&
+      !createServiceDto.locationNameSnapshot
+    ) {
+      const lugar = await this.transportOperations
+        .activeLocations()
+        .then((activas) =>
+          activas.find(
+            (candidata) => candidata.id === createServiceDto.presetLocationId,
+          ),
+        )
+        .catch(() => undefined);
+      if (lugar) {
+        createServiceDto.locationNameSnapshot = lugar.name;
+        createServiceDto.locationAddressSnapshot ??= lugar.address;
+      }
     }
 
     const servicioGuardado = await this.reserveNext(createServiceDto);
@@ -3926,6 +3957,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           `Error barriendo ofertas de viaje vencidas: ${describeError(err)}`,
         ),
       );
+      // Cada reintento puede mandar una oferta: sin el lock, dos replicas
+      // ofrecerian el mismo viaje a dos choferes a la vez.
+      void this.ejecutarConLock(
+        ADVISORY_LOCKS.tripDispatchRetry,
+        'reintentando el reparto de viajes sin chofer',
+        () => this.sweepUnassignedDispatches(),
+      );
     }, 60000);
     this.maintenanceInterval.unref?.();
   }
@@ -4186,7 +4224,14 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         viajeId,
       });
       await this.avisarChoferesSinUbicacion(viajeId);
-      await this.notifyNoDriversAvailable(viaje);
+      const intentos = await this.registrarIntentoSinChofer(viajeId);
+      if (intentos >= REPARTO_MAX_INTENTOS) {
+        await this.notifyDispatchRetriesExhausted(viaje, intentos);
+      } else if (intentos <= 1) {
+        // Los reintentos siguientes son silenciosos: el aviso ya salio y
+        // repetirlo en cada ronda llenaba la pantalla del jefe.
+        await this.notifyNoDriversAvailable(viaje);
+      }
       return;
     }
 
@@ -4215,6 +4260,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     viaje.choferId = nearestDriver.id;
     viaje.choferesNotificados = [...notificadosIds, nearestDriver.id];
     viaje.horaNotificacion = new Date();
+    // Con chofer ofrecido, la cuenta de reintentos empieza de nuevo.
+    viaje.repartoReintentos = 0;
+    viaje.repartoUltimoIntentoAt = null;
     await this.viajesRepository.save(viaje);
 
     /*
@@ -4370,6 +4418,91 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       requireInteraction: true,
       relatedEntityId: viaje.id,
       dedupeKey: `boss:no_drivers_available:${viaje.servicioId}:event`,
+    });
+  }
+
+  /**
+   * Suma un intento fallido del reparto y devuelve cuantos lleva el viaje. En
+   * una sola sentencia: el contador vive en la base porque el barrido corre en
+   * mas de una replica.
+   */
+  private async registrarIntentoSinChofer(viajeId: string): Promise<number> {
+    const resultado = await this.viajesRepository
+      .createQueryBuilder()
+      .update(Viajes)
+      .set({
+        repartoReintentos: () => 'reparto_reintentos + 1',
+        repartoUltimoIntentoAt: () => 'now()',
+      })
+      .where('id = :viajeId', { viajeId })
+      .returning('reparto_reintentos')
+      .execute();
+    const filas = resultado.raw as Array<{ reparto_reintentos: number }>;
+    return Number(filas?.[0]?.reparto_reintentos ?? 1);
+  }
+
+  /**
+   * Vuelve a repartir los viajes que se quedaron sin chofer porque en su
+   * momento no habia ninguno al alcance. Solo toca los que ya fallaron una vez
+   * (`reparto_ultimo_intento_at` no nulo) y esperan el intervalo entre
+   * intentos; un viaje recien creado esta en su primer reparto y no entra.
+   */
+  async sweepUnassignedDispatches(): Promise<void> {
+    const pendientes = await this.viajesRepository.find({
+      where: {
+        estado: 'notificado',
+        choferId: IsNull(),
+        repartoReintentos: LessThan(REPARTO_MAX_INTENTOS),
+        repartoUltimoIntentoAt: LessThanOrEqual(
+          new Date(Date.now() - REPARTO_INTERVALO_REINTENTO_MS),
+        ),
+      },
+      select: { id: true },
+      order: { repartoUltimoIntentoAt: 'ASC' },
+      take: 25,
+    });
+
+    for (const viaje of pendientes) {
+      try {
+        await this.dispatchViaje(viaje.id);
+      } catch (error) {
+        this.logger.warn(
+          `No se pudo reintentar el reparto del viaje ${viaje.id}: ${describeError(
+            error,
+          )}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Los intentos se agotaron: nadie tomara el viaje por su cuenta y el jefe
+   * tiene que asignarlo a mano. Aviso propio (con su llave) para que no se
+   * confunda con el primero ni lo oculte la deduplicacion.
+   */
+  private async notifyDispatchRetriesExhausted(
+    viaje: Viajes,
+    intentos: number,
+  ): Promise<void> {
+    const motivo = `Se agotaron los ${intentos} intentos de buscar chofer para el viaje de ${viaje.tipo}. Asigna uno a mano o usa un Uber.`;
+    this.realtimeEventsService.emitToBoss(viaje.servicio.jefeId, {
+      type: 'no_drivers_available',
+      data: {
+        serviceId: viaje.servicioId,
+        tripId: viaje.id,
+        tripType: viaje.tipo,
+        motivo,
+      },
+    });
+    await this.avisar(viaje.servicio.jefeId, {
+      titulo: 'Viaje sin chofer',
+      cuerpo:
+        'Se agotaron los intentos de buscar chofer. Asigna uno a mano. Toca para resolverlo.',
+      url: '/jefe',
+      tag: `sin-chofer-agotado-${viaje.id}`,
+      requireInteraction: true,
+      relatedEntityId: viaje.id,
+      dedupeKey: `boss:no_drivers_exhausted:${viaje.id}`,
     });
   }
 

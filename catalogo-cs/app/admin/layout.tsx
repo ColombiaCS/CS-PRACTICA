@@ -4,7 +4,7 @@ import AdminLayoutClient from "@/components/admin/AdminLayoutClient";
 
 export const metadata: Metadata = {
   title: "Panel de Administración -- Colombia Sexys",
-  description: "Panel de gestion de modelos para Colombia Sexys.",
+  description: "Panel de gestión de modelos para Colombia Sexys.",
   robots: "noindex, nofollow",
   manifest: "/manifest-admin.webmanifest",
   appleWebApp: {

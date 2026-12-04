@@ -65,6 +65,21 @@ export class Viajes {
   })
   ofertaExpiraEn: Date | null;
 
+  /**
+   * Veces que el reparto busco chofer y no encontro a nadie. El barrido
+   * reintenta con un tope (`REPARTO_MAX_INTENTOS`); al llegar a el avisa al
+   * jefe. Vuelve a cero cuando por fin se le ofrece a un chofer.
+   */
+  @Column('smallint', { name: 'reparto_reintentos', default: 0 })
+  repartoReintentos: number;
+
+  /** Ultimo intento sin chofer; el barrido espera un intervalo desde aqui. */
+  @Column('timestamp with time zone', {
+    name: 'reparto_ultimo_intento_at',
+    nullable: true,
+  })
+  repartoUltimoIntentoAt: Date | null;
+
   @Column('enum', { name: 'tipo', enum: ['ida', 'regreso'] })
   @ApiProperty({
     description: 'Tipo',

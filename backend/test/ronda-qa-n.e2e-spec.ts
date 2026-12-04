@@ -149,7 +149,7 @@ describe('ronda de QA N (PostgreSQL)', () => {
         .expect(400);
       const mensajes: string[] = respuesta.body.message;
       expect(mensajes).toContain('El campo intruso no está permitido');
-      expect(mensajes).toContain('El campo email debe ser un correo válido');
+      expect(mensajes).toContain('El campo correo debe ser un correo válido');
       for (const mensaje of mensajes) {
         expect(mensaje).not.toMatch(/\b(must|should|property)\b/);
       }
