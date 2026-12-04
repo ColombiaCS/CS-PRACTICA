@@ -12,6 +12,7 @@ import {
 } from "recharts";
 
 import { formatCurrency } from "@/lib/calculations";
+import { APP_LOCALE } from "@/lib/locale";
 import type { MoneyTrendPoint } from "@/components/erp/dinero/types";
 
 /**
@@ -49,6 +50,18 @@ function etiquetaSemana(iso: string) {
     "dic",
   ];
   return `${Number(dia)} ${meses[Number(mes) - 1] ?? ""}`;
+}
+
+/**
+ * Rotulo del eje con el valor real: 1,500 sale "1.5k", no "2k". Redondear a
+ * miles enteros hacia que saltos de 1,500 se leyeran como 0, 2k, 3k, 5k.
+ */
+export function rotuloDelEje(valor: number): string {
+  if (Math.abs(valor) < 1000) return String(valor);
+  const miles = (valor / 1000).toLocaleString(APP_LOCALE, {
+    maximumFractionDigits: 2,
+  });
+  return `${miles}k`;
 }
 
 function Etiqueta({
@@ -107,13 +120,11 @@ export default function TendenciaChart({
             tick={{ fill: TINTA_SUAVE, fontSize: 11 }}
           />
           <YAxis
-            width={44}
+            width={48}
             tickLine={false}
             axisLine={false}
             tick={{ fill: TINTA_SUAVE, fontSize: 11 }}
-            tickFormatter={(valor: number) =>
-              valor >= 1000 ? `${Math.round(valor / 1000)}k` : String(valor)
-            }
+            tickFormatter={rotuloDelEje}
           />
           <Tooltip
             content={<Etiqueta />}

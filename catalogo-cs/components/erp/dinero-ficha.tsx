@@ -311,8 +311,11 @@ export default function DineroFicha({
                 porcentaje={porcentajeADeuda}
                 onPorcentaje={setPorcentajeADeuda}
               />
-            ) : (
+            ) : balance.debtOutstanding <= 0 ? null : (
               /*
+               * Sin deuda no hay nada que destinar: el desplegable quedaba
+               * como un titulo con un hueco vacio debajo.
+               *
                * Plegado: el deslizador y sus tres cifras ocupaban casi una
                * pantalla en movil antes de ver la cuenta, y la mayoria de las
                * semanas no se destina nada a la deuda.

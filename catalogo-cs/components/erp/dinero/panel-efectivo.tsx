@@ -194,7 +194,6 @@ export default function PanelEfectivo({
               <Th>Servicio</Th>
               <Th numeric>Debe</Th>
               <Th>Estado</Th>
-              <Th />
             </tr>
           </thead>
           <tbody>
@@ -225,21 +224,22 @@ export default function PanelEfectivo({
                         {fila.pendingReason}
                       </p>
                     ) : null}
-                  </Td>
-                  <Td>
-                    {!soloLectura &&
-                    restante > 0 &&
-                    fila.calculationStatus === "ready" ? (
-                      <button
-                        type="button"
-                        onClick={() => cerrar(fila.id)}
-                        disabled={pendiente}
-                        aria-busy={pendiente}
-                        className="text-[12px] text-zinc-400 underline decoration-[#C5A55A]/40 underline-offset-4 hover:text-[#C5A55A] disabled:opacity-40"
-                      >
-                        Dar por entregada
-                      </button>
-                    ) : null}
+                    {/* Bajo el estado y no en su propia columna: a 1400 px la tarjeta es angosta y la columna quedaba tras scroll. */}
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                      {!soloLectura &&
+                      restante > 0 &&
+                      fila.calculationStatus === "ready" ? (
+                        <button
+                          type="button"
+                          onClick={() => cerrar(fila.id)}
+                          disabled={pendiente}
+                          aria-busy={pendiente}
+                          className="text-[12px] text-zinc-400 underline decoration-[#C5A55A]/40 underline-offset-4 hover:text-[#C5A55A] disabled:opacity-40"
+                        >
+                          Dar por entregada
+                        </button>
+                      ) : null}
+                    </div>
                   </Td>
                 </tr>
               );
@@ -247,7 +247,7 @@ export default function PanelEfectivo({
 
             {!obligaciones.length ? (
               <tr>
-                <Td colSpan={4} className="py-8 text-center text-zinc-500">
+                <Td colSpan={3} className="py-8 text-center text-zinc-500">
                   No tiene efectivo pendiente.
                 </Td>
               </tr>
@@ -271,7 +271,6 @@ export default function PanelEfectivo({
               <Th>Cuándo</Th>
               <Th numeric>Monto</Th>
               <Th>Origen</Th>
-              <Th />
             </tr>
           </thead>
           <tbody>
@@ -284,20 +283,8 @@ export default function PanelEfectivo({
                     {abono.note ? (
                       <p className="text-[11px] text-zinc-500">{abono.note}</p>
                     ) : null}
-                  </Td>
-                  <Td numeric className={revertido ? "line-through" : ""}>
-                    {formatCurrency(abono.amount)}
-                  </Td>
-                  <Td>
-                    <StatusBadge
-                      tone={abono.origin === "weekly_offset" ? "blue" : "zinc"}
-                    >
-                      {abono.origin === "weekly_offset"
-                        ? "Del corte"
-                        : "En mano"}
-                    </StatusBadge>
-                  </Td>
-                  <Td>
+                    {/* Bajo la fecha y envuelve: como columna propia se cortaba por el scroll interno. */}
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
                     {revertido ? (
                       <span className="text-[11px] text-zinc-500">
                         Deshecho
@@ -315,7 +302,7 @@ export default function PanelEfectivo({
                         Se deshace con la liquidación
                       </span>
                     ) : confirmando === abono.id ? (
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <button
                           type="button"
                           onClick={() => deshacer(abono.id)}
@@ -343,6 +330,19 @@ export default function PanelEfectivo({
                         Deshacer
                       </button>
                     )}
+                    </div>
+                  </Td>
+                  <Td numeric className={revertido ? "line-through" : ""}>
+                    {formatCurrency(abono.amount)}
+                  </Td>
+                  <Td>
+                    <StatusBadge
+                      tone={abono.origin === "weekly_offset" ? "blue" : "zinc"}
+                    >
+                      {abono.origin === "weekly_offset"
+                        ? "Del corte"
+                        : "En mano"}
+                    </StatusBadge>
                   </Td>
                 </tr>
               );
@@ -350,7 +350,7 @@ export default function PanelEfectivo({
 
             {!abonos.length ? (
               <tr>
-                <Td colSpan={4} className="py-8 text-center text-zinc-500">
+                <Td colSpan={3} className="py-8 text-center text-zinc-500">
                   Todavía no ha entregado efectivo.
                 </Td>
               </tr>

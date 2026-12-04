@@ -194,6 +194,8 @@ describe("DineroFicha confirma con el porcentaje a deuda", () => {
   function conGanancia() {
     const base = detalle("preview");
     base.weeklySettlement.grossEmployeePay = 1000;
+    // Sin deuda el desplegable no se ofrece: estas pruebas parten de que hay.
+    base.balance.debtOutstanding = 500;
     return base;
   }
 
@@ -250,6 +252,22 @@ describe("DineroFicha: saldo con efectivo por entregar", () => {
 
     expect(screen.getAllByText("Efectivo por entregar").length).toBeGreaterThan(0);
     expect(screen.queryByText("Efectivo que no ha entregado")).toBeNull();
+  });
+});
+
+describe("DineroFicha: destinar paga a la deuda", () => {
+  it("sin deuda no ofrece el desplegable", () => {
+    render(
+      <DineroFicha detalle={detalle("preview")} startDate="2026-11-16" endDate="2026-11-22" esAdmin />,
+    );
+    expect(screen.queryByText("Destinar parte de su paga a la deuda")).toBeNull();
+  });
+
+  it("con deuda lo ofrece", () => {
+    const base = detalle("preview");
+    base.balance.debtOutstanding = 300;
+    render(<DineroFicha detalle={base} startDate="2026-11-16" endDate="2026-11-22" esAdmin />);
+    expect(screen.getByText("Destinar parte de su paga a la deuda")).toBeTruthy();
   });
 });
 

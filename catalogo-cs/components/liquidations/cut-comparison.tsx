@@ -13,7 +13,7 @@ interface Props {
 function CutTotals({ label, cut }: { label: string; cut: CutResult }) {
   return (
     <section className="min-w-0 rounded-2xl border border-zinc-800 bg-black/30 p-4" aria-label={`Totales de ${label.toLowerCase()}`}>
-      <h3 className="font-serif text-xl text-brand-gold">{label}</h3>
+      <h3 className="font-heading text-xl text-brand-gold">{label}</h3>
       <dl className="mt-3 space-y-2 text-sm">
         <Amount label="Total registrado" value={cut.salesTotal} />
         <Amount label="Efectivo" value={cut.cashTotal} />
@@ -89,7 +89,7 @@ export default function CutComparison({
   return (
     <section className="min-w-0 space-y-5 rounded-3xl border border-zinc-800 bg-zinc-950 p-4 sm:p-6" aria-label="Comparación del corte">
       <header>
-        <h2 className="font-serif text-2xl text-zinc-100">Oficina y empleada</h2>
+        <h2 className="font-heading text-2xl text-zinc-100">Oficina y empleada</h2>
         <p className="mt-1 text-sm text-zinc-400">Compara lo registrado por ambas partes en la semana seleccionada.</p>
       </header>
 

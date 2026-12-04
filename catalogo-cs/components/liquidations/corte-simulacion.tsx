@@ -67,7 +67,7 @@ export default function CorteSimulacion({
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
       {/* PORCENTAJE DE CORTE */}
       <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 shadow-md flex flex-col justify-center items-center h-full">
-        <h3 className="text-zinc-400 uppercase tracking-widest text-xs mb-4">Porcentaje Empresa</h3>
+        <h3 className="font-heading text-zinc-400 uppercase tracking-widest text-xs mb-4">Porcentaje Empresa</h3>
         <div className="flex items-center gap-4 mb-4">
           <span className="text-4xl font-bold text-[#d4af37]">{commissionPercentage}%</span>
         </div>
@@ -112,12 +112,12 @@ export default function CorteSimulacion({
       {/* TARJETA DE RESUMEN (OFICINA) */}
       <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 shadow-md flex flex-col h-full relative overflow-hidden">
         <div className="absolute top-0 right-0 w-24 h-24 bg-[#d4af37] rounded-full mix-blend-screen filter blur-[40px] opacity-10 pointer-events-none"></div>
-        <div className="flex justify-between items-center border-b border-zinc-700 pb-3 mb-4 relative z-10">
-          <h3 className="text-zinc-200 font-black uppercase tracking-wider text-xs flex items-center gap-2">
+        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-700 pb-3 mb-4 relative z-10">
+          <h3 className="font-heading text-zinc-200 font-black uppercase tracking-wider text-xs flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-[#d4af37]"></div>
             Liquidación Jefes
           </h3>
-          <span className="bg-zinc-900 text-[#d4af37] px-2.5 py-1 rounded-md text-[10px] font-bold border border-zinc-700">
+          <span className="shrink-0 whitespace-nowrap bg-zinc-900 text-[#d4af37] px-2.5 py-1 rounded-md text-[10px] font-bold border border-zinc-700">
             {report.officeCut.count} SERVICIOS
           </span>
         </div>
@@ -177,13 +177,13 @@ export default function CorteSimulacion({
       {/* TARJETA DE RESUMEN (EMPLEADA) */}
       <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 shadow-md flex flex-col h-full relative overflow-hidden">
         <div className="absolute top-0 right-0 w-24 h-24 bg-[#d4af37] rounded-full mix-blend-screen filter blur-[40px] opacity-10 pointer-events-none"></div>
-        <div className="flex justify-between items-center border-b border-zinc-700 pb-3 mb-4 relative z-10">
-          <div className="flex items-center gap-3">
-            <h3 className="text-zinc-200 font-black uppercase tracking-wider text-xs flex items-center gap-2">
+        <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-700 pb-3 mb-4 relative z-10">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-heading text-zinc-200 font-black uppercase tracking-wider text-xs flex items-center gap-2">
               <div className="w-2 h-2 rounded-full bg-[#d4af37] opacity-50"></div>
               Liquidación Emp.
             </h3>
-            <span className="bg-zinc-900 text-[#d4af37] px-2.5 py-1 rounded-md text-[10px] font-bold border border-zinc-700">
+            <span className="shrink-0 whitespace-nowrap bg-zinc-900 text-[#d4af37] px-2.5 py-1 rounded-md text-[10px] font-bold border border-zinc-700">
               {report.employeeCut.count} SERVICIOS
             </span>
           </div>

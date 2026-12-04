@@ -132,3 +132,11 @@ describe("hoja de corte: comparación de registros existentes", () => {
     expect(screen.getByRole("article", { name: "Ajuste independiente" }).textContent).toContain("200");
   });
 });
+
+describe("CutComparison: tipografia del proyecto", () => {
+  it("los titulos usan font-heading y no font-serif", () => {
+    const { container } = render(<CutComparison report={report()} />);
+    expect(container.querySelector(".font-serif")).toBeNull();
+    expect(container.querySelector("h2.font-heading")).toBeTruthy();
+  });
+});

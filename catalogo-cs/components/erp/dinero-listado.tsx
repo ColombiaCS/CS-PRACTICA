@@ -16,6 +16,7 @@ import {
 } from "@/components/erp/primitives";
 import ListaDePersonas, {
   type ColumnaDePersona,
+  type PieExtra,
 } from "@/components/erp/lista-de-personas";
 import SelectorDeSemana from "@/components/erp/selector-de-semana";
 import DineroChoferes from "@/components/erp/dinero-choferes";
@@ -62,6 +63,20 @@ function metaDePersona(fila: MoneyOverviewRow): string | undefined {
     ? `${fila.servicesCount} ${fila.servicesCount === 1 ? "servicio" : "servicios"}`
     : null;
   return [fila.realName, servicios].filter(Boolean).join(" - ") || undefined;
+}
+
+/** Cifras de la cuenta que van bajo el nombre; el abono solo si lo hay. */
+function detalleDeLaFila(
+  fila: MoneyOverviewRow,
+): Array<{ etiqueta: string; valor: string }> {
+  return [
+    { etiqueta: "Generado", valor: formatCurrency(fila.totalCollected) },
+    { etiqueta: "Su ganancia", valor: formatCurrency(fila.employeeGrossPay) },
+    { etiqueta: "Compensado", valor: formatCurrency(fila.cashOffset) },
+    ...(fila.debtOffset
+      ? [{ etiqueta: "Abono a deuda", valor: formatCurrency(fila.debtOffset) }]
+      : []),
+  ];
 }
 
 /** Barra de avance del cierre: cuantas liquidaciones van de las que hay. */
@@ -166,56 +181,59 @@ export default function DineroListado({
   ).filter((id) => id !== "choferes" || puedeVerChoferes);
 
   /* ---------------------------------------------------------------------- */
-  /* Columnas de empleadas, en el orden de la cuenta; la ultima es el saldo  */
+  /* Columnas de empleadas: lo que decide primero, el detalle bajo el nombre */
   /* ---------------------------------------------------------------------- */
+  /*
+   * Con nueve columnas la tabla medía 1227 px contra 1074 de contenedor a
+   * 1400 px y el saldo quedaba tras el scroll. Generado, ganancia, compensado
+   * y abono a deuda pasan a una linea bajo el nombre (con su total en el pie):
+   * quedan cinco columnas, unos 870 px, y la tabla solo se usa desde xl.
+   */
   const columnas: ColumnaDePersona<MoneyOverviewRow>[] = [
     {
       clave: "persona",
       titulo: "Persona",
       celda: (fila) => (
-        <PersonCell
-          name={fila.employeeName}
-          meta={metaDePersona(fila)}
-          href={rutas.ficha(fila.employeeId, startDate, endDate)}
-        />
+        <div className="flex flex-col gap-1.5">
+          <PersonCell
+            name={fila.employeeName}
+            meta={metaDePersona(fila)}
+            href={rutas.ficha(fila.employeeId, startDate, endDate)}
+          />
+          <p className="flex flex-wrap gap-x-3 pl-[44px] text-[11px] text-zinc-500">
+            {detalleDeLaFila(fila).map((dato) => (
+              <span key={dato.etiqueta}>
+                {dato.etiqueta}{" "}
+                <span className="tabular-nums text-zinc-400">{dato.valor}</span>
+              </span>
+            ))}
+          </p>
+        </div>
       ),
     },
     {
-      clave: "generado",
-      titulo: "Generado",
+      // Primero tras el nombre: es la cifra que se busca y el estado va bajo ella.
+      clave: "saldo",
+      titulo: "Saldo",
       numeric: true,
-      celda: (fila) => formatCurrency(fila.totalCollected),
-      pie: formatCurrency(totalesVisibles.generado),
+      celda: (fila) => {
+        const estado = estadoDelSaldo(fila);
+        return (
+          <div className="flex flex-col items-end gap-1">
+            <span
+              className={cn(
+                "font-semibold",
+                fila.balance < 0 ? "text-red-400" : "text-white",
+              )}
+            >
+              {formatCurrency(fila.balance)}
+            </span>
+            <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
+          </div>
+        );
+      },
+      pie: formatCurrency(totalesVisibles.saldo),
     },
-    {
-      clave: "ganancia",
-      titulo: "Su ganancia",
-      numeric: true,
-      celda: (fila) => formatCurrency(fila.employeeGrossPay),
-      pie: formatCurrency(totalesVisibles.ganancia),
-    },
-    {
-      clave: "compensado",
-      titulo: "Compensado",
-      numeric: true,
-      celda: (fila) =>
-        fila.cashOffset ? formatCurrency(fila.cashOffset) : <Empty />,
-      pie: formatCurrency(totalesVisibles.compensado),
-    },
-    // Solo aparece cuando alguna semana liquidada destino paga a deuda: sin
-    // esta columna, ganancia menos compensado no explicaba "se le paga".
-    ...(totalesVisibles.abonoDeuda > 0
-      ? [
-          {
-            clave: "abono-deuda",
-            titulo: "Abono a deuda",
-            numeric: true,
-            celda: (fila: MoneyOverviewRow) =>
-              fila.debtOffset ? formatCurrency(fila.debtOffset) : <Empty />,
-            pie: formatCurrency(totalesVisibles.abonoDeuda),
-          },
-        ]
-      : []),
     {
       clave: "se-le-paga",
       titulo: "Se le paga",
@@ -264,31 +282,21 @@ export default function DineroListado({
         ),
       pie: formatCurrency(totalesVisibles.deuda),
     },
-    {
-      clave: "saldo",
-      titulo: "Saldo",
-      numeric: true,
-      // El estado va bajo la cifra y no en su propia columna: con diez
-      // columnas la tabla desbordaba su contenedor en pantallas de 1400 px y
-      // el estado quedaba tras el scroll horizontal.
-      celda: (fila) => {
-        const estado = estadoDelSaldo(fila);
-        return (
-          <div className="flex flex-col items-end gap-1">
-            <span
-              className={cn(
-                "font-semibold",
-                fila.balance < 0 ? "text-red-400" : "text-white",
-              )}
-            >
-              {formatCurrency(fila.balance)}
-            </span>
-            <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
-          </div>
-        );
-      },
-      pie: formatCurrency(totalesVisibles.saldo),
-    },
+  ];
+
+  // Totales de lo que se movio bajo el nombre: el pie sigue cuadrando con las filas.
+  const pieExtra: PieExtra[] = [
+    { titulo: "Generado", valor: formatCurrency(totalesVisibles.generado) },
+    { titulo: "Su ganancia", valor: formatCurrency(totalesVisibles.ganancia) },
+    { titulo: "Compensado", valor: formatCurrency(totalesVisibles.compensado) },
+    ...(totalesVisibles.abonoDeuda > 0
+      ? [
+          {
+            titulo: "Abono a deuda",
+            valor: formatCurrency(totalesVisibles.abonoDeuda),
+          },
+        ]
+      : []),
   ];
 
   const columnasDeEquipo: ColumnaDePersona<EquipoDeDinero & { rotulo: string }>[] =
@@ -549,7 +557,8 @@ export default function DineroListado({
               }
             >
               <ListaDePersonas
-                desde="lg"
+                desde="xl"
+                pieExtra={pieExtra}
                 filas={visibles}
                 idDe={(fila) => fila.employeeId}
                 columnas={columnas}

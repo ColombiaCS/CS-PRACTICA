@@ -99,3 +99,23 @@ describe("PanelEfectivo", () => {
     expect(screen.getByRole("button", { name: "Dar por entregada" })).toBeTruthy();
   });
 });
+
+describe("PanelEfectivo: acciones sin recorte", () => {
+  /*
+   * A 1400 px las tarjetas son angostas y las acciones vivian en una cuarta
+   * columna que quedaba tras el scroll interno ("Dar entre...", "Desha...").
+   * Ahora van dentro de la celda de la fila y envuelven.
+   */
+  it("las acciones no tienen columna propia y envuelven dentro de su celda", () => {
+    render(<PanelEfectivo employeeId="e1" obligaciones={[obligacion]} abonos={[abono]} esAdmin />);
+
+    for (const tabla of Array.from(document.querySelectorAll("table"))) {
+      expect(tabla.querySelectorAll("thead th")).toHaveLength(3);
+    }
+    for (const nombre of ["Dar por entregada", "Deshacer"]) {
+      const boton = screen.getByRole("button", { name: nombre });
+      expect(boton.closest("td")).toBeTruthy();
+      expect(boton.parentElement!.className).toContain("flex-wrap");
+    }
+  });
+});

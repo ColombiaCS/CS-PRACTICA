@@ -982,3 +982,58 @@ Confunde o sobra:
 - Flujo completo por servicios (siembra por SQL) y coherencia de los bloques que leen la tabla de servicios.
 
 Capturas: `C:\Users\holaj\AppData\Local\Temp\claude-chrome-screenshots-0fpEtb\screenshot-1796369601992-0.jpg` (ficha de Cuarta, 1000 px), `screenshot-1796369943365-1.jpg` y `screenshot-1796369944714-2.jpg` (ficha de Salome a 500 px), en la misma carpeta.
+
+
+## Segunda verificacion del dinero (4 de diciembre de 2026)
+
+Codigo: HEAD `001c64f` (fix: ficha del chofer visible, conciliacion con abono a deuda, rotulos de efectivo y legibilidad del dinero). Imagenes `colombia-sexys-local-backend` y `-frontend` reconstruidas desde un worktree limpio de HEAD; base `colombia_sexys_qa2` con los datos sembrados conservados. No se toco el stack `colombia-sexys` ni se uso `down -v`. Sin commit ni push. Esta vez la ventana midio 1484 px; los 390 px se midieron y se vieron con un iframe (el redimensionado de la ventana no tuvo efecto). Consola sin errores.
+
+### Resultado por caso
+
+| Caso | Estado | Observado |
+|---|---|---|
+| 1 D1 ficha del chofer | PASA | `/admin/drivers/[id]` como admin muestra «Dinero de Gerardo Demo»: se le paga 180 = viajes 220 menos multa 40. «Marcar pagado» da «Corte marcado como pagado»; «Reabrir semana» con «corto» da «Escribe un motivo un poco mas completo» y con motivo valido da «Semana reabierta. Los viajes vuelven a estar libres». El jefe en esa ruta termina en `/jefe` sin ver la seccion. |
+| 2 D2 conciliacion | PASA | Tras liquidar a Camila con 400 a deuda: «Cortes semanales confirmados: neto igual a bruto menos compensacion y abono a deuda» marca «Cuadra»; bloque «Todo cuadra». |
+| 3 Rotulos de efectivo | PASA con reserva | Centro de Mando: «Efectivo exigible en calle 11,219, total de todas las semanas, antes de compensar con su paga». Listado: «Por cobrar 5,000, efectivo y deuda de la semana, despues de compensar con su paga». Ya no parecen contradictorios porque cada uno dice su alcance, pero siguen siendo dos cifras distintas para un lector con prisa. |
+| 4 Listado | FALLA parcial | 9 encabezados con Abono a deuda (8 sin ella). La columna aparece solo cuando una fila la tiene: Semana 49 si (Camila 400), Semana 48 no. Desborde a 1400 px: tabla 1227 px en contenedor de 1074 (153 px; antes 1203, no mejoro); a 1484 px 1227 contra 1158. Scroll interno en la tarjeta, la pagina no desborda, pero la columna Estado y parte de Saldo quedan fuera de vista. A 390 px cero tablas, solo tarjetas, sin desborde (382 de 382). |
+| 5 Fechas | PASA | «Semana del 30 nov al 6 dic 2026» en Centro de Mando y «Dinero de la semana del 30 nov al 6 dic 2026» en la ficha; sin ISO crudo; «Generada el 4 dic 2026, 1:57 a.m.» sin punto doble. |
+| 6 Ficha | PASA | Deslizador plegado en «Destinar parte de su paga a la deuda» (no ocupa pantalla; a 390 px la cuenta queda justo bajo el saldo). Tras liquidar, solo se ve «Deuda con la empresa 0» y «Deshacer liquidacion». Cuarta: «-5,000» en rojo y «Saldo en contra: debe mas de lo que se le paga», sin «a favor de la casa». Provisional como nota atenuada. |
+| 7 Auditores | PASA | El bloque «Personal fuera de jornada» ya no aparece en el Centro de Mando (el codigo solo lo pinta si hay alguien). No se probo con una persona realmente fuera de jornada. |
+| 8 No ejecutados antes | PASA | Deshacer liquidacion de Camila: «Liquidacion deshecha y efectivo devuelto al saldo»; luego liquidada de nuevo con 50 por ciento a deuda (400). Registrar deuda en Salome (100): saldo 390 a 290. Abonar 40: deuda 60, saldo 330. Efectivo de Cuarta: entregar 1,000 da saldo -4,000; deshacer pide confirmar y vuelve a -5,000. Servicios (venta 6,900, comision 40 por ciento 2,760, ganancia 4,140), Efectivo, Deudas y Rendimiento (generado 6,900, ganancia 4,140, 2 servicios) coinciden con el listado. Selector de semana por clic: Semana 48 con 2 personas y todo liquidado. Filtro por jefe: Beto Demo Jefe muestra Valentina, Camila y Salome (Salome es su jefe secundario). Equipos: Jefe 1 y Jefe 2 con 3 modelos cada uno. |
+| 9 Legibilidad | Ver abajo | |
+
+### Defectos
+
+P2
+- **E1. El listado de empleadas sigue desbordando a 1400 px (P3-2 sin resolver).** 9 columnas ocupan 1227 px; la columna Estado (y la cola de Saldo) queda tras scroll horizontal dentro de la tarjeta. Cabe a partir de unos 1550 px de ventana.
+
+P3
+- **E2. Enlaces cortados en Efectivo de la ficha.** A 1400 px las tarjetas «Efectivo por entregar» y «Entregas registradas» son estrechas y «Dar por entregada» y «Deshacer» quedan tras scroll horizontal interno («Dar entre...», «Desha...», «Confir...»). Se alcanzan, pero no se leen.
+- **E3.** En las fichas sin deuda (Cuarta) el desplegable «Destinar parte de su paga a la deuda» aparece igual, con un hueco vacio debajo del titulo; no tiene sentido sin deuda.
+- **E4.** Eje del grafico «Ganancia por semana» con rotulos redondeados (0, 2k, 3k, 5k, 6k para saltos de 1,500), engañoso.
+- **E5.** En la pestaña Servicios de la ficha las tarjetas de liquidacion recortan la etiqueta «2 servicios» a 1400 px y usan otra tipografia que el resto.
+- **E6.** El servicio sembrado se rotula «SR-??????»; probablemente es del dato sembrado, no del codigo.
+
+### Caso 9. Legibilidad
+
+Mejora respecto a la primera ronda:
+- Tarjeta movil del listado ahora trae Generado, Su ganancia, Compensado, Abono a deuda (solo si hay), Se le paga, Efectivo y Deuda: la cadena se explica sin abrir la ficha.
+- El provisional de Valentina ya no compite: nota pequeña y atenuada.
+- En movil la ficha abre con saldo y accion, y la cuenta queda justo debajo.
+- Saldo en contra con una sola señal (signo y frase).
+- La pestaña ya no duplica «Servicios».
+
+Sigue confundiendo: en el escritorio hay que desplazarse para ver Saldo y Estado; en la ficha de efectivo los enlaces cortados (E2).
+
+### No ejecutado
+
+- «Deshacer la deuda entera», deshacer el abono, monto invalido de deuda y «Dar por entregada».
+- «Regenerar registro» de la conciliacion.
+- Contraste con `/admin/transport` y con la caja del jefe para FIN-18.
+- Auditor y empleada/chofer (no se repitieron en esta ronda).
+- Bloques del Centro de Mando que leen `servicios` (la siembra no pasa por servicios).
+- Persona realmente fuera de jornada.
+
+### Efectos secundarios en los datos
+
+Camila liquidada de nuevo (400 a deuda, igual que antes); semana del chofer Gerardo reabierta (estaba por pagar); Salome con una deuda nueva de 100 y un abono de 40 (deuda total 560); entrega de Cuarta registrada y deshecha. Sesion de chofer de 127.0.0.1 cerrada y reemplazada por la del jefe 1.

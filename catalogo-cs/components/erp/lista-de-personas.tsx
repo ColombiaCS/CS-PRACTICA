@@ -14,6 +14,12 @@ export interface ColumnaDePersona<T> {
   pie?: ReactNode;
 }
 
+/** Total de una cifra que ya no tiene columna propia (vive bajo el nombre). */
+export interface PieExtra {
+  titulo: string;
+  valor: ReactNode;
+}
+
 /** Como se ve una fila en movil: el saldo grande y pocas cifras debajo. */
 export interface TarjetaDePersona {
   href: string;
@@ -39,6 +45,7 @@ export default function ListaDePersonas<T>({
   tituloDelPie,
   vacio,
   desde = "md",
+  pieExtra = [],
 }: {
   filas: T[];
   idDe: (fila: T) => string;
@@ -51,11 +58,22 @@ export default function ListaDePersonas<T>({
    * Ancho desde el que se usa la tabla. Una de diez columnas no cabe en 768 px,
    * asi que ahi se pide `lg`; las demas se quedan en `md`.
    */
-  desde?: "md" | "lg";
+  desde?: "md" | "lg" | "xl";
+  /**
+   * Totales de las cifras que se movieron bajo el nombre para que la tabla
+   * quepa: salen en el pie de la tabla (bajo el titulo) y en el de las tarjetas.
+   */
+  pieExtra?: PieExtra[];
 }) {
   // Clases completas: Tailwind no resuelve nombres construidos en ejecucion.
-  const soloMovil = desde === "lg" ? "lg:hidden" : "md:hidden";
-  const soloTabla = desde === "lg" ? "hidden lg:block" : "hidden md:block";
+  const soloMovil =
+    desde === "xl" ? "xl:hidden" : desde === "lg" ? "lg:hidden" : "md:hidden";
+  const soloTabla =
+    desde === "xl"
+      ? "hidden xl:block"
+      : desde === "lg"
+        ? "hidden lg:block"
+        : "hidden md:block";
   if (!filas.length) {
     return <p className="px-5 py-10 text-center text-[13px] text-zinc-500">{vacio}</p>;
   }
@@ -116,19 +134,25 @@ export default function ListaDePersonas<T>({
           );
         })}
 
-        {conPie.length ? (
+        {conPie.length || pieExtra.length ? (
           <li className="rounded-2xl border border-[#C5A55A]/30 bg-[#C5A55A]/[0.05] p-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
               {tituloDelPie}
             </p>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
-              {conPie.map((columna) => (
-                <div key={columna.clave} className="min-w-0">
+              {[
+                ...pieExtra,
+                ...conPie.map((columna) => ({
+                  titulo: columna.titulo,
+                  valor: columna.pie,
+                })),
+              ].map((total) => (
+                <div key={total.titulo} className="min-w-0">
                   <dt className="text-[10px] uppercase tracking-[0.06em] text-zinc-500">
-                    {columna.titulo}
+                    {total.titulo}
                   </dt>
                   <dd className="text-[13px] font-semibold tabular-nums text-white">
-                    {columna.pie}
+                    {total.valor}
                   </dd>
                 </div>
               ))}
@@ -159,12 +183,27 @@ export default function ListaDePersonas<T>({
               </tr>
             ))}
           </tbody>
-          {conPie.length ? (
+          {conPie.length || pieExtra.length ? (
             <tfoot>
               <TFootRow>
                 {columnas.map((columna, indice) => (
                   <Td key={columna.clave} numeric={columna.numeric}>
-                    {indice === 0 ? tituloDelPie : columna.pie}
+                    {indice === 0 ? (
+                      <>
+                        {tituloDelPie}
+                        {pieExtra.length ? (
+                          <p className="mt-1 flex flex-wrap gap-x-3 text-[11px] font-normal text-zinc-400">
+                            {pieExtra.map((total) => (
+                              <span key={total.titulo}>
+                                {total.titulo} {total.valor}
+                              </span>
+                            ))}
+                          </p>
+                        ) : null}
+                      </>
+                    ) : (
+                      columna.pie
+                    )}
                   </Td>
                 ))}
               </TFootRow>
