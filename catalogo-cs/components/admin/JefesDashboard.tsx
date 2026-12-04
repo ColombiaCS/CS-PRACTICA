@@ -358,7 +358,7 @@ export default function JefesDashboard({
                   Nombre y Apellido
                 </th>
                 <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
-                  Correo Electronico
+                  Correo electrónico
                 </th>
                 <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
                   Rol

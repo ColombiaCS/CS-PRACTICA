@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Banknote, ClipboardList, Eye, LogOut, UserRound } from "lucide-react";
 import { logoutAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
@@ -27,12 +27,13 @@ function esActivo(href: string, pathname: string | null): boolean {
 
 export default function AuditorLayoutClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
 
   async function signOut() {
     await logoutAction();
     broadcastLogout();
-    router.replace("/ingresar");
+    // Navegacion completa: con router.replace el panel quedaba a veces en
+    // pantalla con la sesion ya cerrada (QA).
+    window.location.replace("/ingresar");
   }
 
   return (

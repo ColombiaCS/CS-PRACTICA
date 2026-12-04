@@ -238,7 +238,7 @@ export function asuntosPendientes({
       id: `apelacion-${apelacion.id}`,
       severidad: "media",
       area: "disciplina",
-      titulo: `Apelacion sobre una calificacion de ${apelacion.stars} ${
+      titulo: `Apelación sobre una calificación de ${apelacion.stars} ${
         apelacion.stars === 1 ? "estrella" : "estrellas"
       }`,
       detalle: detalle(

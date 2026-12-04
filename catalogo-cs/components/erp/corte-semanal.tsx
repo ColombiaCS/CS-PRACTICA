@@ -76,7 +76,7 @@ export default function CorteSemanal({
     <div className="flex flex-col gap-6">
       <KpiGrid columns={4}>
         <KpiCard
-          label="Nomina bruta"
+          label="Nómina bruta"
           icon={CreditCard}
           value={formatCurrency(totales.bruto)}
           footnote={`${totales.servicios} ${

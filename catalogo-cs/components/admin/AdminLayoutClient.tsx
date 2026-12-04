@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { logoutAction, getMyProfileAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
@@ -162,7 +162,6 @@ export default function AdminLayoutClient({
   } | null>(null);
 
   const pathname = usePathname();
-  const router = useRouter();
 
   useEffect(() => {
     getMyProfileAction().then((user) => {
@@ -176,7 +175,9 @@ export default function AdminLayoutClient({
     try {
       await logoutAction();
       broadcastLogout();
-      router.push("/ingresar");
+      // Navegacion completa: con router.replace el panel quedaba a veces en
+      // pantalla con la sesion ya cerrada (QA).
+      window.location.replace("/ingresar");
     } catch (e) {
       console.error(e);
     }

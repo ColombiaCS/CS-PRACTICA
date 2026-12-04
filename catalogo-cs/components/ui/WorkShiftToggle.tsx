@@ -181,7 +181,7 @@ export default function WorkShiftToggle({
 
       <p className="mt-2 text-center text-[11px] leading-relaxed text-zinc-500">
         {status.enJornada
-          ? "Estas dentro de tu jornada."
+          ? "Estás dentro de tu jornada."
           : `Fuera de jornada${desde ? ` desde las ${desde}` : ""}.`}
       </p>
 

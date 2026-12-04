@@ -861,3 +861,59 @@ Recuento total (445 casos, ultimo veredicto de cada fila): PASA 272, PASA parcia
 ## R6. Datos que dejo la ronda en `colombia_sexys_qa2`
 
 Servicio `05c1eb39` de Salome (2 h, 4,400, efectivo) `finalizado` con viaje de ida interno `finalizado` (chofer 1, nuevo `35a8af17`; el primero se borro por SQL), regreso en Uber de 150 cerrado y obligacion de efectivo `ready` con un abono de 1,000 (saldo 3,250); Salome con `disponible` y `catalogo_activo` en true (ahora visible en `/`); dos choferes con `ultima_ubicacion_at` en el momento de la prueba y `disponible` true; publicacion `42a0a77f` aprobada («Ronda final: carrusel de cinco fotos»). Sesiones del navegador: chofer 1 en `127.0.0.1`, admin en `localhost`. Worktree temporal en el scratchpad de la sesion (`qa3`), sin cambios en el repo.
+
+
+---
+
+# Verificacion del ultimo cierre (4 de diciembre de 2026, codigo b994014)
+
+Alcance: solo los cambios de `b994014` (total grupal, reintento de reparto, 63 archivos de tildes, P3 de la ronda final) y de `f9b0fb1` (cierre de sesion del jefe, nota completa en el historial admin).
+
+## V1. Entorno y alcance honesto
+
+- Worktree limpio de `b994014` (`scratchpad/qa4`), con el `docker-compose.local.yml` de la ronda anterior (base `colombia_sexys_qa2`). Construidas `colombia-sexys-local-backend` y `colombia-sexys-local-frontend`, recreados solo esos dos contenedores. `typeorm migration:run` aplico `TotalGrupalPorParticipantes1900000000015` y `ReintentoDeRepartoDeViajes1900000000016`. La pila de desarrollo `colombia-sexys` no se toco; sin `down -v`, sin commits.
+- Efecto de la migracion 015 en datos: el grupo `deadbeef-...77` paso de base 12,000 / total 12,750 / saldo 0 a base 22,000 (suma de participantes) / total 22,750 / saldo 17,750.
+- Pestanas: la del jefe en `127.0.0.1` a 500 x 692 (vista movil real) y la del admin en `localhost`. El login limita a 5 intentos por minuto (`@Throttle`), lo que obligo a espaciar los inicios de sesion: es comportamiento esperado, no defecto.
+- Preparaciones por SQL (para dejar constancia): `ultima_ubicacion_at=now()` del chofer 2 (Hugo), `DELETE FROM driver_shift_assignments` (5 filas) y reinicio del contador del viaje `db075c8e` a 1 intento, solo para probar la recuperacion del reparto. Un pago de 2,000 en efectivo al grupo `deadbeef-...77` y un abono de 100 a Valentina en la caja.
+- NO ejecutado: el flujo completo hasta el cierre del servicio (el chofer llego al punto de recogida; no se hizo «La empleada ya subio», el inicio, el fin, el regreso ni el abono final). Tampoco el caso de varios choferes con ubicacion reciente, el pago por transferencia del grupo (CEP) ni notificaciones push reales (todas salen `skipped` en la pila local).
+
+## V2. Resultado por caso pedido
+
+| # | Caso | Veredicto | Evidencia |
+|---|---|---|---|
+| 1 | Cierre de sesion del jefe, 6 o mas veces | PASA | 8 de 8 a `/ingresar`: 6 en un iframe alternando 1500 y 420 px (boton lateral e icono de la cabecera; `/api/users/me` 401 y ruta `/ingresar` cada vez, en 1.5 s) y 2 con clic real a 500 px. Fuera de lo pedido: el cierre del auditor SI falla (defecto 1). |
+| 2 | `/admin/servicios` con nota gigante | PASA (con matiz) | A 1500 px (iframe) la nota de 100,000 caracteres sale recortada a 603 con «...» y boton «Ver completa»; al pulsar carga 100,000 y el boton pasa a «Ver menos». A 500 px la tabla se oculta (`hidden`) y las tarjetas no muestran la nota, asi que no hay boton. |
+| 3 | REGL-04 intento a medias | PASA | Estado «En curso», «Tienes un intento a medias.» y «Continuar» (retoma en la pregunta 1 de 1). |
+| 4 | Servicio manual con motel del sistema | PASA | `/jefe/servicios`: DESTINO «Motel Majestic (demo) / Prolongacion Corregidora Norte 900, Queretaro»; tambien en el historial de la empleada y en la oferta del chofer. «Ubicacion compartida por el cliente» solo aparece en servicios antiguos. |
+| 5 | Uber de regreso con formulario vacio | PASA (parcial) | Toast «Pega un enlace HTTPS válido»; sin burbuja nativa. La plataforma esta preseleccionada, no se pudo ver «Indica la plataforma». |
+| 6 | `/jefe/caja`, abonar | PASA | «Entrega de efectivo registrada»; total 6,319 a 6,219; campos de monto vacios. |
+| 7 | Grupo: total y saldo | PASA | Jefe `/jefe/grupos`: base 22,000, transporte 750, total 22,750, saldo 17,750; tras pagar 2,000, saldo 15,750. Admin `/admin/services/<id>`: Total final 22,750, Pagado 7,000, 2 pagos, Saldo pendiente 15,750. |
+| 8 | Textos con tilde | FALLA P3 (residual) | Sin mojibake ni codigo roto: el diff de `b994014` en los archivos de la app solo cambia literales y comentarios (revisado linea a linea), y se leyo el texto renderizado de 24 pantallas del admin, 10 del jefe, 5 de la empleada, las 5 pestanas del chofer y la del auditor. Quedan textos sin tilde (defecto 4). |
+| 9 | Reparto sin choferes con ubicacion reciente | PASA (parcial) | Ver V3. |
+| 10 | Peso del HTML | PASA con un resto | `/jefe/caja` 60 KB (antes 337), `/jefe/equipo` 52 KB (antes 334), `/jefe/servicios` 401 KB (antes 430; 100 KB son la nota gigante en la carga RSC y los otros 311 KB), `/jefe/historial` 181 KB, `/jefe` 62 KB, `/jefe/grupos` 93 KB. |
+| 11 | Regresion de logins y flujo | PASA (parcial) | Login por formulario de jefe, empleada, chofer 1 y 2, auditor y admin: todos aterrizan en su portal. Flujo: jefe crea servicio con motel, lo confirma y envia, la empleada acepta, el jefe asigna chofer interno, el reparto reintenta, el chofer acepta («Viaje asignado. Ya avisamos a la empleada.») y marca llegada («Llegada marcada. Ya avisamos a la empleada.»). Falta el resto del flujo (V1). |
+
+## V3. Caso 9 en detalle (viaje `db075c8e`, servicio `09947aa5`)
+
+- 03:11:13 UTC: intento 1. Log: «Sin choferes para el reparto ... 0 con ubicacion de los ultimos 15 minutos ...». Se emiten los avisos `boss:no_drivers_available` y `admin:no_drivers_available` (todos `skipped`: sin push en la pila local). `reparto_reintentos` = 1.
+- Reintentos del barrido de 60 s con intervalo de 2 min: 03:13:56 (2), 03:16:56 (3), 03:19:56 (4), 03:22:56 (5). Los intentos 2 a 4 no generaron avisos nuevos.
+- 03:22:56: quinto intento, aviso `boss:no_drivers_exhausted:db075c8e...` en `push_notification_events`. El viaje queda `notificado` sin chofer y ya no entra al barrido (contador en 5).
+- Recuperacion: con el chofer otra vez al alcance y el contador puesto en 1 por SQL, el barrido ofrecio el viaje al chofer en menos de 45 s (`chofer_id` asignado, contador a 0); el chofer lo vio como «Viaje disponible» con temporizador y lo acepto.
+- Pantalla: la tarjeta del jefe dice «Buscando chofer... Viaje enviado a los choferes disponibles.» desde el primer intento y tambien tras agotarse; `/jefe` no muestra ningun «sin chofer» persistente (defecto 3).
+
+## V4. Defectos de esta verificacion
+
+### P2
+1. **AUD-10: «Cerrar sesión» del auditor no redirige.** Pasos: iniciar sesion como `demo.auditor@ejemplo.local`, abrir `/auditor/cortes` y pulsar el icono de salida de la cabecera (500 px) o el boton «Cerrar sesión» de la barra lateral (1400 px). Observado: `/api/users/me` pasa a 401, pero la URL sigue en `/auditor/cortes` y la hoja de corte queda a la vista (3 de 4 intentos: clic real y dos por script; en uno redirigio). Esperado: ir a `/ingresar`, como ya hace el jefe. Causa probable: `components/auditor/AuditorLayoutClient.tsx` usa `router.replace("/ingresar")`; `f9b0fb1` solo cambio `JefeLayoutClient` a `window.location.replace`. `AdminLayoutClient` usa `router.push`: el clic real redirigio, pero 2 intentos en iframe no; conviene aplicarle el mismo cambio. Consola sin errores; sin peticiones fallidas aparte del 401 esperado.
+
+### P3
+2. **`/jefe/servicios` sigue pesando 401 KB**: lleva la nota de 100,000 caracteres completa en la carga RSC (el recorte de `aligerar-servicios` no se aplica ahi) y, aun sin ella, 311 KB.
+3. **Reparto agotado sin rastro en pantalla:** tras los 5 intentos el aviso es solo push/SSE; la tarjeta del servicio y `/jefe` siguen en «Buscando chofer...» sin indicar que hay que asignar a mano. El texto «Viaje enviado a los choferes disponibles» es falso cuando no habia ninguno.
+4. **Textos sin tilde que el script de correccion masiva no cubrio** (fuente entre parentesis): «Estas dentro de tu jornada.» (`components/ui/WorkShiftToggle.tsx:184`, visible en empleada y chofer); «Nomina bruta» (`components/erp/corte-semanal.tsx:79`, admin y auditor); «Apelacion sobre una calificacion de N estrellas» (`components/erp/asuntos-pendientes.ts:241`, dashboard admin); «Anular/Confirmar calificacion» (`components/erp/caso-del-servicio.tsx:629,639` y `disciplina-client.tsx:723,733`); «Correo Electronico» y columna «Accion» (`components/admin/JefesDashboard.tsx:361`); «Aun no lo hace» (`components/admin/servicios-manuales/solicitudes-listado.tsx:151`) y «Duracion» en la misma pantalla; «Motivos mas frecuentes» (`disciplina-client.tsx:1054`); «todavia» y «mas antigua» (`lib/conciliacion.ts:150,196`); en `/admin/fotos` «revision», «publica» y «catalogo» en la ayuda; en ajustes «tambien» y «revision administrativa». «Responde antes de 09:23 p.m..» lleva doble punto en el portal de la empleada. El script no dejo ningun literal roto.
+5. **Chofer con dos viajes activos:** el portal del chofer 2 mostro una sola tarjeta de «Viaje en curso» entre dos viajes `aceptado` (uno sembrado, `ce458686`, y el nuevo). El primer «Ya llegué» se aplico al viaje sembrado y, al pulsarlo, la tarjeta cambio al otro. Puede ser consecuencia de los datos heredados, pero no se avisa de que hay dos.
+6. **Toast aislado** «No se pudo cargar la conversación grupal» en la primera carga de `/jefe/grupos` (no volvio a salir; los endpoints respondian 200).
+
+### Observaciones
+- Efectos secundarios en datos: el servicio `09947aa5` queda `pendiente` con viaje de ida `llegado`; el viaje sembrado `ce458686` paso a `llegado` por mi clic; el chofer 2 queda con ubicacion fresca y sin turnos asignados.
+- La barra lateral del admin no expulso al login en esta tanda.
+- Los avisos de reparto solo se comprobaron en la tabla `push_notification_events` (todos `skipped`); no se vio el toast en tiempo real porque el jefe no tenia la sesion abierta en ese momento.

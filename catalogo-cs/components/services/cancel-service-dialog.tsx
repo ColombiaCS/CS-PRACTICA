@@ -62,7 +62,7 @@ export default function CancelServiceDialog({
       >
         <div className="px-7 pt-7 pb-5 border-b border-zinc-800/60">
           <p className="text-[10px] font-bold tracking-[0.2em] text-red-500 uppercase mb-3">
-            Accion irreversible
+            Acción irreversible
           </p>
           <h3
             id="cancel-service-title"
