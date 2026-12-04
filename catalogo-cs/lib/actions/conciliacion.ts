@@ -20,6 +20,8 @@ export async function resincronizarServicio(
       `/liquidations/conciliacion/servicios/${servicioId}/resincronizar`,
       { method: "POST", authenticated: true },
     );
+    // El estado de la conciliacion se lee tambien desde el resto del panel.
     revalidatePath("/admin/dashboard");
+    revalidatePath("/admin", "layout");
   }, "No se pudo regenerar el registro de liquidación.");
 }

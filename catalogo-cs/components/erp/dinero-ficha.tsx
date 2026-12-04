@@ -535,7 +535,7 @@ export default function DineroFicha({
                 {soloLectura ? null : (
                   <ComprobantesTransferencia
                     comprobantes={capturas}
-                    subtitle={`transferencias de sus servicios del ${startDate} al ${endDate}`}
+                    subtitle={`transferencias de sus servicios del ${formatearRangoDeFechas(startDate, endDate)}`}
                     mostrarServicio
                     vacio="No se recibieron comprobantes de transferencia en este período."
                   />

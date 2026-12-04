@@ -24,7 +24,11 @@ import {
 } from "@/components/erp/primitives";
 import GaleriaFotos from "@/components/erp/galeria-fotos";
 import { formatCurrency } from "@/lib/calculations";
-import { APP_LOCALE, APP_TIME_ZONE } from "@/lib/locale";
+import {
+  APP_LOCALE,
+  APP_TIME_ZONE,
+  formatearRangoDeFechas,
+} from "@/lib/locale";
 import type { Dossier } from "@/lib/actions/discipline";
 import type {
   LiquidationDebt,
@@ -345,7 +349,7 @@ export default function ExpedienteModelo({
           value={formatCurrency(report?.weeklySettlement.netEmployeePay ?? 0)}
           footnote={
             report
-              ? `${report.finalCut.count} servicios del ${startDate} al ${endDate}`
+              ? `${report.finalCut.count} servicios del ${formatearRangoDeFechas(startDate, endDate)}`
               : "Sin actividad esta semana"
           }
         />

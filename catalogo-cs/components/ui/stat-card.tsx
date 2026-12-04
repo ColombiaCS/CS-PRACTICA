@@ -43,7 +43,7 @@ export default function StatCard({
       <p
         className={
           isCompact
-            ? "mt-3 font-serif text-2xl font-semibold leading-none tracking-tight text-white tabular-nums sm:text-3xl"
+            ? "mt-3 font-heading text-2xl font-semibold leading-none tracking-tight text-white tabular-nums sm:text-3xl"
             : "mt-5 text-5xl font-bold text-white"
         }
       >

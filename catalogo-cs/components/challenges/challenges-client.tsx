@@ -387,7 +387,7 @@ export default function ChallengesClient({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="font-serif text-lg font-semibold text-zinc-100">
+                    <h3 className="font-heading text-lg font-semibold text-zinc-100">
                       {challenge.title}
                     </h3>
                     <span
@@ -445,7 +445,7 @@ export default function ChallengesClient({
           >
             <div className="mb-4 flex items-start justify-between">
               <div>
-                <h3 id={tituloDetalleId} className="font-serif text-xl font-semibold text-zinc-100">{detail.title}</h3>
+                <h3 id={tituloDetalleId} className="font-heading text-xl font-semibold text-zinc-100">{detail.title}</h3>
                 <p className="mt-1 text-xs text-zinc-500">
                   {metricLabels[detail.metric]} ·{" "}
                   <span className={`font-semibold ${statusStyles[detail.status]}`}>

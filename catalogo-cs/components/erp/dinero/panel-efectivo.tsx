@@ -270,7 +270,6 @@ export default function PanelEfectivo({
             <tr>
               <Th>Cuándo</Th>
               <Th numeric>Monto</Th>
-              <Th>Origen</Th>
             </tr>
           </thead>
           <tbody>
@@ -280,6 +279,22 @@ export default function PanelEfectivo({
                 <tr key={abono.id} className={revertido ? "opacity-50" : ""}>
                   <Td>
                     {formatDateTime(abono.createdAt)}
+                    {/*
+                      El origen vivia en una tercera columna que a 1280 px se
+                      cortaba 10 px. Como etiqueta bajo la fecha envuelve con
+                      el resto y la tabla ya no depende del ancho de tres celdas.
+                    */}
+                    <div className="mt-1.5">
+                      <StatusBadge
+                        tone={
+                          abono.origin === "weekly_offset" ? "blue" : "zinc"
+                        }
+                      >
+                        {abono.origin === "weekly_offset"
+                          ? "Del corte"
+                          : "En mano"}
+                      </StatusBadge>
+                    </div>
                     {abono.note ? (
                       <p className="text-[11px] text-zinc-500">{abono.note}</p>
                     ) : null}
@@ -335,22 +350,13 @@ export default function PanelEfectivo({
                   <Td numeric className={revertido ? "line-through" : ""}>
                     {formatCurrency(abono.amount)}
                   </Td>
-                  <Td>
-                    <StatusBadge
-                      tone={abono.origin === "weekly_offset" ? "blue" : "zinc"}
-                    >
-                      {abono.origin === "weekly_offset"
-                        ? "Del corte"
-                        : "En mano"}
-                    </StatusBadge>
-                  </Td>
                 </tr>
               );
             })}
 
             {!abonos.length ? (
               <tr>
-                <Td colSpan={3} className="py-8 text-center text-zinc-500">
+                <Td colSpan={2} className="py-8 text-center text-zinc-500">
                   Todavía no ha entregado efectivo.
                 </Td>
               </tr>

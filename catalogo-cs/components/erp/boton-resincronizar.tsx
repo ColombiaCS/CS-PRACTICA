@@ -22,7 +22,15 @@ export default function BotonResincronizar({ servicioId }: { servicioId: string 
       try {
         await desenvolver(resincronizarServicio(servicioId));
         toast.success("Registro de liquidación regenerado");
-        router.refresh();
+        /*
+         * Tras el `await` ya se salio de la transicion: un `router.refresh()`
+         * suelto termina sin que el boton lo note y la cabecera se quedaba un
+         * instante en "1 discrepancia". Dentro de una transicion nueva el boton
+         * sigue ocupado hasta que llega la pagina con el dato fresco.
+         */
+        iniciar(() => {
+          router.refresh();
+        });
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : "No se pudo regenerar el registro",

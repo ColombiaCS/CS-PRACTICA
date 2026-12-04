@@ -2353,3 +2353,13 @@ Correcciones de la segunda verificacion del dinero (4 de diciembre de 2026):
 - E5: `CorteSimulacion` y `CutComparison` pasan a `font-heading` (Cinzel); las etiquetas "n SERVICIOS" no se encogen (`shrink-0 whitespace-nowrap`) y las cabeceras envuelven.
 - E6: `codigoServicio` solo devuelve "SR-??????" cuando el id es nulo; con un id valido formatea los ultimos seis caracteres. Se atribuye al dato sembrado (obligaciones sin `serviceId`); sin cambio de codigo.
 - Pendiente: no se miro en navegador (1280, 1400 y 390 px); los anchos son estimados, no medidos. Quedan otros `font-serif` fuera de este flujo (retos, KPIs, candidatas, `StatCard`).
+
+## Cierre de los P3 de la tercera verificacion del dinero (4 de diciembre de 2026)
+
+- F2: `Panel` (`components/erp/primitives.tsx`) envuelve su cabecera desde `sm` (`sm:flex-wrap`) y la accion tiene `sm:max-w-full`: si la barra de filtros (~700 px) no cabe junto al titulo, baja a su propia linea en vez de dejar el titulo en 0 px entre 1024 y 1279. Afecta a todos los paneles con accion, solo cuando no caben.
+- F5: la pestana Servicios de la ficha (`dinero-ficha.tsx`) y la nota del KPI "Neto de la semana" (`expediente-modelo.tsx`) usan `formatearRangoDeFechas`.
+- F4: `BotonResincronizar` repite `router.refresh()` dentro de una transicion nueva (tras el `await` se salia de la transicion y el boton se liberaba antes de llegar la pagina) y la accion revalida tambien `/admin` (layout). Spec nueva `boton-resincronizar.spec.tsx`.
+- F6: en "Entregas registradas" (`panel-efectivo.tsx`) el origen deja de ser tercera columna y va como etiqueta bajo la fecha; la tabla pasa a dos columnas. `modo-lectura.spec.tsx` fija 3 y 2 columnas y que no exista "Origen".
+- F3: la fuente (`settlements.service.ts`, `closeCashObligation`) ya estaba corregida; se anade spec en `settlements.cash-payment.spec.ts`. Revision de otros sitios que interpolan `serviceId`/`servicioId` nulo en textos (backend y frontend): el resto son logs con id no nulo, el aviso del notificador ya usa `?? 'sin servicio'`, y los enlaces y rotulos del frontend (`CashDeliveryPanel`, disciplina, transferencias, comprobantes, `codigoServicio`) ya estan protegidos. Sin cambios adicionales.
+- `font-serif` restantes migrados a `font-heading`: `StatCard`, `kpi-pyramid`, `kpi-dashboard`, `challenges-client`, `CandidatasClient`. Ninguna spec dependia de la clase (la unica mencion es `cut-comparison.spec.tsx`, que afirma su ausencia). Spec nueva `stat-card.spec.tsx`.
+- Sin verificar en navegador: ancho del titulo entre 1024 y 1279 px, la tabla de entregas a 1280 px, la cabecera tras "Regenerar registro" y el aspecto de Cinzel en cifras de KPIs y StatCard (mas ancha que el serif anterior; si algun KPI desborda a 390 px hay que bajar el tamano).

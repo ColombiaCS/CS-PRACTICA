@@ -51,10 +51,13 @@ export function Panel({
         fijo y un grupo de filtros-- no cedia nada y el titulo se quedaba con
         unos pocos pixeles: "Reportes de conducta" se partia en una palabra por
         linea y los filtros se salian de la pantalla. A partir de `sm` vuelven a
-        la misma fila, que es donde si caben.
+        la misma fila, que es donde si caben. Si ni asi caben (la barra del
+        listado de dinero mide ~700 px y el titulo quedaba en 0 px entre 1024 y
+        1279), `sm:flex-wrap` baja la accion a su propia linea en vez de
+        aplastar el titulo.
       */}
       {title ? (
-        <div className="flex flex-col gap-3 border-b border-zinc-800 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-[18px]">
+        <div className="flex flex-col gap-3 border-b border-zinc-800 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-[18px]">
           <div className="min-w-0">
             <h2 className="font-heading text-base font-semibold tracking-[0.04em] text-zinc-200">
               {title}
@@ -68,7 +71,9 @@ export function Panel({
           </div>
 
           {action ? (
-            <div className="w-full sm:w-auto sm:shrink-0">{action}</div>
+            <div className="w-full sm:w-auto sm:max-w-full sm:shrink-0">
+              {action}
+            </div>
           ) : null}
         </div>
       ) : null}

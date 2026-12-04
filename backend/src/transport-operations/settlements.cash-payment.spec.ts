@@ -105,6 +105,45 @@ describe('SettlementsService.registerCashPayment', () => {
   });
 });
 
+describe('SettlementsService.closeCashObligation', () => {
+  // La nota del abono es el origen que se lee en la ficha: con una obligacion
+  // sin servicio imprimia "Cierre del servicio null".
+  async function cerrar(serviceId: string | null) {
+    const { service } = armarServicio([]);
+    Object.assign(service, {
+      obligations: {
+        findOneBy: () =>
+          Promise.resolve({
+            id: 'o1',
+            employeeId: 'emp-1',
+            serviceId,
+            amount: '50.00',
+            paidAmount: '0',
+            calculationStatus: 'ready',
+          }),
+        findOneByOrFail: () => Promise.resolve({ id: 'o1' }),
+      },
+    });
+    const registrar = jest
+      .spyOn(service, 'registerCashPayment')
+      .mockResolvedValue({} as never);
+    await service.closeCashObligation('o1', admin);
+    return registrar.mock.calls[0][2];
+  }
+
+  it('nombra el servicio cuando existe', async () => {
+    await expect(cerrar('srv-123')).resolves.toBe(
+      'Cierre del servicio srv-123',
+    );
+  });
+
+  it('no imprime null cuando la obligacion no tiene servicio', async () => {
+    const nota = await cerrar(null);
+    expect(nota).toBe('Cierre de la obligación sin servicio');
+    expect(nota).not.toContain('null');
+  });
+});
+
 describe('SettlementsService.getWeekBounds', () => {
   const service = Object.create(
     SettlementsService.prototype,

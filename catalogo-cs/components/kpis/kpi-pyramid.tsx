@@ -81,7 +81,7 @@ function EmployeeTile({
               className="h-full w-full object-cover"
             />
           ) : (
-            <span className="font-serif text-lg text-zinc-500">
+            <span className="font-heading text-lg text-zinc-500">
               {initials(employee.nombreArtistico)}
             </span>
           )}
@@ -121,7 +121,7 @@ export default function KpiPyramid({
 
   return (
     <section className="rounded-3xl border border-zinc-800 bg-zinc-950 p-6 sm:p-8">
-      <h2 className="mb-1 font-serif text-lg font-semibold text-zinc-100">
+      <h2 className="mb-1 font-heading text-lg font-semibold text-zinc-100">
         {title}
       </h2>
       <p className="mb-8 text-sm text-zinc-500">{subtitle}</p>

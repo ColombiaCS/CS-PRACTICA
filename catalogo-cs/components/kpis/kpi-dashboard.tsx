@@ -19,7 +19,7 @@ function SummaryCard({
       <p className="text-xs uppercase tracking-wider text-zinc-500">
         {label}
       </p>
-      <p className="mt-2 font-serif text-2xl text-zinc-100">{value}</p>
+      <p className="mt-2 font-heading text-2xl text-zinc-100">{value}</p>
     </div>
   );
 }

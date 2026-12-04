@@ -443,7 +443,7 @@ export default function CandidatasClient({
           >
             {!generatedLink ? (
               <>
-                <h3 id={tituloCrearId} className="mb-4 font-serif text-lg text-zinc-100">Nueva evaluación</h3>
+                <h3 id={tituloCrearId} className="mb-4 font-heading text-lg text-zinc-100">Nueva evaluación</h3>
                 <div className="space-y-4">
                   <InputField
                     label="Nombre de la candidata"
@@ -499,7 +499,7 @@ export default function CandidatasClient({
               </>
             ) : (
               <>
-                <h3 id={tituloCrearId} className="mb-2 font-serif text-lg text-zinc-100">
+                <h3 id={tituloCrearId} className="mb-2 font-heading text-lg text-zinc-100">
                   Evaluación creada
                 </h3>
                 <p className="mb-4 text-sm text-zinc-400">
