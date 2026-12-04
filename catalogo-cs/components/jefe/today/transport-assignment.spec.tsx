@@ -8,13 +8,17 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { assignInternalTransport } from "@/lib/actions/jefe-panel";
+import {
+  assignInternalTransport,
+  retryTripDispatch,
+} from "@/lib/actions/jefe-panel";
 import type { Service, Trip } from "@/lib/types";
 import { TransportPanel } from "@/components/jefe/TeamOperations";
 
 jest.mock("@/lib/actions/jefe-panel", () => ({
   assignInternalTransport: jest.fn().mockResolvedValue({ success: true }),
   assignExternalTransport: jest.fn().mockResolvedValue({ success: true }),
+  retryTripDispatch: jest.fn().mockResolvedValue({ success: true }),
 }));
 jest.mock("@/lib/data/services", () => ({
   getActiveLocationsAction: jest.fn().mockResolvedValue({
@@ -56,6 +60,7 @@ jest.mock("@/components/jefe/uber-screenshot-uploader", () =>
 jest.mock("@/components/jefe/CanalConModelo", () => jest.fn(() => null));
 
 const mockedAssignInternalTransport = jest.mocked(assignInternalTransport);
+const mockedRetryTripDispatch = jest.mocked(retryTripDispatch);
 
 function service(overrides: Partial<Service> = {}): Service {
   return {
@@ -215,6 +220,68 @@ describe("asignación de transporte desde Hoy", () => {
     expect(
       screen.getByText("Viaje enviado a los choferes disponibles."),
     ).toBeDefined();
+  });
+
+  describe("reparto agotado sin chofer", () => {
+    const viajeAgotado: Trip = {
+      id: "trip-agotado",
+      servicioId: "service-transport",
+      choferId: null,
+      tipo: "ida",
+      estado: "notificado",
+      proveedorTransporte: "interno",
+      tarifa: 100,
+      sinChoferDisponible: true,
+    };
+
+    it("deja de decir que busca chofer y ofrece reintentar o usar Uber", () => {
+      renderPanel(
+        service({
+          operationalState: "transporte_ida_asignado",
+          viajes: [viajeAgotado],
+        }),
+      );
+
+      expect(screen.getByText("Sin chofer disponible")).toBeDefined();
+      expect(screen.queryByText("Buscando chofer...")).toBeNull();
+      expect(
+        screen.queryByText("Viaje enviado a los choferes disponibles."),
+      ).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Reintentar búsqueda" }),
+      ).toBeDefined();
+      expect(screen.getByRole("button", { name: "Uber / DiDi" })).toBeDefined();
+    });
+
+    it("Reintentar búsqueda llama a la acción con el viaje", async () => {
+      renderPanel(
+        service({
+          operationalState: "transporte_ida_asignado",
+          viajes: [viajeAgotado],
+        }),
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar búsqueda" }),
+      );
+
+      await waitFor(() =>
+        expect(mockedRetryTripDispatch).toHaveBeenCalledWith("trip-agotado"),
+      );
+    });
+
+    it("Uber / DiDi abre el formulario de transporte externo", () => {
+      renderPanel(
+        service({
+          operationalState: "transporte_ida_asignado",
+          viajes: [viajeAgotado],
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Uber / DiDi" }));
+
+      expect(screen.getByText("Asignar transporte externo")).toBeDefined();
+    });
   });
 
   it("muestra los datos del chofer solamente después de aceptar", () => {

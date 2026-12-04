@@ -197,6 +197,12 @@ export class ServicesController {
     );
   }
 
+  /** Notas completas: el listado solo lleva un extracto de las largas. */
+  @Get(':id/notas')
+  findNotes(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
+    return this.servicesService.findNotesForActor(id, req.user);
+  }
+
   @Get(':id')
   @ApiFindOneDocs({ tag: 'services', entity: Servicios, protected: true })
   findOne(@Param('id') id: string, @Req() req: any) {
@@ -547,6 +553,15 @@ export class ServicesController {
       req.user.id,
       dto.transportType === 'chofer' ? 'interno' : 'uber',
     );
+  }
+
+  // Vuelve a buscar chofer cuando el reparto agoto sus intentos.
+  @Post('trips/:tripId/retry-dispatch')
+  retryDispatch(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Req() req: any,
+  ) {
+    return this.servicesService.retryDispatch(tripId, req.user);
   }
 
   @Patch('trips/:tripId/uber-status')

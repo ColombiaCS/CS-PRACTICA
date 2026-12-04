@@ -23,6 +23,10 @@ import {
 } from 'typeorm';
 import { Servicios } from './entities/service.entity';
 import { Viajes } from '../trips/entities/trip.entity';
+import {
+  REPARTO_MAX_INTENTOS,
+  repartoAgotado,
+} from '../trips/reparto.constants';
 import { RealtimeEventsService } from '../realtime/realtime.service';
 import { ExtensionsService } from '../extensions/extensions.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -102,11 +106,9 @@ const DISPATCHED_TRIP_STATES = ['aceptado', 'en_camino', 'llegado', 'en_curso'];
 /** Cuanto vive una oferta de viaje enviada a un chofer. */
 const DISPATCH_OFFER_TTL_MS = 120_000;
 /**
- * Reintentos del reparto cuando no hay ningun chofer al alcance (sin ubicacion
- * reciente, fuera de turno): tantos intentos en total, separados por este
- * intervalo. Despues de eso el viaje es del jefe, que recibe un aviso aparte.
+ * Intervalo entre los reintentos del reparto sin chofer al alcance; el tope de
+ * intentos (`REPARTO_MAX_INTENTOS`) vive junto a la entidad del viaje.
  */
-const REPARTO_MAX_INTENTOS = 5;
 const REPARTO_INTERVALO_REINTENTO_MS = 2 * 60_000;
 
 /**
@@ -956,6 +958,32 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     const service = await this.findOne(id);
     this.assertActorCanManageService(service, actor);
     return service;
+  }
+
+  /**
+   * Notas completas de un servicio, con el mismo alcance que `findOneForActor`.
+   *
+   * El listado del jefe lleva solo un extracto (las notas heredadas llegan a
+   * 100 KB y la pagina pesaba 400 KB); el texto entero se pide aqui al abrir
+   * "Ver completa" o el dialogo de edicion. Se lee solo la fila y la empleada
+   * que fija el alcance, no las seis relaciones de `findOne`.
+   */
+  async findNotesForActor(
+    id: string,
+    actor: Usuarios,
+  ): Promise<{ notas: string | null; notasJefe: string | null }> {
+    const servicio = await this.serviciosRepository.findOne({
+      where: { id, deletedAt: IsNull() },
+      relations: { empleada: true },
+    });
+    if (!servicio) {
+      throw new NotFoundException(`Servicio con ID ${id} no encontrado`);
+    }
+    this.assertActorCanManageService(servicio, actor);
+    return {
+      notas: servicio.notas ?? null,
+      notasJefe: servicio.notasJefe ?? null,
+    };
   }
 
   async findEvidence(
@@ -4476,6 +4504,37 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * El jefe pide volver a buscar chofer tras agotarse los intentos. Reinicia el
+   * contador (el barrido vuelve a recoger el viaje) y reparte de inmediato.
+   * Solo vale para un viaje agotado: con chofer ofrecido o con intentos de
+   * sobra no hay nada que reintentar y se rechaza en vez de duplicar ofertas.
+   */
+  async retryDispatch(tripId: string, actor: Usuarios): Promise<Viajes> {
+    const viaje = await this.viajesRepository.findOne({
+      where: { id: tripId },
+      relations: { servicio: { empleada: true } },
+    });
+    if (!viaje) throw new NotFoundException('Viaje no encontrado');
+    this.assertActorCanManageService(viaje.servicio, actor);
+    if (!repartoAgotado(viaje)) {
+      throw new ConflictException(
+        'El viaje no está detenido: ya tiene chofer o se sigue buscando uno',
+      );
+    }
+    await this.viajesRepository.update(tripId, {
+      repartoReintentos: 0,
+      repartoUltimoIntentoAt: null,
+    });
+    await this.dispatchViaje(tripId);
+    const actualizado = await this.viajesRepository.findOne({
+      where: { id: tripId },
+      relations: { chofer: true },
+    });
+    if (!actualizado) throw new NotFoundException('Viaje no encontrado');
+    return actualizado;
+  }
+
+  /**
    * Los intentos se agotaron: nadie tomara el viaje por su cuenta y el jefe
    * tiene que asignarlo a mano. Aviso propio (con su llave) para que no se
    * confunda con el primero ni lo oculte la deduplicacion.
@@ -5969,6 +6028,10 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         trip.proveedorTransporte = provider;
         trip.choferId = null;
         trip.choferesNotificados = [];
+        // Un cambio de proveedor empieza el reparto de cero: con el contador
+        // agotado, volver a "chofer" dejaria el viaje fuera del barrido.
+        trip.repartoReintentos = 0;
+        trip.repartoUltimoIntentoAt = null;
         trip.uberScreenshotUrl = null;
         trip.uberScreenshotUploadedAt = null;
         trip.horaNotificacion = new Date();
@@ -6279,6 +6342,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         Object.assign(trip, {
           choferId: null,
           choferesNotificados: [],
+          repartoReintentos: 0,
+          repartoUltimoIntentoAt: null,
           proveedorTransporte: 'interno',
           externalPlatform: null,
           externalSharedLink: null,

@@ -3,6 +3,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { ServicesService } from '../src/services/services.service';
+import { Viajes } from '../src/trips/entities/trip.entity';
+import { Usuarios } from '../src/users/entities/user.entity';
 
 const IDS = {
   boss: '11111111-1111-4111-8111-1111111111e1',
@@ -114,5 +116,24 @@ describe('reparto de viajes: reintentos acotados', () => {
       await servicios.sweepUnassignedDispatches();
     }
     expect((await viaje()).intentos).toBe(5);
+  });
+
+  it('al agotarse, el viaje cargado expone sinChoferDisponible para el panel del jefe', async () => {
+    const cargado = await dataSource
+      .getRepository(Viajes)
+      .findOneByOrFail({ id: IDS.viaje });
+    expect(cargado.sinChoferDisponible).toBe(true);
+  });
+
+  it('reintentar la busqueda reinicia el contador y vuelve a repartir', async () => {
+    const jefe = await dataSource
+      .getRepository(Usuarios)
+      .findOneByOrFail({ id: IDS.boss });
+
+    const resultado = await servicios.retryDispatch(IDS.viaje, jefe);
+
+    // Sigue sin choferes: el reparto cuenta un intento nuevo en vez de 5.
+    expect((await viaje()).intentos).toBe(1);
+    expect(resultado.sinChoferDisponible).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  AfterLoad,
   Column,
   Entity,
   Index,
@@ -11,6 +12,7 @@ import { Choferes } from '../../drivers/entities/driver.entity';
 import { Servicios } from '../../services/entities/service.entity';
 import { ColumnNumericTransformer } from '../../common/transformers/column-numeric.transformer';
 import { TripPassenger } from '../../group-services/entities/trip-passenger.entity';
+import { repartoAgotado } from '../reparto.constants';
 
 @Index('idx_viajes_chofer', ['choferId'], {})
 @Index('idx_viajes_estado', ['estado'], {})
@@ -340,4 +342,21 @@ export class Viajes {
 
   @OneToMany(() => TripPassenger, (passenger) => passenger.trip)
   passengers: TripPassenger[];
+
+  /**
+   * Derivado de `reparto_reintentos`, sin columna: el reparto agoto sus
+   * intentos y nadie tomara el viaje, asi que el panel del jefe debe pedirle
+   * que lo resuelva en vez de seguir diciendo que se esta buscando chofer.
+   * Solo se calcula al cargar la fila; un viaje recien guardado no lo trae.
+   */
+  @ApiPropertyOptional({
+    description: 'El reparto agoto sus intentos y el viaje sigue sin chofer',
+    type: Boolean,
+  })
+  sinChoferDisponible?: boolean;
+
+  @AfterLoad()
+  calcularSinChoferDisponible(): void {
+    this.sinChoferDisponible = repartoAgotado(this);
+  }
 }

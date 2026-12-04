@@ -36,6 +36,20 @@ export async function getJefeServices(): Promise<Service[]> {
   return apiFetch<Service[]>("/services");
 }
 
+/**
+ * Notas completas de un servicio. El listado del jefe solo lleva un extracto
+ * de las largas (JEF-08); se piden al pulsar "Ver completa" y al abrir el
+ * dialogo de edicion, que no debe reescribir la nota con el extracto.
+ */
+export async function getServiceFullNotes(
+  serviceId: string,
+): Promise<{ notas: string | null; notasJefe: string | null }> {
+  await requireJefe();
+  return apiFetch<{ notas: string | null; notasJefe: string | null }>(
+    `/services/${encodeURIComponent(serviceId)}/notas`,
+  );
+}
+
 export async function getJefeCashObligations(): Promise<CashObligationSummary> {
   await requireJefe();
   return apiFetch<CashObligationSummary>(
@@ -390,6 +404,26 @@ export async function changeTripTransport(
         error instanceof Error
           ? error.message
           : "No se pudo cambiar el transporte",
+    };
+  }
+}
+
+/** Vuelve a buscar chofer cuando el reparto agoto sus intentos. */
+export async function retryTripDispatch(tripId: string) {
+  try {
+    const data = await apiFetch(
+      `/services/trips/${encodeURIComponent(tripId)}/retry-dispatch`,
+      { method: "POST" },
+    );
+    return { success: true, data };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo reintentar la búsqueda de chofer",
     };
   }
 }

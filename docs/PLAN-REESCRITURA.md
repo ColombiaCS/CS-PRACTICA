@@ -2237,3 +2237,9 @@ Pendiente:
 - Repetir en navegador los casos tocados (REGL-04, motel del sistema en un servicio manual, formulario del Uber, `/jefe/caja`, peso del HTML en el build de produccion). Las cifras de HTML son de `next dev`, no de produccion.
 - CHO-14 (aviso en pantalla del jefe por falta de ubicacion del cliente) sigue fuera.
 - ADM-33 y UI-02: los marcadores de `/admin/alerts` y `/admin/catalog` y el titulo del panel ya llevan tilde; falta confirmarlo en navegador.
+
+Cierre de dos pendientes de la verificacion del ultimo cierre (sin migracion nueva):
+
+- Reparto agotado visible: la entidad `Viajes` deriva `sinChoferDisponible` al cargarse (`repartoAgotado` en `backend/src/trips/reparto.constants.ts`: interno, `notificado`, sin chofer y `reparto_reintentos >= REPARTO_MAX_INTENTOS`); el tope se movio a ese archivo para que lo compartan servicio y entidad. `TripCard` del jefe muestra "Sin chofer disponible" con "Reintentar búsqueda" (`POST /services/trips/:tripId/retry-dispatch`, `ServicesService.retryDispatch`, mismo alcance que gestionar el servicio) y "Uber / DiDi" (la hoja de transporte externo que ya existia). `changeTripTransport` y `assignInternalTransport` reinician el contador. La asignacion manual de un chofer concreto sigue siendo solo de admin (`reasignarChofer`); el jefe no la tiene.
+- Nota fuera del HTML: `aligerarServicio` recorta `notas` y `notasJefe` a 600 caracteres y marca `notasRecortada` / `notasJefeRecortada`; el texto entero se pide a `GET /services/:id/notas` (`findNotesForActor`, alcance de `findOneForActor`) por la accion `getServiceFullNotes`. `NotaTruncada` lo usa para las notas internas y `EditPendingServiceDialog` carga el texto completo al abrir (campo y guardado cerrados mientras tanto; si falla, no envia `notas`). Los refrescos por Server Action traen el servicio entero, no recortado.
+- Sin verificar en navegador ni contra la pila local: solo pruebas unitarias, e2e y tipos.

@@ -1,4 +1,7 @@
-import { aligerarServicio } from "@/lib/aligerar-servicios";
+import {
+  aligerarServicio,
+  LARGO_EXTRACTO_NOTA,
+} from "@/lib/aligerar-servicios";
 import type { Service } from "@/lib/types";
 
 function servicioCompleto(): Service {
@@ -65,6 +68,26 @@ describe("aligerarServicio", () => {
     });
     // Lo que no es relacion queda tal cual: la nota la edita el jefe.
     expect(resultado.notas).toBe("nota");
+  });
+
+  it("recorta las notas largas a un extracto y lo marca; las cortas pasan enteras", () => {
+    const servicio = {
+      ...servicioCompleto(),
+      notas: "n".repeat(100_000),
+      notasJefe: "j".repeat(700),
+    };
+    const resultado = aligerarServicio(servicio);
+
+    expect(resultado.notas).toHaveLength(LARGO_EXTRACTO_NOTA);
+    expect(resultado.notasRecortada).toBe(true);
+    expect(resultado.notasJefe).toHaveLength(LARGO_EXTRACTO_NOTA);
+    expect(resultado.notasJefeRecortada).toBe(true);
+    expect(JSON.stringify(resultado).length).toBeLessThan(10_000);
+
+    const corta = aligerarServicio({ ...servicioCompleto(), notasJefe: "ok" });
+    expect(corta.notas).toBe("nota");
+    expect(corta.notasRecortada).toBeUndefined();
+    expect(corta.notasJefeRecortada).toBeUndefined();
   });
 
   it("no toca el servicio original", () => {

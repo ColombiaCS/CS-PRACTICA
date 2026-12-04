@@ -179,6 +179,10 @@ export type Service = {
   canceladoAt?: string | null;
   notas: string | null;
   notasJefe?: string | null;
+  /** `notas` llega como extracto en el listado del jefe; el texto entero se pide aparte. */
+  notasRecortada?: boolean;
+  /** Igual que `notasRecortada`, para las notas internas. */
+  notasJefeRecortada?: boolean;
   iaActiva: boolean;
   calificacion: number | null;
   comentariosCalificacion: string | null;
@@ -237,6 +241,11 @@ export type Trip = {
     | "rechazado"
     | "cancelado";
   proveedorTransporte: "interno" | "uber";
+  /**
+   * El reparto agoto sus intentos y el viaje sigue sin chofer: nadie lo tomara
+   * solo y el jefe debe reintentar o pasarlo a Uber. Lo deriva el backend.
+   */
+  sinChoferDisponible?: boolean;
   externalPlatform?: string | null;
   externalSharedLink?: string | null;
   zona?: TripZone;

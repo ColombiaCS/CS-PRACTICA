@@ -67,7 +67,9 @@ import {
   getGroupServiceRequests,
   getJefeCashObligations,
   getJefeEmployees,
+  getServiceFullNotes,
   refreshJefeServices,
+  retryTripDispatch,
   setEmployeeAvailability,
   updatePendingServiceAction,
 } from "@/lib/actions/jefe-panel";
@@ -1239,6 +1241,8 @@ function ServiceCard({
           </p>
           <NotaTruncada
             texto={service.notasJefe}
+            recortada={service.notasJefeRecortada}
+            cargarCompleta={() => cargarNotaInterna(service.id)}
             className="mt-1 text-sm text-zinc-300"
           />
         </div>
@@ -1498,6 +1502,8 @@ function HistoryList({
                       </p>
                       <NotaTruncada
                         texto={service.notasJefe}
+                        recortada={service.notasJefeRecortada}
+                        cargarCompleta={() => cargarNotaInterna(service.id)}
                         className="mt-1 text-sm text-zinc-300"
                       />
                     </div>
@@ -1512,6 +1518,11 @@ function HistoryList({
       ))}
     </div>
   );
+}
+
+/** Texto completo de la nota interna, que el listado solo trae como extracto. */
+async function cargarNotaInterna(serviceId: string): Promise<string | null> {
+  return (await getServiceFullNotes(serviceId)).notasJefe;
 }
 
 export function EditPendingServiceDialog({
@@ -1529,6 +1540,15 @@ export function EditPendingServiceDialog({
   );
   const [metodoPago, setMetodoPago] = useState(service.metodoPago);
   const [notas, setNotas] = useState(service.notas || "");
+  /*
+   * El listado trae un extracto de las notas largas. Guardar sin cargar el
+   * texto completo reescribiria la nota del cliente con ese extracto, asi que
+   * mientras no llegue el texto entero el campo y el guardado quedan cerrados.
+   */
+  const [cargandoNota, setCargandoNota] = useState(
+    Boolean(service.notasRecortada),
+  );
+  const [falloNota, setFalloNota] = useState(false);
   const [saving, setSaving] = useState(false);
   const tituloId = useId();
   const panel = useModalAccesible<HTMLDivElement>({
@@ -1536,8 +1556,32 @@ export function EditPendingServiceDialog({
     onCerrar: onClose,
   });
 
+  useEffect(() => {
+    if (!service.notasRecortada) return;
+    let vigente = true;
+    getServiceFullNotes(service.id)
+      .then((completas) => {
+        if (!vigente) return;
+        setNotas(completas.notas ?? "");
+        setCargandoNota(false);
+      })
+      .catch(() => {
+        if (!vigente) return;
+        setFalloNota(true);
+        setCargandoNota(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [service.id, service.notasRecortada]);
+
+  // Sin el texto entero (cargando o fallido) no se envia `notas`: el servidor
+  // conserva la que tiene y el jefe aun puede cambiar duracion y metodo.
+  const notaPendiente = Boolean(service.notasRecortada) && (cargandoNota || falloNota);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cargandoNota) return;
     setSaving(true);
     try {
       const duracionNum = Math.max(
@@ -1547,7 +1591,7 @@ export function EditPendingServiceDialog({
       const res = await updatePendingServiceAction(service.id, {
         duracionPactadaHoras: duracionNum,
         metodoPago: metodoPago as any,
-        notas: notas.trim() || undefined,
+        notas: notaPendiente ? undefined : notas.trim() || undefined,
       });
       if (!res.success || !res.data) {
         throw new Error(res.error || "No se pudo actualizar");
@@ -1626,11 +1670,18 @@ export function EditPendingServiceDialog({
             </label>
             <textarea id={`${idsCampos}-c3`}
               rows={3}
-              value={notas}
+              value={cargandoNota ? "Cargando la nota completa..." : notas}
+              disabled={cargandoNota || falloNota}
               onChange={(e) => setNotas(e.target.value)}
               className="w-full bg-black border border-zinc-800 px-4 py-2.5 rounded-xl text-white outline-none focus:border-[#C5A55A] resize-none"
               placeholder="Instrucciones de llegada o notas..."
             />
+            {falloNota && (
+              <p role="alert" className="mt-1 text-[11px] text-red-300">
+                No se pudo cargar la nota completa. Se conserva la actual y
+                puedes guardar los demás cambios.
+              </p>
+            )}
           </div>
           <div className="flex gap-2 pt-2">
             <button
@@ -1643,7 +1694,7 @@ export function EditPendingServiceDialog({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || cargandoNota}
               aria-busy={saving}
               className="flex-1 py-2.5 bg-[#C5A55A] text-black rounded-xl text-xs font-bold uppercase hover:bg-[#D4AF37] disabled:opacity-50"
             >
@@ -2235,6 +2286,12 @@ export function TransportPanel({
             service={service}
             onAssignExternal={() => setExternalTrip(trip)}
             onChooseTransport={() => setShowTransportChoice(true)}
+            onRetryDispatch={() =>
+              run(
+                () => retryTripDispatch(trip.id),
+                "Buscando chofer de nuevo",
+              )
+            }
           />
         ))}
       </div>
@@ -2402,12 +2459,15 @@ function TripCard({
   service,
   onAssignExternal,
   onChooseTransport,
+  onRetryDispatch,
 }: {
   trip: Trip;
   service?: Service;
   onAssignExternal: () => void;
   onChooseTransport: () => void;
+  onRetryDispatch: () => Promise<void>;
 }) {
+  const [reintentando, setReintentando] = useState(false);
   const operationalState = service?.operationalState;
   const canAssign =
     (trip.tipo === "ida" && operationalState === "esperando_transporte_ida") ||
@@ -2418,6 +2478,9 @@ function TripCard({
   const internalSearching =
     trip.proveedorTransporte === "interno" &&
     trip.estado === "notificado";
+  // El reparto agoto sus intentos: dejar "Buscando chofer..." seria mentir,
+  // porque el barrido ya no lo recoge y nadie lo tomara sin el jefe.
+  const sinChofer = internalSearching && Boolean(trip.sinChoferDisponible);
   const internalAssigned =
     trip.proveedorTransporte === "interno" &&
     trip.estado !== "notificado" &&
@@ -2463,6 +2526,45 @@ function TripCard({
                 Placas {trip.chofer.vehiculoPlaca}
               </p>
             )}
+          </div>
+        ) : sinChofer ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-500/40 bg-red-500/5 p-4"
+          >
+            <p className="text-sm font-semibold text-red-200">
+              Sin chofer disponible
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+              Ningún chofer tomó este viaje tras varios intentos. Vuelve a
+              buscar o resuélvelo con Uber / DiDi.
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={reintentando}
+                aria-busy={reintentando}
+                onClick={async () => {
+                  setReintentando(true);
+                  try {
+                    await onRetryDispatch();
+                  } finally {
+                    setReintentando(false);
+                  }
+                }}
+                className="min-h-11 rounded-xl bg-[#C5A55A] px-4 text-xs font-bold uppercase tracking-wider text-black transition-colors hover:bg-[#d8b769] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"
+              >
+                {reintentando ? "Buscando..." : "Reintentar búsqueda"}
+              </button>
+              <button
+                type="button"
+                disabled={reintentando}
+                onClick={onAssignExternal}
+                className="min-h-11 rounded-xl border border-[#C5A55A] px-4 text-xs font-bold uppercase tracking-wider text-[#E8D5A3] transition-colors hover:bg-[#C5A55A]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A55A] disabled:opacity-50"
+              >
+                Uber / DiDi
+              </button>
+            </div>
           </div>
         ) : internalSearching ? (
           <div className="rounded-xl border border-[#C5A55A]/40 bg-[#C5A55A]/5 p-4">
