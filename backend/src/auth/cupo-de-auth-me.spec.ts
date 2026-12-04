@@ -11,10 +11,16 @@ import { LIMITE_DE_CONSULTAS_DE_SESION } from './auth.constants';
 const THROTTLER_LIMIT = 'THROTTLER:LIMIT';
 const THROTTLER_TTL = 'THROTTLER:TTL';
 
+// Se leen como objetos para no desligar los metodos de su instancia.
+const metodosDelControlador = AuthController.prototype as unknown as Record<
+  string,
+  object
+>;
+
 describe('cupo de GET /auth/me', () => {
   const CUPO_GENERAL = 100;
   const metadato = (clave: string) =>
-    Reflect.getMetadata(clave + 'default', AuthController.prototype.me) as
+    Reflect.getMetadata(clave + 'default', metodosDelControlador.me) as
       number | undefined;
 
   it('tiene un cupo propio, declarado en el controlador', () => {
@@ -38,7 +44,7 @@ describe('cupo de GET /auth/me', () => {
   it('el login conserva su cupo estricto', () => {
     const limiteLogin = Reflect.getMetadata(
       THROTTLER_LIMIT + 'default',
-      AuthController.prototype.login,
+      metodosDelControlador.login,
     ) as number;
     expect(limiteLogin).toBe(5);
   });

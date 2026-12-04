@@ -656,11 +656,11 @@ ${
 ${params.metodoPago ? `¡ATENCIÓN! EL CLIENTE YA ELIGIÓ EL PAGO: ${params.metodoPago}. BAJO NINGUNA CIRCUNSTANCIA LE VUELVAS A PREGUNTAR CÓMO VA A PAGAR, YA ESTÁ DECIDIDO.` : 'El cliente aún no ha definido cómo va a pagar. No lo presiones con eso.'}
 ${params.ubicacionConfirmada ? `¡ATENCIÓN! LA UBICACIÓN YA ESTÁ DEFINIDA: ${params.ubicacionConfirmada}. NO LA VUELVAS A PEDIR NI OFREZCAS OPCIONES.` : 'La ubicación aún no está definida.'}
 ${params.fechaProgramadaPactada ? `¡ATENCIÓN! FECHA/HORA PACTADA: ${params.fechaProgramadaPactada}.` : 'Aún no se ha definido si es para ahora o para una hora específica.'}${
-  params.servicioCanceladoPrevio
-    ? `
+    params.servicioCanceladoPrevio
+      ? `
 ¡ATENCIÓN! EL SERVICIO ANTERIOR DE ESTE CLIENTE CONTIGO SE CANCELÓ (motivo: ${params.servicioCanceladoPrevio.motivo}). Ya no hay ninguna cita vigente: no la des por confirmada ni hables de ella como si siguiera en pie. Si el cliente pregunta por ella, dile con tacto que se canceló. Si quiere volver a verte, ofrécele empezar de nuevo y reagendar como una reserva nueva, sin culparlo ni dramatizar.`
-    : ''
-}
+      : ''
+  }
 
 LO QUE FALTA PARA CERRAR:
 ${

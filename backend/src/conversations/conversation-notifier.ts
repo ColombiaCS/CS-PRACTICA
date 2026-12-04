@@ -8,10 +8,7 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { describeError } from '../common/errors/error-message';
-import {
-  normalizarEstado,
-  reiniciarReserva,
-} from '../booking/booking-state';
+import { normalizarEstado, reiniciarReserva } from '../booking/booking-state';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { RealtimeEventsService } from '../realtime/realtime.service';
 import { MESSAGE_CREATED, MessageCreatedEvent } from './conversation-events';
