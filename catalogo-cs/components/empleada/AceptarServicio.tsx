@@ -40,7 +40,7 @@ export default function AceptarServicio({
         </p>
         <p className="mt-1 text-xs text-gray-400">
           Revisa duración, lugar e indicaciones antes de responder.
-          {expiraAt ? ` Responde antes de ${formatTime(expiraAt).replace(/.$/, "")}.` : ""}
+          {expiraAt ? ` Responde antes de ${formatTime(expiraAt).replace(/\.$/, "")}.` : ""}
         </p>
       </div>
       <button
