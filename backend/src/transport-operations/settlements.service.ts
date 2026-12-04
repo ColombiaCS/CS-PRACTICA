@@ -232,7 +232,9 @@ export class SettlementsService {
     await this.registerCashPayment(
       row.employeeId,
       remaining,
-      `Cierre del servicio ${row.serviceId}`,
+      row.serviceId
+        ? `Cierre del servicio ${row.serviceId}`
+        : 'Cierre de la obligación sin servicio',
       actor,
     );
     return this.obligations.findOneByOrFail({ id });

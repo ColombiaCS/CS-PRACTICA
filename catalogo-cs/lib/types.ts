@@ -479,7 +479,7 @@ export type PreServiceConversation = {
 
 export type CashObligation = {
   id: string;
-  serviceId: string;
+  serviceId: string | null;
   employeeId: string;
   amount: number;
   paidAmount: number;

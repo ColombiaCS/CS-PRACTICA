@@ -1037,3 +1037,57 @@ Sigue confundiendo: en el escritorio hay que desplazarse para ver Saldo y Estado
 ### Efectos secundarios en los datos
 
 Camila liquidada de nuevo (400 a deuda, igual que antes); semana del chofer Gerardo reabierta (estaba por pagar); Salome con una deuda nueva de 100 y un abono de 40 (deuda total 560); entrega de Cuarta registrada y deshecha. Sesion de chofer de 127.0.0.1 cerrada y reemplazada por la del jefe 1.
+
+
+## Tercera verificacion del dinero (4 de diciembre de 2026)
+
+Codigo: HEAD `595c34d` (fix: listado de dinero sin desborde, efectivo sin recorte, eje real y tipografia del proyecto). Solo el frontend de `colombia-sexys-local` se reconstruyo, desde un worktree limpio de ese commit; el backend y la base `colombia_sexys_qa2` se conservaron. No se toco el stack `colombia-sexys`, no se uso `down -v`, sin commit ni push. Las medidas salen del DOM con `javascript_tool`: cada vista se cargo en un iframe del ancho indicado (la ventana real mide 500 px de ancho aunque el redimensionado dijo 1600) y se compararon `scrollWidth` y `clientWidth`. Los textos de los avisos se leyeron del DOM; no hay capturas legibles del escritorio.
+
+### Resultado por punto
+
+| Punto | Estado | Medido |
+|---|---|---|
+| 1 Listado de empleadas, sin desborde | PASA | Tabla de 5 columnas (Persona, Saldo, Se le paga, Efectivo por entregar, Deuda). Contenedor y tabla: 954 de 954 px a 1280, 1074 de 1074 a 1400, 1214 de 1214 a 1550; documento sin desborde (1276/1276, 1396/1396, 1546/1546). Antes: 1227 contra 1074 a 1400. Con «Abono a deuda» (semana 49, Camila 400) y sin ella (semana 48): mismas cinco columnas. Los 5 encabezados quedan dentro del contenedor (derecha de cada `th` menor o igual a la del contenedor) en las tres anchuras. |
+| 1b Pie y lineas bajo el nombre | PASA con reserva | Pie con totales 878,092 / 885,852 / 5,000 / 2,760. Cero textos recortados. Tamanos: 13 px nombres e importes, 11 px lineas bajo el nombre y encabezados, 10 px solo la nota «Provisional (no cuenta)». |
+| 1c Tarjetas por debajo de xl | PASA | A 390 y 1100 px cero tablas visibles, tarjeta de Camila con Saldo, Generado, Su ganancia, Compensado, Abono a deuda 400, Se le paga, Efectivo, Deuda y Provisional 1,200 (326 de 326 y 748 de 748 px). Semana 48 sin la linea de abono. Documento 386/386 y 1096/1096. |
+| 2 Efectivo de la ficha | PASA | Cuarta, 1400 px: «Dar por entregada» 103 px y «Deshacer» 57 px, sin ancestro con scroll interno. A 1280: botones completos; la tabla «Entregas registradas» sobresale 10 px (276 de 266) y corta la columna Origen. |
+| 3 Desplegable «Destinar parte de su paga a la deuda» | PASA | Oculto en Cuarta y en Camila (sin deuda); visible en Salome y Valentina (con deuda). |
+| 4 Eje de «Ganancia por semana» | PASA | Valentina: 0, 250k, 500k, 750k, 1,000k; Salome: 0, 1.5k, 3k, 4.5k, 6k (saltos iguales y sin redondeo). A 390 px 4 fechas de 8. Documento sin desborde. |
+| 5 Pestana Servicios | PASA | Tarjetas «5 SERVICIOS» (87 px, scroll 85) y «0 SERVICIOS» (88 px, scroll 86) sin recorte a 1280, 1400 y 390 px; solo fuentes Cinzel y Montserrat en la seccion. |
+| 6 Auditor | PASA | `/auditor/dinero` (usuario demo.auditor) sin desborde: 938, 1058 y 1198 px de contenedor a 1280, 1400 y 1550; 390 px con tarjetas. Fichas de Cuarta, Salome y Valentina: cero botones de escritura en las cinco secciones (tambien con movimientos expandidos), cero campos, sin «Destinar». |
+| 7a Dar por entregada y deshacerla | PASA | «Entrega cerrada», 0 pendientes y fila Entregada; «Deshacer» pide «Confirmar» y da «Abono deshecho: el efectivo vuelve a estar pendiente» (5,000 pendientes). |
+| 7b Deshacer abono | PASA | Deuda nueva de 50, abonados 20 («Abonados 20»), «Deshacer» sin confirmar da «Abono deshecho» y la deuda vuelve a 50. |
+| 7c Monto de deuda invalido | PASA | 0, -5 y vacio: «Escribe un monto valido»; el total de pendientes no cambia (560). |
+| 7d Deshacer la deuda entera | PASA | «Confirmar borrado» da «Deuda deshecha»; pendientes 610 a 560. |
+| 7e Regenerar registro | PASA | Con un registro corrompido por SQL (extras 7 contra 0) el dashboard muestra «1 discrepancia» y el boton; al pulsarlo sale «Registro de liquidación regenerado», la base vuelve a 0 y al recargar «Todo cuadra». |
+| 7f Cruce FIN-18 | PASA parcial | Ver abajo. FALLA la pantalla `/jefe/caja`. |
+
+### Defectos
+
+P2
+- **F1. `/jefe/caja` revienta con obligaciones de efectivo sin servicio.** Pantalla «No pudimos cargar esta seccion / Cannot read properties of null (reading 'slice')». Log del frontend: `TypeError: Cannot read properties of null (reading 'slice')`. `CashDeliveryPanel.tsx` hace `item.serviceId.slice(-6)` (lineas 122 y 139) y la columna `employee_cash_obligations.service_id` admite nulos. En la base hay tres filas con `service_id` nulo (Camila: 3,000 pagada y 1,200 provisional; Cuarta: 5,000), sembradas por SQL en rondas anteriores, pero el esquema las permite (existe `historicalServiceId`). La misma ficha de dinero ya rotula esos servicios «SR-??????». El jefe 2, que ve a Camila, no puede abrir su caja. En la sexta pasada la caja abria con otros datos. No es regresion de este commit; lo expone la siembra. Reproducir: entrar como jefe 2 y abrir `/jefe/caja`. API correcta: `GET /api/transport-operations/cash-obligations` da 200 con `serviceId: null`.
+
+P3
+- **F2. Titulo «Empleadas» aplastado entre 1024 y 1279 px.** La barra de filtros (Jefe, buscar, estado) es `sm:shrink-0` y mide 699 px: el bloque del titulo queda en 0 px a 1024, 19 px a 1100 y 198 px a 1279 (a 1280 en adelante, 199 px). El titulo y la ayuda «Abre a cualquiera...» desbordan o se ven sin espacio.
+- **F3. «Cierre del servicio null».** El origen de la entrega registrada con «Dar por entregada» imprime la palabra `null` (la nota de la entrega de cierre no se rellena con el servicio cuando este no existe).
+- **F4. «Regenerar registro» deja un instante la cabecera obsoleta.** Justo despues del toast y de `router.refresh` la cabecera siguio diciendo «1 discrepancia» sin boton; al recargar, «Todo cuadra».
+- **F5. Fechas ISO crudas** en la pestana Servicios: «transferencias de sus servicios del 2026-11-30 al ...».
+- **F6. Columna Origen cortada 10 px a 1280 px** en «Entregas registradas» de la ficha.
+- Sigue: eje con «1,000k» (mezcla miles con k) y servicio sembrado como «SR-??????».
+
+### Cruce de FIN-18 (admin contra transporte contra caja del jefe)
+
+- Chofer Gerardo: ficha 220 de viajes menos 40 de multa = 180 se le paga; `/admin/dinero?tab=choferes` 180; `/admin/transport` (Semana) suma 220 de pago a Gerardo; dashboard «Pago a choferes 220». Hugo: 0 a pagar porque sus viajes siguen en «llegado» (150 en transporte, no finalizados).
+- Efectivo de empleadas: caja del jefe 2 por API: exigible 6,219.12 (Valentina 2,969.12, Salome 3,250) = efectivo exigible del dashboard 11,219 menos los 5,000 de Cuarta, que es de otro jefe. «Compensado» del listado: Valentina 2,969 y Salome 3,250. Provisional 1,020,650 en caja e igual en el KPI del listado.
+- `/admin/transport` no muestra totales de «Cortes de choferes» ni «Efectivo por entregar», solo enlaces a `/admin/dinero`; el plan decia «bloques con totales».
+- Sin cruce por pantalla de `/jefe/caja` (F1).
+
+### No ejecutado
+
+- Captura legible del escritorio a 1280, 1400 y 1550 px: la ventana real no pasa de 500 px de ancho; las medidas son de iframes.
+- `/jefe/caja` con datos sin servicio nulo, para ver la pantalla (no se tocaron las filas sembradas: la columna `service_id` es unica).
+- Persona realmente fuera de jornada, empleada y chofer.
+
+### Efectos secundarios en los datos
+
+Cuarta: entrega de 5,000 registrada con «Dar por entregada» y deshecha (pendiente 5,000 de nuevo; quedan dos abonos marcados como deshechos). Salome: deuda «Cargo QA tercera ronda» de 50 creada, abonada 20, abono deshecho y deuda deshecha. El registro de liquidacion del servicio 05c1eb39 de Salome se corrompio por SQL y se regenero desde la interfaz (extras de nuevo en 0). La sesion de jefe de 127.0.0.1 se cerro y se reemplazo por la del auditor demo.

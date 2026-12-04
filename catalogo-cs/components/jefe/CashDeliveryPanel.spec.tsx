@@ -36,6 +36,20 @@ const empleadas = [
 ];
 
 describe("CashDeliveryPanel", () => {
+  it("tolera una obligacion sin servicio asociado", () => {
+    const sinServicio = { ...obligacion("a", 100, "ready"), serviceId: null };
+    const summary: CashObligationSummary = {
+      obligations: [sinServicio],
+      employees: empleadas,
+      total: 100,
+      provisionalTotal: 0,
+    };
+    render(
+      <CashDeliveryPanel summary={summary} pending={false} run={jest.fn()} />,
+    );
+    expect(screen.getByText("Sin servicio asociado")).toBeTruthy();
+  });
+
   it("titula con lo exigible y deja lo provisional aparte", () => {
     const summary: CashObligationSummary = {
       obligations: [

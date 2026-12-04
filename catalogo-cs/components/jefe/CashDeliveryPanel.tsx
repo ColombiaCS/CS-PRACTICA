@@ -119,7 +119,7 @@ export default function CashDeliveryPanel({
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold tabular-nums text-zinc-200">
-                        Servicio {item.serviceId.slice(-6).toUpperCase()}
+                        {item.serviceId ? `Servicio ${item.serviceId.slice(-6).toUpperCase()}` : "Sin servicio asociado"}
                       </p>
                       <p className="mt-1 truncate text-[10px] tabular-nums text-zinc-500">
                         Cobrado {money(Number(item.customerTotal))} · Ubers -
@@ -136,7 +136,7 @@ export default function CashDeliveryPanel({
                         onClick={() =>
                           run(() => closeJefeCashObligation(item.id))
                         }
-                        aria-label={`Marcar el servicio ${item.serviceId.slice(-6).toUpperCase()} como entregado`}
+                        aria-label={item.serviceId ? `Marcar el servicio ${item.serviceId.slice(-6).toUpperCase()} como entregado` : "Marcar la obligación sin servicio como entregada"}
                         title="Marcar como entregado"
                         className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#C5A55A]/50 text-[#C5A55A] transition-colors hover:bg-[#C5A55A] hover:text-black disabled:border-zinc-800 disabled:text-zinc-700 disabled:hover:bg-transparent"
                       >
