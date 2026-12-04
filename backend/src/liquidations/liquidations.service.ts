@@ -28,7 +28,8 @@ import { LiquidationPayment } from './entities/liquidation-payment.entity';
 import { LiquidationRecord } from './entities/liquidation-record.entity';
 import {
   buildCutReport,
-  calculateCut,
+  registrosDeOficina,
+  calculateOfficialCut,
   DEFAULT_CARD_EXTRA_COMMISSION,
   type CardExtraCommissionPolicy,
 } from './liquidation-calculator';
@@ -295,9 +296,9 @@ export class LiquidationsService {
   async getWeeklySummary(query: LiquidationPeriodQueryDto, actor: Usuarios) {
     this.validatePeriod(query);
 
-    const records = await this.getRecords(
-      { ...query, employeeId: undefined },
-      actor,
+    // Solo los registros de oficina: son los que se pagan (ver `calculateOfficialCut`).
+    const records = registrosDeOficina(
+      await this.getRecords({ ...query, employeeId: undefined }, actor),
     );
     if (!records.length) return [];
 
@@ -347,7 +348,7 @@ export class LiquidationsService {
 
     return [...recordsByEmployee.entries()]
       .map(([employeeId, employeeRecords]) => {
-        const cut = calculateCut(employeeRecords, commission);
+        const cut = calculateOfficialCut(employeeRecords, commission);
         const existing = settlementByEmployee.get(employeeId);
         const cashOutstanding = fromCents(cashByEmployee.get(employeeId) ?? 0);
 
@@ -402,7 +403,7 @@ export class LiquidationsService {
     this.validatePeriod(query);
     await this.assertEmployeeAccess(query.employeeId, actor);
     const records = await this.getRecords(query, actor);
-    const grossEmployeePay = calculateCut(
+    const grossEmployeePay = calculateOfficialCut(
       records,
       this.commissionPolicy(),
     ).employeeGrossPay;

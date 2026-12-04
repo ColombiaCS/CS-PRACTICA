@@ -195,4 +195,53 @@ describe('dinero: saldo unico y efectivo vivo (PostgreSQL)', () => {
     expect(fila.balance).toBe(600);
     expect((await ficha()).balance.cashProvisional).toBe(300);
   });
+
+  it('una empleada con servicios por su cuenta: listado, resumen, ficha y liquidacion dan la misma cifra', async () => {
+    const empleadaUsuario = await dataSource
+      .getRepository(Usuarios)
+      .findOneByOrFail({ id: IDS.employeeUser });
+    await servicioDeMil();
+    // Su version del mismo servicio, mas uno que la oficina no registro.
+    await liquidations.createRecord(
+      {
+        employeeId: IDS.employee,
+        occurredAt: new Date('2026-11-25T18:00:00.000Z'),
+        serviceTotal: 1000,
+        paymentMethod: 'transferencia',
+      },
+      empleadaUsuario,
+    );
+    await liquidations.createRecord(
+      {
+        employeeId: IDS.employee,
+        occurredAt: new Date('2026-11-26T18:00:00.000Z'),
+        serviceTotal: 2000,
+        paymentMethod: 'transferencia',
+      },
+      empleadaUsuario,
+    );
+
+    const fila = await filaDelListado();
+    const detalle = await ficha();
+    const resumen = (await liquidations.getWeeklySummary(periodo, admin)).find(
+      (item) => item.employeeId === IDS.employee,
+    );
+
+    // Solo cuenta lo que registro la oficina: un servicio de 1000 y 600 de ganancia.
+    expect(fila.servicesCount).toBe(1);
+    expect(fila.employeeGrossPay).toBe(600);
+    expect(detalle.finalCut.count).toBe(1);
+    expect(detalle.finalCut.employeeGrossPay).toBe(600);
+    expect(detalle.performance.servicesCount).toBe(1);
+    expect(resumen?.servicesCount).toBe(1);
+    expect(resumen?.grossEmployeePay).toBe(600);
+    expect(resumen?.salesTotal).toBe(fila.salesTotal);
+
+    const liquidada = await liquidations.confirmWeeklySettlement(
+      { ...periodo, employeeId: IDS.employee },
+      admin,
+    );
+    expect(Number(liquidada.grossEmployeePay)).toBe(600);
+    expect((await filaDelListado()).employeeGrossPay).toBe(600);
+  });
 });

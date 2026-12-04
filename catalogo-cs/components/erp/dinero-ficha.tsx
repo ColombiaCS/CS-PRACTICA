@@ -3,18 +3,16 @@
 import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { esFallo } from "@/lib/fallo-de-accion";
 import {
   ArrowLeft,
   Banknote,
   CalendarDays,
   HandCoins,
-  Receipt,
   TrendingUp,
-  Wallet,
   XCircle,
 } from "lucide-react";
 
+import { esFallo } from "@/lib/fallo-de-accion";
 import {
   ErpPageHeader,
   KpiCard,
@@ -22,19 +20,33 @@ import {
   Panel,
   StatusBadge,
 } from "@/components/erp/primitives";
+import CuentaLineal, { type FilaLineal } from "@/components/erp/cuenta-lineal";
+import SelectorDeSemana from "@/components/erp/selector-de-semana";
+import ComprobantesTransferencia from "@/components/erp/comprobantes-transferencia";
+import ConciliacionOficinaEmpleada from "@/components/erp/conciliacion-oficina-empleada";
 import DeudaEnElCorte from "@/components/liquidations/deuda-en-el-corte";
+import CorteSimulacion from "@/components/liquidations/corte-simulacion";
+import CutComparison from "@/components/liquidations/cut-comparison";
 import TendenciaChart from "@/components/erp/dinero/tendencia-chart";
 import PanelEfectivo from "@/components/erp/dinero/panel-efectivo";
 import PanelDeudas from "@/components/erp/dinero/panel-deudas";
-import { rutasDeDinero } from "@/lib/rutas-de-dinero";
+import { cn } from "@/lib/utils";
+import {
+  rutasDeDinero,
+  type SeccionDeFicha,
+} from "@/lib/rutas-de-dinero";
 import { formatCurrency, formatDate } from "@/lib/calculations";
 import {
   deshacerLiquidacion,
   marcarComoPagada,
 } from "@/app/admin/dinero/actions";
-import type { EmployeeMoneyDetail } from "@/components/erp/dinero/types";
+import type { EvidenceItem } from "@/lib/types";
+import type {
+  EmployeeMoneyDetail,
+  FilaDeCuenta,
+} from "@/components/erp/dinero/types";
 
-/** Fila etiqueta-valor de los desgloses. */
+/** Fila etiqueta-valor de los bloques que no son una suma. */
 function Fila({
   label,
   value,
@@ -73,6 +85,24 @@ function Delta({ valor, sufijo }: { valor: number | null; sufijo?: string }) {
   );
 }
 
+const SECCIONES: { id: SeccionDeFicha; label: string }[] = [
+  { id: "cuenta", label: "Cuenta" },
+  { id: "servicios", label: "Servicios" },
+  { id: "efectivo", label: "Efectivo" },
+  { id: "deudas", label: "Deudas" },
+  { id: "rendimiento", label: "Rendimiento" },
+];
+
+/** El servidor manda siempre `+` o `-` en las filas; el `=` es el subtotal. */
+function aFilasLineales(
+  filas: FilaDeCuenta[],
+  extra: Record<string, Partial<FilaLineal>> = {},
+): FilaLineal[] {
+  return filas
+    .filter((fila): fila is FilaDeCuenta & { signo: "+" | "-" } => fila.signo !== "=")
+    .map((fila) => ({ ...fila, ...extra[fila.clave] }));
+}
+
 export default function DineroFicha({
   detalle,
   startDate,
@@ -80,6 +110,8 @@ export default function DineroFicha({
   esAdmin,
   soloLectura = false,
   rutaBase = "/admin",
+  seccionInicial = "cuenta",
+  comprobantes = [],
 }: {
   detalle: EmployeeMoneyDetail;
   startDate: string;
@@ -89,11 +121,16 @@ export default function DineroFicha({
   soloLectura?: boolean;
   /** Area que lo muestra: decide a donde llevan sus enlaces. */
   rutaBase?: string;
+  seccionInicial?: SeccionDeFicha;
+  /** Comprobantes de transferencia de sus servicios; el auditor no los recibe. */
+  comprobantes?: EvidenceItem[];
 }) {
   const [pendiente, iniciar] = useTransition();
   const [confirmandoDeshacer, setConfirmandoDeshacer] = useState(false);
+  const [seccion, setSeccion] = useState<SeccionDeFicha>(seccionInicial);
   // Parte de su paga que va a la deuda; la misma regla que la hoja de corte.
   const [porcentajeADeuda, setPorcentajeADeuda] = useState(0);
+  const rutas = rutasDeDinero(rutaBase);
 
   const {
     employee,
@@ -104,9 +141,23 @@ export default function DineroFicha({
     comparison,
     trend,
     balance,
+    cuenta,
   } = detalle;
 
   const liquidada = weeklySettlement.status === "confirmed";
+  const puedeEditar = esAdmin && !soloLectura;
+  const abrir = (destino: SeccionDeFicha) => () => setSeccion(destino);
+
+  const capturas = comprobantes.map((evidencia) => ({
+    id: evidencia.id,
+    url: evidencia.url,
+    estado: evidencia.status,
+    monto: evidencia.amount,
+    createdAt: evidencia.createdAt,
+    servicioId: evidencia.serviceId,
+    clienteNombre: evidencia.clientName,
+    observaciones: evidencia.observations,
+  }));
 
   function liquidar() {
     iniciar(async () => {
@@ -148,12 +199,51 @@ export default function DineroFicha({
     });
   }
 
+  /* ------------------------------------------------------------------------ */
+  /* La cuenta: secciones A, B, C y E. La D (lo pendiente) vive junto al saldo */
+  /* ------------------------------------------------------------------------ */
+  const porcentajeTarjeta = detalle.commissionSettings?.cardExtraCommissionPercentage;
+  const { generado, ganancia, corte, saldo } = cuenta;
+
+  const filasGenerado = aFilasLineales(generado.filas, {
+    servicios: {
+      etiqueta: `Servicios (${finalCut.count})`,
+      ayuda: "Base por hora, sin promociones",
+      onAbrir: abrir("servicios"),
+    },
+  });
+  const filasGanancia = aFilasLineales(ganancia.filas, {
+    "parte-servicios": { ayuda: "Su porcentaje de la base por hora" },
+    "comision-tarjeta": {
+      ayuda:
+        porcentajeTarjeta !== undefined
+          ? `${porcentajeTarjeta} % sobre los extras cobrados con tarjeta`
+          : undefined,
+    },
+  });
+  const filasCorte = aFilasLineales(corte.filas, {
+    "efectivo-compensado": {
+      ayuda: `de ${formatCurrency(corte.efectivoExigible)} de efectivo exigible que tenía`,
+      onAbrir: abrir("efectivo"),
+    },
+    "abono-deuda": {
+      ayuda: corte.porcentajeADeuda
+        ? `${corte.porcentajeADeuda} % de lo que queda de su ganancia`
+        : undefined,
+      onAbrir: abrir("deudas"),
+    },
+  });
+  const filasSaldo = aFilasLineales(saldo.filas, {
+    "efectivo-por-entregar": { onAbrir: abrir("efectivo") },
+    "deuda-viva": { onAbrir: abrir("deudas") },
+  });
+
   return (
     <div className="flex flex-col gap-6">
       <div>
         <Link
-          href={rutasDeDinero(rutaBase).dinero(startDate, endDate)}
-          className="inline-flex items-center gap-1.5 text-[12px] text-zinc-500 transition-colors hover:text-[#C5A55A]"
+          href={rutas.dinero(startDate, endDate)}
+          className="inline-flex items-center gap-1.5 py-1 text-[12px] text-zinc-500 transition-colors hover:text-[#C5A55A]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Volver al listado
@@ -164,233 +254,378 @@ export default function DineroFicha({
         title={employee.name}
         description={`Dinero de la semana del ${startDate} al ${endDate}`}
         actions={
-          <StatusBadge tone={liquidada ? "green" : "amber"}>
-            {liquidada
-              ? `Liquidada${
-                  weeklySettlement.confirmedAt
-                    ? ` el ${formatDate(weeklySettlement.confirmedAt)}`
-                    : ""
-                }`
-              : "Sin liquidar"}
-          </StatusBadge>
+          <>
+            <StatusBadge tone={liquidada ? "green" : "amber"}>
+              {liquidada
+                ? `Liquidada${
+                    weeklySettlement.confirmedAt
+                      ? ` el ${formatDate(weeklySettlement.confirmedAt)}`
+                      : ""
+                  }`
+                : "Sin liquidar"}
+            </StatusBadge>
+            <SelectorDeSemana
+              startDate={startDate}
+              endDate={endDate}
+              hrefPara={(inicio, fin) =>
+                rutas.ficha(employee.id, inicio, fin, seccion)
+              }
+            />
+          </>
         }
       />
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Saldo consolidado: la respuesta a "que hago hoy con esta persona"   */}
-      {/* ------------------------------------------------------------------ */}
-      <Panel
-        title="Saldo"
-        subtitle="Lo que se le paga, menos lo que debe y el efectivo por entregar"
-      >
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start">
+        {/* En movil el saldo va primero: es la decision. En escritorio, a la derecha. */}
+        <aside className="flex flex-col gap-6 lg:order-2">
+          <Panel
+            title="Saldo"
+            subtitle="Se le paga, menos la deuda y el efectivo por entregar"
+          >
             <p
-              className={`font-heading text-[40px] font-semibold leading-none tabular-nums ${
-                balance.total < 0 ? "text-red-400" : "text-[#E8D5A3]"
-              }`}
+              className={cn(
+                "font-heading text-[40px] font-semibold leading-none tabular-nums",
+                balance.total < 0 ? "text-red-400" : "text-[#E8D5A3]",
+              )}
             >
               {formatCurrency(balance.total)}
             </p>
             <p className="mt-2 text-[12px] text-zinc-500">
               {balance.total < 0
                 ? "Saldo en contra: debe más de lo que se le paga."
-                : "A favor de ella: esto es lo que hay que entregarle."}
+                : balance.total === 0
+                  ? "Cuenta saldada: no hay nada que pagar ni cobrar."
+                  : "A favor de ella: esto es lo que hay que entregarle."}
             </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {soloLectura ? null : !liquidada ? (
-              <button
-                type="button"
-                onClick={liquidar}
-                disabled={pendiente || !esAdmin}
-                aria-busy={pendiente}
-                className="rounded-xl border border-[#C5A55A]/50 px-4 py-2 text-[12px] font-semibold text-[#C5A55A] transition-colors hover:bg-[#C5A55A] hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Marcar como pagada
-              </button>
-            ) : confirmandoDeshacer ? (
-              <>
-                <span className="text-[12px] text-zinc-400">
-                  ¿Deshacer la liquidación?
-                </span>
-                <button
-                  type="button"
-                  onClick={deshacer}
-                  disabled={pendiente}
-                  aria-busy={pendiente}
-                  className="rounded-xl border border-red-400/50 px-3 py-2 text-[12px] font-semibold text-red-400 transition-colors hover:bg-red-400 hover:text-black disabled:opacity-40"
-                >
-                  Sí, deshacer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmandoDeshacer(false)}
-                  className="rounded-xl border border-zinc-800 px-3 py-2 text-[12px] text-zinc-400 hover:text-zinc-200"
-                >
-                  Cancelar
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmandoDeshacer(true)}
-                disabled={!esAdmin}
-                className="rounded-xl border border-zinc-800 px-4 py-2 text-[12px] font-semibold text-zinc-300 transition-colors hover:border-red-400/50 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Deshacer liquidación
-              </button>
+            {soloLectura && !liquidada ? null : (
+              <DeudaEnElCorte
+                employeeId={employee.id}
+                disponible={
+                  weeklySettlement.grossEmployeePay - weeklySettlement.cashOffset
+                }
+                confirmado={liquidada}
+                descontado={weeklySettlement.debtOffset}
+                porcentajeConfirmado={weeklySettlement.debtPercentage}
+                porcentaje={porcentajeADeuda}
+                onPorcentaje={setPorcentajeADeuda}
+              />
             )}
+
+            {soloLectura ? null : (
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {!liquidada ? (
+                  <button
+                    type="button"
+                    onClick={liquidar}
+                    disabled={pendiente || !esAdmin}
+                    aria-busy={pendiente}
+                    className="min-h-11 rounded-xl border border-[#C5A55A]/50 px-4 py-2 text-[12px] font-semibold text-[#C5A55A] transition-colors hover:bg-[#C5A55A] hover:text-black disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Marcar como pagada
+                  </button>
+                ) : confirmandoDeshacer ? (
+                  <>
+                    <span className="text-[12px] text-zinc-400">
+                      ¿Deshacer la liquidación?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={deshacer}
+                      disabled={pendiente}
+                      aria-busy={pendiente}
+                      className="min-h-11 rounded-xl border border-red-400/50 px-3 py-2 text-[12px] font-semibold text-red-400 transition-colors hover:bg-red-400 hover:text-black disabled:opacity-40"
+                    >
+                      Sí, deshacer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmandoDeshacer(false)}
+                      className="min-h-11 rounded-xl border border-zinc-800 px-3 py-2 text-[12px] text-zinc-400 hover:text-zinc-200"
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoDeshacer(true)}
+                    disabled={!esAdmin}
+                    className="min-h-11 rounded-xl border border-zinc-800 px-4 py-2 text-[12px] font-semibold text-zinc-300 transition-colors hover:border-red-400/50 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Deshacer liquidación
+                  </button>
+                )}
+              </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Pendiente después del corte"
+            subtitle="Lo que sigue abierto y viaja a la semana siguiente"
+          >
+            <Fila
+              label="Efectivo por entregar"
+              value={formatCurrency(cuenta.pendiente.efectivoPorEntregar)}
+              hint="Cobrado al cliente y todavía en su poder"
+            />
+            <Fila
+              label="Deuda viva"
+              value={formatCurrency(cuenta.pendiente.deudaViva)}
+              hint="Préstamos y cargos que se le registraron"
+            />
+            <Fila
+              label="Efectivo provisional"
+              value={formatCurrency(cuenta.pendiente.efectivoProvisional)}
+              hint="Pendiente de confirmar: no cuenta en el saldo"
+            />
+          </Panel>
+        </aside>
+
+        <div className="flex min-w-0 flex-col gap-4 lg:order-1">
+          <div
+            role="tablist"
+            aria-label="Secciones de la ficha"
+            className="flex flex-wrap gap-2"
+          >
+            {SECCIONES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                id={`tab-${item.id}`}
+                aria-selected={seccion === item.id}
+                aria-controls={`panel-${item.id}`}
+                onClick={() => setSeccion(item.id)}
+                className={cn(
+                  "min-h-11 rounded-xl border px-4 py-2 text-[12px] transition-colors",
+                  seccion === item.id
+                    ? "border-[#C5A55A]/50 bg-[#C5A55A]/10 font-semibold text-[#C5A55A]"
+                    : "border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200",
+                )}
+              >
+                {item.label}
+                {item.id === "servicios" ? ` ${finalCut.count}` : ""}
+              </button>
+            ))}
+          </div>
+
+          <div
+            role="tabpanel"
+            id={`panel-${seccion}`}
+            aria-labelledby={`tab-${seccion}`}
+            className="flex flex-col gap-6"
+          >
+            {seccion === "cuenta" ? (
+              <Panel
+                title="Cuenta de la semana"
+                subtitle={`Del ${startDate} al ${endDate}, de lo que generó a lo que queda`}
+              >
+                <div className="flex flex-col gap-6">
+                  <CuentaLineal
+                    titulo="A. Lo que generó"
+                    filas={filasGenerado}
+                    total={{ etiqueta: "Generado", importe: generado.total }}
+                    nota={
+                      <>
+                        Cómo se cobró: efectivo{" "}
+                        {formatCurrency(generado.comoSeCobro.efectivo)},
+                        transferencia{" "}
+                        {formatCurrency(generado.comoSeCobro.transferencia)},
+                        tarjeta {formatCurrency(generado.comoSeCobro.tarjeta)}.
+                      </>
+                    }
+                  />
+
+                  <CuentaLineal
+                    titulo="B. Su ganancia"
+                    filas={filasGanancia}
+                    total={{ etiqueta: "Su ganancia", importe: ganancia.total }}
+                    nota={
+                      ganancia.multaNoCubierta ||
+                      ganancia.diferenciaConLoLiquidado ? (
+                        <>
+                          {ganancia.multaNoCubierta ? (
+                            <span className="block">
+                              Multa no cubierta:{" "}
+                              {formatCurrency(ganancia.multaNoCubierta)}. Las
+                              multas superan lo generado; el exceso se muestra
+                              aquí pero no se vuelve deuda por sí solo.
+                            </span>
+                          ) : null}
+                          {ganancia.diferenciaConLoLiquidado ? (
+                            <span className="block">
+                              La liquidación guardada difiere de lo que dan hoy
+                              los registros en{" "}
+                              {formatCurrency(ganancia.diferenciaConLoLiquidado)}.
+                            </span>
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                  />
+
+                  <CuentaLineal
+                    titulo="C. El corte"
+                    filas={filasCorte}
+                    total={{ etiqueta: "Se le paga", importe: corte.total }}
+                  />
+
+                  <CuentaLineal
+                    titulo="D. Saldo"
+                    filas={filasSaldo}
+                    total={{
+                      etiqueta: "Saldo",
+                      importe: saldo.total,
+                      ayuda:
+                        saldo.total < 0
+                          ? "A favor de la casa"
+                          : saldo.total > 0
+                            ? "A favor de ella"
+                            : undefined,
+                    }}
+                    nota={
+                      <>
+                        Para la casa: comisión{" "}
+                        {formatCurrency(cuenta.paraLaCasa.comision)}
+                        {cuenta.paraLaCasa.promocion
+                          ? `, promoción ${formatCurrency(cuenta.paraLaCasa.promocion)}`
+                          : ""}
+                        , transporte neto{" "}
+                        {formatCurrency(cuenta.paraLaCasa.transporteNeto)}.
+                      </>
+                    }
+                  />
+                </div>
+              </Panel>
+            ) : null}
+
+            {seccion === "servicios" ? (
+              <>
+                {puedeEditar ? (
+                  <CorteSimulacion report={detalle} isAdmin={puedeEditar} />
+                ) : null}
+
+                <CutComparison
+                  report={detalle}
+                  isAdmin={puedeEditar}
+                  locked={liquidada}
+                />
+
+                {/*
+                  Las capturas de los cobros del periodo, junto a la tabla que
+                  las contabiliza: cuadrar una transferencia obligaba a salir a
+                  Evidencias y emparejarla a mano por fecha y monto.
+                */}
+                {soloLectura ? null : (
+                  <ComprobantesTransferencia
+                    comprobantes={capturas}
+                    subtitle={`transferencias de sus servicios del ${startDate} al ${endDate}`}
+                    mostrarServicio
+                    vacio="No se recibieron comprobantes de transferencia en este período."
+                  />
+                )}
+
+                <ConciliacionOficinaEmpleada report={detalle} />
+              </>
+            ) : null}
+
+            {seccion === "efectivo" ? (
+              <PanelEfectivo
+                employeeId={employee.id}
+                obligaciones={detalle.cashObligations}
+                abonos={detalle.cashPayments}
+                esAdmin={esAdmin}
+                soloLectura={soloLectura}
+              />
+            ) : null}
+
+            {seccion === "deudas" ? (
+              <PanelDeudas
+                employeeId={employee.id}
+                deudas={detalle.debts}
+                esAdmin={esAdmin}
+                soloLectura={soloLectura}
+              />
+            ) : null}
+
+            {seccion === "rendimiento" ? (
+              <>
+                <KpiGrid columns={4}>
+                  <KpiCard
+                    label="Generado"
+                    value={formatCurrency(finalCut.totalCollected)}
+                    icon={Banknote}
+                    footnote={<Delta valor={comparison.deltas.salesTotal} />}
+                  />
+                  <KpiCard
+                    label="Su ganancia"
+                    value={formatCurrency(weeklySettlement.grossEmployeePay)}
+                    icon={HandCoins}
+                    footnote={<Delta valor={comparison.deltas.employeeGrossPay} />}
+                  />
+                  <KpiCard
+                    label="Servicios"
+                    value={performance.servicesCount}
+                    icon={CalendarDays}
+                    footnote={<Delta valor={comparison.deltas.servicesCount} />}
+                  />
+                  <KpiCard
+                    label="Ticket promedio"
+                    value={formatCurrency(performance.averageTicket)}
+                    icon={TrendingUp}
+                    footnote="Ventas entre servicios hechos"
+                  />
+                </KpiGrid>
+
+                <KpiGrid columns={3}>
+                  <KpiCard
+                    label="Días trabajados"
+                    value={performance.daysWorked}
+                    icon={CalendarDays}
+                    footnote={`${performance.servicesPerActiveDay} servicios por día activo`}
+                  />
+                  <KpiCard
+                    label="Cancelados"
+                    value={performance.cancelledCount}
+                    icon={XCircle}
+                    footnote={`${performance.cancelRate}% de los agendados`}
+                  />
+                  <KpiCard
+                    label="Multas"
+                    value={formatCurrency(finalCut.finesTotal)}
+                    icon={XCircle}
+                    footnote={`${performance.finesCount ?? 0} en la semana`}
+                  />
+                </KpiGrid>
+
+                <Panel
+                  title="Ganancia por semana"
+                  subtitle="Las últimas ocho semanas; la barra encendida es la que estás viendo"
+                >
+                  <TendenciaChart puntos={trend} />
+                </Panel>
+
+                <Panel
+                  title="Cómo se cobró"
+                  subtitle="El efectivo es justo lo que ella tiene en la mano"
+                >
+                  <Fila
+                    label="Efectivo"
+                    value={formatCurrency(paymentMix.cash)}
+                    hint="De aquí sale lo que tiene que entregar"
+                  />
+                  <Fila
+                    label="Transferencia"
+                    value={formatCurrency(paymentMix.transfer)}
+                  />
+                  <Fila label="Tarjeta" value={formatCurrency(paymentMix.card)} />
+                </Panel>
+              </>
+            ) : null}
           </div>
         </div>
-
-        {soloLectura && !liquidada ? null : (
-          <DeudaEnElCorte
-            employeeId={employee.id}
-            disponible={
-              weeklySettlement.grossEmployeePay - weeklySettlement.cashOffset
-            }
-            confirmado={liquidada}
-            descontado={weeklySettlement.debtOffset}
-            porcentajeConfirmado={weeklySettlement.debtPercentage}
-            porcentaje={porcentajeADeuda}
-            onPorcentaje={setPorcentajeADeuda}
-          />
-        )}
-
-        <div className="mt-1 grid gap-x-8 sm:grid-cols-2">
-          <Fila
-            label="Se le paga por sus servicios"
-            value={formatCurrency(balance.netEmployeePay)}
-            hint="Su parte del corte, ya descontado el efectivo que retuvo"
-          />
-          <Fila
-            label="Efectivo por entregar"
-            value={formatCurrency(balance.remainingCashDebt)}
-            hint="Cobrado al cliente y todavía en su poder tras el corte"
-          />
-          <Fila
-            label="Deuda pendiente"
-            value={formatCurrency(balance.debtOutstanding)}
-            hint="Préstamos y cargos que se le registraron"
-          />
-          <Fila
-            label="Multas de la semana"
-            value={formatCurrency(finalCut.finesTotal)}
-          />
-        </div>
-      </Panel>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Rendimiento                                                        */}
-      {/* ------------------------------------------------------------------ */}
-      <KpiGrid columns={4}>
-        <KpiCard
-          label="Ingreso total"
-          value={formatCurrency(finalCut.totalCollected)}
-          icon={Banknote}
-          footnote={<Delta valor={comparison.deltas.salesTotal} />}
-        />
-        <KpiCard
-          label="Su ganancia"
-          value={formatCurrency(weeklySettlement.grossEmployeePay)}
-          icon={HandCoins}
-          footnote={<Delta valor={comparison.deltas.employeeGrossPay} />}
-        />
-        <KpiCard
-          label="Servicios"
-          value={performance.servicesCount}
-          icon={CalendarDays}
-          footnote={<Delta valor={comparison.deltas.servicesCount} />}
-        />
-        <KpiCard
-          label="Ticket promedio"
-          value={formatCurrency(performance.averageTicket)}
-          icon={TrendingUp}
-          footnote="Ventas entre servicios hechos"
-        />
-      </KpiGrid>
-
-      <KpiGrid columns={4}>
-        <KpiCard
-          label="Días trabajados"
-          value={performance.daysWorked}
-          icon={CalendarDays}
-          footnote={`${performance.servicesPerActiveDay} servicios por día activo`}
-        />
-        <KpiCard
-          label="Cancelados"
-          value={performance.cancelledCount}
-          icon={XCircle}
-          footnote={`${performance.cancelRate}% de los agendados`}
-        />
-        <KpiCard
-          label="Efectivo por entregar"
-          value={formatCurrency(balance.remainingCashDebt)}
-          icon={Wallet}
-        />
-        <KpiCard
-          label="Deuda"
-          value={formatCurrency(balance.debtOutstanding)}
-          icon={Receipt}
-        />
-      </KpiGrid>
-
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <Panel
-          title="Ganancia por semana"
-          subtitle="Las últimas ocho semanas; la barra encendida es la que estás viendo"
-        >
-          <TendenciaChart puntos={trend} />
-        </Panel>
-
-        <Panel
-          title="Cómo entró el dinero"
-          subtitle="El efectivo es justo lo que ella tiene en la mano"
-        >
-          <div>
-            <Fila
-              label="Efectivo"
-              value={formatCurrency(paymentMix.cash)}
-              hint="De aquí sale lo que tiene que entregar"
-            />
-            <Fila
-              label="Transferencia"
-              value={formatCurrency(paymentMix.transfer)}
-            />
-            <Fila label="Tarjeta" value={formatCurrency(paymentMix.card)} />
-            <Fila
-              label="Extras"
-              value={formatCurrency(finalCut.calculatedExtras)}
-              hint="Íntegros para ella: no entran en el reparto con la casa"
-            />
-            <Fila
-              label="Comisión de la casa"
-              value={formatCurrency(finalCut.companyCommission)}
-            />
-            <Fila
-              label="Transporte cobrado al cliente"
-              value={formatCurrency(finalCut.customerTransportCharges)}
-            />
-          </div>
-        </Panel>
       </div>
-
-      <PanelEfectivo
-        employeeId={employee.id}
-        obligaciones={detalle.cashObligations}
-        abonos={detalle.cashPayments}
-        esAdmin={esAdmin}
-        soloLectura={soloLectura}
-      />
-
-      <PanelDeudas
-        employeeId={employee.id}
-        deudas={detalle.debts}
-        esAdmin={esAdmin}
-        soloLectura={soloLectura}
-      />
     </div>
   );
 }

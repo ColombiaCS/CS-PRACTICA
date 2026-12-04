@@ -372,10 +372,10 @@ export function bloquesDeSemanaEnCurso({
           subtitle="Cuántas liquidaciones van y cuánto falta por pagar"
           action={
             <Link
-              href="/admin/liquidations"
+              href="/admin/dinero"
               className="rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-zinc-300 transition-colors hover:text-white"
             >
-              Abrir corte
+              Abrir dinero
             </Link>
           }
         >

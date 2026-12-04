@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** El inicio del auditor es la hoja de corte semanal. */
+/** El inicio del auditor es el dinero del personal, que absorbio la hoja de corte. */
 export default function AuditorPage() {
-  redirect("/auditor/cortes");
+  redirect("/auditor/dinero");
 }

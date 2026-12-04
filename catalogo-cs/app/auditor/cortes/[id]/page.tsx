@@ -1,16 +1,16 @@
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { getCurrentUser } from "@/lib/auth";
-import { optionalSource } from "@/lib/optional-source";
-import { getLiquidationReport } from "@/app/admin/liquidations/actions";
-import { getOperationalDateRange, getOperationalWeek } from "@/lib/week-range";
-import LiquidacionEmpleada from "@/components/erp/liquidacion-empleada";
 
 export const dynamic = "force-dynamic";
 
+/** Una fecha de calendario valida; cualquier otra cosa se descarta, no se reenvia. */
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * Corte de una empleada en modo lectura. Igual que el del panel de admin pero
- * sin comprobantes de transferencia: quedaron fuera del perfil de auditor.
+ * El corte de una empleada en modo lectura es la seccion Servicios de su ficha
+ * de dinero. El periodo se reenvia para que un enlace guardado abra la misma
+ * semana.
  */
 export default async function CorteAuditorPage({
   params,
@@ -23,30 +23,9 @@ export default async function CorteAuditorPage({
   if (!user) redirect("/ingresar");
 
   const [{ id }, { start, end }] = await Promise.all([params, searchParams]);
-  const semana = getOperationalWeek();
-  const startDate = start ?? semana.startDate;
-  const endDate = end ?? semana.endDate;
-  let period;
-  try {
-    period = getOperationalDateRange(startDate, endDate);
-  } catch {
-    notFound();
-  }
-
-  const report = await optionalSource(
-    getLiquidationReport(period.start.toISOString(), period.end.toISOString(), id),
-    null,
-    "el corte de la empleada (auditor)",
-  );
-  if (!report) notFound();
-
-  return (
-    <LiquidacionEmpleada
-      report={report}
-      startDate={startDate}
-      endDate={endDate}
-      soloLectura
-      rutaBase="/auditor"
-    />
-  );
+  const destino = new URLSearchParams();
+  if (start && FECHA.test(start)) destino.set("start", start);
+  if (end && FECHA.test(end)) destino.set("end", end);
+  destino.set("seccion", "servicios");
+  redirect(`/auditor/dinero/${encodeURIComponent(id)}?${destino.toString()}`);
 }

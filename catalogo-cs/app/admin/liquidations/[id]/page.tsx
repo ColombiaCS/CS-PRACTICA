@@ -1,17 +1,18 @@
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 
 import { getCurrentUser } from "@/lib/auth";
-import { optionalSource } from "@/lib/optional-source";
-import { getLiquidationReport } from "../actions";
-import { getEmployeeTransferReceipts } from "@/lib/actions/evidence";
-import { getOperationalDateRange, getOperationalWeek } from "@/lib/week-range";
-import LiquidacionEmpleada from "@/components/erp/liquidacion-empleada";
 
 export const dynamic = "force-dynamic";
 
+/** Una fecha de calendario valida; cualquier otra cosa se descarta, no se reenvia. */
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * Corte de una empleada. El id de la ruta es el de la empleada y el periodo
- * llega en start y end; sin ellos se usa la semana operativa en curso.
+ * El corte de una empleada ahora es la seccion Servicios de su ficha de dinero.
+ *
+ * El id de la ruta es el de la empleada y el periodo llega en `start` y `end`;
+ * se reenvian tal cual para que un enlace guardado abra la misma semana. Sin
+ * ellos la ficha usa la semana operativa en curso.
  */
 export default async function LiquidacionEmpleadaPage({
   params,
@@ -25,46 +26,9 @@ export default async function LiquidacionEmpleadaPage({
   if (user.rol !== "admin" && user.rol !== "jefe") redirect("/admin/dashboard");
 
   const [{ id }, { start, end }] = await Promise.all([params, searchParams]);
-  const semana = getOperationalWeek();
-  const startDate = start ?? semana.startDate;
-  const endDate = end ?? semana.endDate;
-  let period;
-  try {
-    period = getOperationalDateRange(startDate, endDate);
-  } catch {
-    notFound();
-  }
-
-  /*
-   * Un corte que no existe termina en 404, pero una sesion caida tiene que
-   * llegar al login: sin distinguirlas, la empleada correcta se veia como si
-   * no existiera.
-   */
-  const [report, comprobantes] = await Promise.all([
-    optionalSource(
-      getLiquidationReport(period.start.toISOString(), period.end.toISOString(), id),
-      null,
-      "el corte de la empleada",
-    ),
-    /*
-     * Las capturas son un apoyo del corte, no el corte: si el listado de
-     * evidencias falla, la pagina tiene que seguir mostrando las cifras.
-     */
-    optionalSource(
-      getEmployeeTransferReceipts(id, startDate, endDate),
-      { items: [], nextCursor: null },
-      "los comprobantes de la empleada",
-    ),
-  ]);
-  if (!report) notFound();
-
-  return (
-    <LiquidacionEmpleada
-      report={report}
-      startDate={startDate}
-      endDate={endDate}
-      puedeEditarComision={user.rol === "admin"}
-      comprobantes={comprobantes.items}
-    />
-  );
+  const destino = new URLSearchParams();
+  if (start && FECHA.test(start)) destino.set("start", start);
+  if (end && FECHA.test(end)) destino.set("end", end);
+  destino.set("seccion", "servicios");
+  redirect(`/admin/dinero/${encodeURIComponent(id)}?${destino.toString()}`);
 }

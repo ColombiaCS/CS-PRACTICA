@@ -21,8 +21,8 @@ export const dynamic = "force-dynamic";
 /**
  * Transporte: los viajes y su configuracion.
  *
- * El efectivo por entregar vive en /admin/dinero y los cortes de choferes en
- * /admin/driver-settlements: son dinero por cobrar y por pagar, no ajustes de
+ * El efectivo por entregar y los cortes de choferes viven en /admin/dinero
+ * (pestana Choferes): son dinero por cobrar y por pagar, no ajustes de
  * transporte, y aqui aparecian mezclados en la misma pantalla.
  */
 
@@ -47,7 +47,7 @@ export default async function TransportPage() {
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href="/admin/driver-settlements"
+              href="/admin/dinero?tab=choferes"
               className="rounded-xl border border-[#C5A55A]/30 bg-[#C5A55A]/[0.08] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.05em] text-[#C5A55A] transition-colors hover:bg-[#C5A55A]/20"
             >
               Cortes de choferes

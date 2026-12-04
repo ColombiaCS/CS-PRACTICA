@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api-server";
 import { isRedirectError } from "@/lib/auth";
 import type { FalloDeAccion } from "@/lib/fallo-de-accion";
 import type {
+  DriversMoneyOverview,
   EmployeeMoneyDetail,
   MoneyOverviewRow,
 } from "@/components/erp/dinero/types";
@@ -26,11 +27,15 @@ const RUTAS_DE_DINERO = [
   "/admin/dinero",
   "/admin/liquidations",
   "/admin/transport",
+  "/auditor/dinero",
 ];
 
 function refrescarDinero(employeeId?: string) {
   for (const ruta of RUTAS_DE_DINERO) revalidatePath(ruta);
-  if (employeeId) revalidatePath(`/admin/dinero/${employeeId}`);
+  if (employeeId) {
+    revalidatePath(`/admin/dinero/${employeeId}`);
+    revalidatePath(`/auditor/dinero/${employeeId}`);
+  }
 }
 
 /**
@@ -62,6 +67,16 @@ const periodo = (startDate: string, endDate: string) =>
 export async function getMoneyOverview(startDate: string, endDate: string) {
   return await apiFetch<MoneyOverviewRow[]>(
     `/liquidations/money-overview?${periodo(startDate, endDate)}`,
+  );
+}
+
+/** Corte de choferes de la semana, una fila por chofer (admin y auditor). */
+export async function getDriversMoneyOverview(
+  startDate: string,
+  endDate: string,
+) {
+  return await apiFetch<DriversMoneyOverview>(
+    `/transport-operations/driver-settlements/overview?${periodo(startDate, endDate)}`,
   );
 }
 

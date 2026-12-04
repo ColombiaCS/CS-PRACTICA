@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Banknote, ClipboardList, Eye, LogOut, UserRound } from "lucide-react";
+import { Banknote, Eye, LogOut, UserRound } from "lucide-react";
 import { logoutAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
 import ComprobarVersion from "@/components/ui/ComprobarVersion";
@@ -12,11 +12,10 @@ import { broadcastLogout } from "@/lib/client-session";
 /*
  * Marco del area de solo lectura del auditor. Mismo esqueleto que el del jefe
  * (barra lateral en escritorio, cabecera y barra inferior en movil) pero con
- * tres destinos: cortes, dinero y su cuenta. Aqui no hay nada que operar, asi
+ * dos destinos: dinero (listado, fichas y cortes) y su cuenta. Aqui no hay nada que operar, asi
  * que no hay accesos a servicios, chats ni mapa.
  */
 const links = [
-  { href: "/auditor/cortes", label: "Corte semanal", corto: "Corte", icon: ClipboardList },
   { href: "/auditor/dinero", label: "Dinero", corto: "Dinero", icon: Banknote },
   { href: "/auditor/cuenta", label: "Cuenta", corto: "Cuenta", icon: UserRound },
 ];

@@ -1,6 +1,7 @@
 import type {
   CutResult,
   LiquidationDebt,
+  LiquidationReport,
   SettlementDirection,
 } from "@/components/liquidations/types";
 
@@ -141,9 +142,12 @@ export interface CuentaDeDinero {
   paraLaCasa: { comision: number; transporteNeto: number; promocion: number };
 }
 
-export interface EmployeeMoneyDetail {
-  employee: { id: string; name: string };
-  period: { startDate: string; endDate: string };
+/**
+ * La ficha trae tambien el reporte del corte (registros de oficina y de la
+ * empleada, diferencias y politica de comision): la seccion Servicios lo
+ * pinta sin pedirlo aparte, asi que ficha y corte nunca discrepan.
+ */
+export interface EmployeeMoneyDetail extends LiquidationReport {
   finalCut: CutResult & {
     direction: SettlementDirection;
     totalCollected: number;
@@ -180,4 +184,34 @@ export interface EmployeeMoneyDetail {
     total: number;
   };
   cuenta: CuentaDeDinero;
+}
+
+/** Una fila del corte de choferes (`driver-settlements/overview`). */
+export interface DriverMoneyRow {
+  driverId: string;
+  driverName: string;
+  outboundCount: number;
+  outboundAmount: number;
+  returnCount: number;
+  returnAmount: number;
+  tripsCount: number;
+  finesTotal: number;
+  /** Lo que se le paga: viajes menos multas. */
+  totalPay: number;
+  status: "preview" | "pending" | "paid";
+  confirmedAt: string | null;
+}
+
+export interface DriversMoneyOverview {
+  drivers: DriverMoneyRow[];
+  totals: {
+    driversCount: number;
+    tripsCount: number;
+    outboundAmount: number;
+    returnAmount: number;
+    finesTotal: number;
+    totalPay: number;
+    pendingPay: number;
+    paidCount: number;
+  };
 }

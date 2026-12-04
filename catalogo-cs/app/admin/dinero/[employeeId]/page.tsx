@@ -24,7 +24,7 @@ export default async function FichaDineroPage({
   searchParams,
 }: {
   params: Promise<{ employeeId: string }>;
-  searchParams: Promise<{ start?: string; end?: string }>;
+  searchParams: Promise<{ start?: string; end?: string; seccion?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/ingresar");
@@ -32,7 +32,7 @@ export default async function FichaDineroPage({
 
   const { employeeId } = await params;
   const semana = getOperationalWeek();
-  const { start, end } = await searchParams;
+  const { start, end, seccion } = await searchParams;
   const startDate = start || semana.startDate;
   const endDate = end || semana.endDate;
 

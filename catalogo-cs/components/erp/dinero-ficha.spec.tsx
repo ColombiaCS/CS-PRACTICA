@@ -19,6 +19,27 @@ jest.mock("@/app/admin/liquidations/actions", () => ({
   getDebts: jest.fn().mockResolvedValue([]),
 }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
+jest.mock("next/link", () => ({
+  __esModule: true,
+  default: ({ href, children, ...resto }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...resto}>
+      {children}
+    </a>
+  ),
+}));
+// El corte de la seccion Servicios tiene sus propias pruebas.
+jest.mock("@/components/liquidations/cut-comparison", () => ({
+  __esModule: true,
+  default: () => <div>Comparacion de la semana</div>,
+}));
+jest.mock("@/components/liquidations/corte-simulacion", () => ({
+  __esModule: true,
+  default: () => <div>Simulacion del corte</div>,
+}));
+jest.mock("@/components/erp/comprobantes-transferencia", () => ({
+  __esModule: true,
+  default: () => <div>Comprobantes de la semana</div>,
+}));
 jest.mock("@/components/erp/dinero/tendencia-chart", () => ({
   __esModule: true,
   default: () => null,
@@ -29,6 +50,7 @@ function detalle(estado: "preview" | "confirmed"): EmployeeMoneyDetail {
     employee: { id: "e1", name: "Ana QA" },
     period: { startDate: "2026-11-16", endDate: "2026-11-22" },
     finalCut: {
+      count: 1,
       finesTotal: 0,
       totalCollected: 0,
       calculatedExtras: 0,
@@ -68,6 +90,45 @@ function detalle(estado: "preview" | "confirmed"): EmployeeMoneyDetail {
       remainingCashDebt: 0,
       cashProvisional: 0,
       total: 0,
+    },
+    officeRecords: [],
+    employeeRecords: [],
+    serviceDiscrepancies: [],
+    commissionSettings: { cardExtraCommissionPercentage: 15, cardExtraCommissionThreshold: 1000 },
+    cuenta: {
+      generado: {
+        filas: [
+          { clave: "servicios", etiqueta: "Servicios", signo: "+", importe: 1000 },
+          { clave: "extras", etiqueta: "Extras cobrados", signo: "+", importe: 0 },
+        ],
+        total: 1000,
+        comoSeCobro: { efectivo: 400, transferencia: 600, tarjeta: 0 },
+      },
+      ganancia: {
+        filas: [{ clave: "parte-servicios", etiqueta: "Su parte de los servicios", signo: "+", importe: 600 }],
+        total: 600,
+        multaNoCubierta: 0,
+        diferenciaConLoLiquidado: 0,
+      },
+      corte: {
+        filas: [
+          { clave: "ganancia", etiqueta: "Su ganancia", signo: "+", importe: 600 },
+          { clave: "efectivo-compensado", etiqueta: "Efectivo compensado", signo: "-", importe: 200 },
+        ],
+        total: 400,
+        efectivoExigible: 300,
+        porcentajeADeuda: 0,
+      },
+      pendiente: { efectivoPorEntregar: 100, deudaViva: 50, efectivoProvisional: 30 },
+      saldo: {
+        filas: [
+          { clave: "se-le-paga", etiqueta: "Se le paga", signo: "+", importe: 400 },
+          { clave: "efectivo-por-entregar", etiqueta: "Efectivo por entregar", signo: "-", importe: 100 },
+          { clave: "deuda-viva", etiqueta: "Deuda viva", signo: "-", importe: 50 },
+        ],
+        total: 250,
+      },
+      paraLaCasa: { comision: 400, transporteNeto: 0, promocion: 0 },
     },
   } as unknown as EmployeeMoneyDetail;
 }
@@ -189,5 +250,66 @@ describe("DineroFicha: saldo con efectivo por entregar", () => {
 
     expect(screen.getAllByText("Efectivo por entregar").length).toBeGreaterThan(0);
     expect(screen.queryByText("Efectivo que no ha entregado")).toBeNull();
+  });
+});
+
+describe("DineroFicha: la cuenta de la semana", () => {
+  function pintar(parcial: Partial<React.ComponentProps<typeof DineroFicha>> = {}) {
+    render(
+      <DineroFicha
+        detalle={detalle("preview")}
+        startDate="2026-11-16"
+        endDate="2026-11-22"
+        esAdmin
+        {...parcial}
+      />,
+    );
+  }
+
+  it("abre en la cuenta y el saldo grande viene del servidor", () => {
+    pintar();
+    expect(screen.getByRole("tab", { name: "Cuenta" }).getAttribute("aria-selected")).toBe("true");
+    // Una fila y un subtotal por seccion; los subtotales llegan calculados.
+    expect(screen.getByText("Generado")).toBeTruthy();
+    // Subtotal de la seccion B y primera fila de la C: la cuenta se encadena.
+    expect(screen.getAllByText("Su ganancia")).toHaveLength(2);
+    expect(screen.getAllByText("Saldo").length).toBeGreaterThan(0);
+  });
+
+  it("una fila en cero no aparece, pero los subtotales si", () => {
+    pintar();
+    expect(screen.queryByText("Extras cobrados")).toBeNull();
+    expect(screen.getByText("Servicios (1)")).toBeTruthy();
+  });
+
+  it("el efectivo y la deuda pendientes se muestran una sola vez, junto al saldo", () => {
+    pintar();
+    expect(screen.getByText("Pendiente después del corte")).toBeTruthy();
+    expect(screen.getByText("Efectivo provisional")).toBeTruthy();
+  });
+
+  it("cambia de seccion sin recargar y arranca en la que pide la direccion", () => {
+    pintar({ seccionInicial: "servicios" });
+    expect(screen.getByText("Comparacion de la semana")).toBeTruthy();
+    expect(screen.getByText("Comprobantes de la semana")).toBeTruthy();
+    expect(screen.getByText("Simulacion del corte")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Deudas" }));
+    expect(screen.queryByText("Comparacion de la semana")).toBeNull();
+  });
+
+  it("el selector de semana conserva la seccion abierta", () => {
+    pintar({ seccionInicial: "servicios" });
+    const anterior = screen.getByRole("link", { name: "Semana anterior" });
+    expect(anterior.getAttribute("href")).toBe(
+      "/admin/dinero/e1?start=2026-11-09&end=2026-11-15&seccion=servicios",
+    );
+  });
+
+  it("el auditor ve los servicios sin comprobantes ni simulador", () => {
+    pintar({ seccionInicial: "servicios", esAdmin: false, soloLectura: true, rutaBase: "/auditor" });
+    expect(screen.getByText("Comparacion de la semana")).toBeTruthy();
+    expect(screen.queryByText("Comprobantes de la semana")).toBeNull();
+    expect(screen.queryByText("Simulacion del corte")).toBeNull();
   });
 });

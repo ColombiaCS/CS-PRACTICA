@@ -33,6 +33,7 @@ describe('GodEyeService: ingreso de la semana', () => {
     excludedFromCut: false,
     cancelled: false,
     isFine: false,
+    sourceRole: 'admin',
     ...extra,
   });
 

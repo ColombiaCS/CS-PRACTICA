@@ -13,7 +13,10 @@ import { LiquidationPeriodQueryDto } from './dto/liquidation-query.dto';
 import { EmployeeWeeklySettlement } from './entities/employee-weekly-settlement.entity';
 import { LiquidationDebt } from './entities/liquidation-debt.entity';
 import { LiquidationRecord } from './entities/liquidation-record.entity';
-import { calculateCut } from './liquidation-calculator';
+import {
+  calculateOfficialCut,
+  registrosDeOficina,
+} from './liquidation-calculator';
 import {
   armarCuenta,
   calcularSaldo,
@@ -137,13 +140,18 @@ export class EmployeeMoneyService {
    * solo desde los registros del periodo desaparecia de la pantalla.
    */
   async overview(query: LiquidationPeriodQueryDto, actor: Usuarios) {
-    const registros = await this.liquidations.getRecords(
-      { ...query, employeeId: undefined },
-      actor,
+    // Solo la oficina: es el mismo corte que la ficha y que lo que se liquida.
+    const registros = registrosDeOficina(
+      await this.liquidations.getRecords(
+        { ...query, employeeId: undefined },
+        actor,
+      ),
     );
-    const anteriores = await this.liquidations.getRecords(
-      { ...this.periodoAnterior(query), employeeId: undefined },
-      actor,
+    const anteriores = registrosDeOficina(
+      await this.liquidations.getRecords(
+        { ...this.periodoAnterior(query), employeeId: undefined },
+        actor,
+      ),
     );
 
     const porEmpleada = new Map<string, LiquidationRecord[]>();
@@ -200,7 +208,7 @@ export class EmployeeMoneyService {
 
     return visibles
       .map((empleada) => {
-        const cut = calculateCut(porEmpleada.get(empleada.id) ?? []);
+        const cut = calculateOfficialCut(porEmpleada.get(empleada.id) ?? []);
         const confirmada = confirmadaPor.get(empleada.id);
         const efectivoPendiente = fromCents(efectivo.get(empleada.id) ?? 0);
         const deudaViva = fromCents(deudas.get(empleada.id) ?? 0);
@@ -370,7 +378,7 @@ export class EmployeeMoneyService {
     }
 
     return cubos.map((cubo) => {
-      const cut = calculateCut(cubo.registros);
+      const cut = calculateOfficialCut(cubo.registros);
       return {
         weekStart: cubo.weekStart,
         salesTotal: cut.salesTotal,
@@ -401,7 +409,7 @@ export class EmployeeMoneyService {
       this.liquidations.listDebts(query.employeeId, actor),
     ]);
 
-    const cutPrevio = calculateCut(previos);
+    const cutPrevio = calculateOfficialCut(previos);
     const cut = reporte.finalCut;
     const [obligaciones, abonos] = await Promise.all([
       this.obligations.find({
@@ -433,7 +441,7 @@ export class EmployeeMoneyService {
 
     const ficha = {
       ...reporte,
-      performance: this.rendimiento(registros),
+      performance: this.rendimiento(registrosDeOficina(registros)),
       paymentMix: {
         cash: cut.cashTotal,
         transfer: cut.transferTotal,

@@ -1,5 +1,9 @@
 import { LiquidationRecord } from './entities/liquidation-record.entity';
-import { buildCutReport, calculateCut } from './liquidation-calculator';
+import {
+  buildCutReport,
+  calculateCut,
+  calculateOfficialCut,
+} from './liquidation-calculator';
 
 function record(overrides: Partial<LiquidationRecord> = {}) {
   return {
@@ -412,5 +416,29 @@ describe('calculateCut: cifras para desglosar la ganancia', () => {
 
     expect(cut.employeeGrossPay).toBe(400);
     expect(cut.uncoveredFines).toBe(0);
+  });
+});
+
+describe('calculateOfficialCut', () => {
+  it('ignora los registros de la propia empleada: son su version, no un servicio mas', () => {
+    const oficina = record({ sourceRole: 'jefe', serviceTotal: 1000 });
+    const propio = record({ sourceRole: 'empleada', serviceTotal: 1000 });
+
+    // Sumarlos contaria dos veces el mismo servicio.
+    expect(calculateCut([oficina, propio]).count).toBe(2);
+
+    const oficial = calculateOfficialCut([oficina, propio]);
+    expect(oficial.count).toBe(1);
+    expect(oficial.salesTotal).toBe(1000);
+  });
+
+  it('coincide con el corte final del reporte', () => {
+    const registros = [
+      record({ sourceRole: 'admin', serviceTotal: 1500 }),
+      record({ sourceRole: 'empleada', serviceTotal: 900 }),
+    ];
+    expect(calculateOfficialCut(registros)).toEqual(
+      buildCutReport(registros).finalCut,
+    );
   });
 });

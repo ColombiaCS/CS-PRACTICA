@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { getCurrentUser, isRedirectError } from "@/lib/auth";
 import { getOperationalWeek } from "@/lib/week-range";
+import { seccionValida } from "@/lib/rutas-de-dinero";
 import DineroFicha from "@/components/erp/dinero-ficha";
 import { getEmployeeMoney } from "@/app/admin/dinero/actions";
 
@@ -17,14 +18,14 @@ export default async function FichaDineroAuditorPage({
   searchParams,
 }: {
   params: Promise<{ employeeId: string }>;
-  searchParams: Promise<{ start?: string; end?: string }>;
+  searchParams: Promise<{ start?: string; end?: string; seccion?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/ingresar");
 
   const { employeeId } = await params;
   const semana = getOperationalWeek();
-  const { start, end } = await searchParams;
+  const { start, end, seccion } = await searchParams;
   const startDate = start || semana.startDate;
   const endDate = end || semana.endDate;
 
@@ -45,6 +46,7 @@ export default async function FichaDineroAuditorPage({
       esAdmin={false}
       soloLectura
       rutaBase="/auditor"
+      seccionInicial={seccionValida(seccion)}
     />
   );
 }

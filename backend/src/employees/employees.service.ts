@@ -6,7 +6,7 @@ import {
 } from '../common/locale';
 import { fromCents, sumMoney, toCents } from '../common/money';
 import { calculateEmployeeNetShare } from '../services/service-financial-calculator';
-import { calculateCut } from '../liquidations/liquidation-calculator';
+import { calculateOfficialCut } from '../liquidations/liquidation-calculator';
 import { LiquidationRecord } from '../liquidations/entities/liquidation-record.entity';
 import { describeError } from '../common/errors/error-message';
 import {
@@ -1095,7 +1095,7 @@ export class EmployeesService {
     const isSameWeek = mismaSemanaOperativa;
 
     // Las ganancias salen de los mismos registros y de la misma funcion que el
-    // corte semanal del admin (`calculateCut`): sumar solo el 60 % por servicio
+    // corte semanal del admin (`calculateOfficialCut`): sumar solo el 60 % por servicio
     // dejaba fuera multas y reembolsos de Uber, y el portal mostraba 350 mas que
     // el corte del mismo periodo.
     const registrosDeDinero = await this.dataSource
@@ -1103,7 +1103,7 @@ export class EmployeesService {
       .find({ where: { employeeId: empleada.id } });
     const gananciaDe = (dentro: (fecha: Date) => boolean) =>
       toCents(
-        calculateCut(
+        calculateOfficialCut(
           registrosDeDinero.filter((registro) =>
             dentro(new Date(registro.occurredAt)),
           ),

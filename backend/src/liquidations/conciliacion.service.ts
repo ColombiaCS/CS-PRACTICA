@@ -10,7 +10,7 @@ import { DataSource } from 'typeorm';
 import { fromCents, toCents } from '../common/money';
 import { desdeHoraDelNegocio, lunesDeLaSemana } from '../common/locale';
 import {
-  calculateCut,
+  calculateOfficialCut,
   DEFAULT_CARD_EXTRA_COMMISSION,
 } from './liquidation-calculator';
 import { LiquidationsRepository } from './liquidations.repository';
@@ -193,7 +193,7 @@ export class ConciliacionService {
       desde,
       new Date(hasta.getTime() - 1),
     );
-    const corte = calculateCut(
+    const corte = calculateOfficialCut(
       registrosDelPeriodo,
       DEFAULT_CARD_EXTRA_COMMISSION,
     );
@@ -312,7 +312,7 @@ export class ConciliacionService {
         `${sumarDias(corte.week_end, 1)}T00:00:00`,
       );
       if (!desde || !siguiente) continue;
-      const recalculado = calculateCut(
+      const recalculado = calculateOfficialCut(
         await this.records.findRecords(
           desde,
           new Date(siguiente.getTime() - 1),
@@ -469,7 +469,8 @@ export class ConciliacionService {
     let importe = 0;
     for (const lista of porEmpleada.values()) {
       importe += toCents(
-        calculateCut(lista, DEFAULT_CARD_EXTRA_COMMISSION).employeeGrossPay,
+        calculateOfficialCut(lista, DEFAULT_CARD_EXTRA_COMMISSION)
+          .employeeGrossPay,
       );
     }
     return { cantidad: porEmpleada.size, importe: fromCents(importe) };
@@ -477,7 +478,7 @@ export class ConciliacionService {
 
   private armarResumen(
     sql: Awaited<ReturnType<ConciliacionService['resumenSql']>>,
-    corte: ReturnType<typeof calculateCut>,
+    corte: ReturnType<typeof calculateOfficialCut>,
     porConfirmar: { cantidad: number; importe: number },
   ): ResumenDeDinero {
     const n = (valor: string | number | undefined) =>

@@ -6,7 +6,7 @@ import { LiquidationPayment } from './entities/liquidation-payment.entity';
 
 jest.mock('./liquidation-calculator', () => ({
   ...jest.requireActual('./liquidation-calculator'),
-  calculateCut: jest.fn(() => ({ employeeGrossPay: 1000 })),
+  calculateOfficialCut: jest.fn(() => ({ employeeGrossPay: 1000 })),
 }));
 
 /*

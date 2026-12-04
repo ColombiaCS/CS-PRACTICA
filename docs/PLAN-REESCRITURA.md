@@ -2274,7 +2274,7 @@ Datos de backend (D1 a D7):
 
 Pruebas: `cuenta-de-dinero.spec.ts`, `employee-money.service.spec.ts` (saldo unico entre listado y ficha, jefes, provisional, cuenta), `liquidation-calculator.spec.ts`, `driver-overview.spec.ts`, `god-eye.service.spec.ts`, e2e `dinero-saldo-unico.e2e-spec.ts`; en frontend `dinero-ficha.spec.tsx`, `dinero-listado.spec.tsx`, `semana-en-curso.spec.tsx`, `a-quien-atender.spec.ts`, `app/admin/dinero/actions.spec.ts` y `app/admin/driver-settlements/page.spec.tsx`.
 
-Observacion no corregida (conservador): `overview` y `getWeeklySummary` calculan el corte con todos los registros del periodo, mientras la ficha usa solo los de oficina (`finalCut = officeCut`). Si una empleada tambien registra servicios (`sourceRole = empleada`) el listado los sumaria aparte. No se cambio para no mover cifras sin decision de producto; conviene revisarlo antes de la segunda mitad.
+Observacion (resuelta en la segunda mitad, ver abajo): `overview` y `getWeeklySummary` calculaban el corte con todos los registros del periodo, mientras la ficha usa solo los de oficina (`finalCut = officeCut`). Si una empleada tambien registra servicios (`sourceRole = empleada`) el listado los sumaria aparte. No se cambio para no mover cifras sin decision de producto; conviene revisarlo antes de la segunda mitad.
 
 Queda para la segunda mitad (UI nueva y pasos 3 a 9 del documento):
 
@@ -2286,3 +2286,51 @@ Queda para la segunda mitad (UI nueva y pasos 3 a 9 del documento):
 - Paso 8 (resto): cifras canonicas "Generado, Por pagar, Por cobrar, Cierre x de y" como una sola fila del Centro de Mando.
 - P4 (jefe: su equipo mas servicios aceptados y rechazados) y P8 (exportar) siguen sin implementar.
 - Sin verificar en navegador ni contra la pila local: solo pruebas unitarias, e2e contra Postgres desechable y tipos.
+
+## Rediseño del dinero del admin, segunda mitad (4 de diciembre de 2026)
+
+Pasos 3 a 7 de `docs/PROPUESTA-REDISENO-ADMIN.md` y la cuestion pendiente de la primera mitad. Sin migraciones. Decisiones conservadoras anotadas junto a cada cambio.
+
+Fuente unica del corte (cuestion pendiente de la primera mitad):
+
+- El documento justifica `finalCut = officeCut`: los registros con `sourceRole = empleada` son la version de la propia empleada del mismo servicio y existen para compararla con la de la oficina (`serviceDiscrepancies`, "oficina frente a empleada"). Sumarlos a los de oficina cuenta cada servicio dos veces. Nuevo `calculateOfficialCut` / `registrosDeOficina` en `liquidation-calculator.ts`; lo usan ahora `overview`, la tendencia, el periodo anterior y el rendimiento de la ficha, `getWeeklySummary`, `confirmWeeklySettlement`, `ConciliacionService` (tres sitios), el portal de la empleada (`employees.service`) y el "Generado en la semana" del Centro de Mando (`god-eye`). `buildCutReport` reutiliza `registrosDeOficina`.
+- Hallazgo mas grave que el reportado: `confirmWeeklySettlement` guardaba la ganancia calculada con TODOS los registros, mientras la ficha previsualizaba solo los de oficina. Con servicios por cuenta de la empleada, lo liquidado podia superar lo mostrado. Ahora liquidar guarda exactamente lo que se ve.
+- Cifras visibles que cambian: solo para quien tiene registros propios de la empleada (`sourceRole = empleada`). Dejan de sumarse en servicios, generado, ganancia, se le paga y saldo del listado, del resumen semanal, de la ficha, del portal y del tablero. Quien solo tiene registros propios (sin los de oficina) ya no sale por actividad en el listado; sigue saliendo si tiene deuda o efectivo.
+- Prueba contra Postgres real: `backend/test/dinero-saldo-unico.e2e-spec.ts`, caso "una empleada con servicios por su cuenta" (listado, resumen, ficha y liquidacion dan 600 con un servicio de oficina y dos propios). Unitarias: `liquidation-calculator.spec.ts`; `liquidations.debt-offset.spec.ts` y `god-eye.service.spec.ts` ajustados al helper.
+
+Componentes genericos (paso 3), en `catalogo-cs/components/erp/`:
+
+- `cuenta-lineal.tsx`: filas con signo y subtotal "=" ya calculado por el servidor; una fila en cero no aparece, el subtotal siempre; la fila puede abrir una seccion (`onAbrir`) o un enlace. `cuenta-lineal.spec.tsx` incluye el cuadre de una cuenta completa (cada subtotal es la suma con signo de sus filas, en centavos).
+- `selector-de-semana.tsx`: enlaces con `?start&end` sobre `shiftOperationalWeek`; no ofrece semanas futuras; "Esta semana" fuera de la actual.
+- `lista-de-personas.tsx`: tarjetas por debajo de `md` (o `lg` con `desde="lg"`), `ErpTable` desde ahi, pie de totales comun. Lo usan Empleadas (tabla desde `lg`: son diez columnas), Equipos y Choferes.
+- `lib/dinero-totales.ts` (totales del listado y equipos, en centavos) y `lib/rutas-de-dinero.ts` reescrito (listado con pestana y jefe, ficha con seccion, chofer).
+
+Listado unico (paso 6):
+
+- `/admin/dinero` y `/auditor/dinero` con pestanas Empleadas, Choferes y Equipos (la pestana viaja en `?tab=`; cada una pide solo su fuente). Resumen arriba: Por pagar, Por cobrar (suma de los saldos a favor de la casa), Deuda viva y Cierre x de y con barra. Columnas en el orden de la formula: Generado, Su ganancia, Compensado, Se le paga, Efectivo por entregar, Deuda, Saldo.
+- Equipos: una fila por jefe con modelos, generado, comision de la casa, se le paga, por cobrar y liquidadas; abre el listado filtrado por ese jefe (`?jefe=`; tambien hay un select). Una persona con dos jefes cuenta en los dos equipos y la suma puede superar el total (se avisa en pantalla). Sin jefe va en su propio grupo. Para el auditor, "Equipo 1", "Equipo 2" (por orden de id).
+- Un jefe no ve la pestana Choferes (el backend la limita a admin y auditor); si la pide por URL cae en Empleadas.
+- Retirados: `corte-semanal.tsx`, `liquidacion-empleada.tsx`, `liquidations-client.tsx` y sus piezas (`liquidation-summary`, `liquidation-breakdown`, `week-selector`, `debt-manager`, `driver-settlement-panel`) y `driver-settlements-client.tsx`. Specs: la de carrera de peticiones de `liquidations-client` ya no aplica (la ficha se resuelve en servidor por URL); "la tarjeta de deuda usa la deuda pendiente" se sustituye por el resumen del listado (`dinero-listado.spec.tsx`); el modo lectura de `DebtManager` queda cubierto por `PanelDeudas` (`dinero/modo-lectura.spec.tsx`) y el de `DriverSettlementPanel` por `dinero-chofer.spec.tsx`; la semana operativa unica de choferes y empleadas la cubre `selector-de-semana.spec.tsx`.
+- Menu: una sola entrada "Dinero del personal" en Uso diario; salen "Hoja de corte" y "Cortes de Choferes". El auditor queda con Dinero y Cuenta.
+- Redirecciones (enlaces guardados): `/admin/liquidations` a `/admin/dinero`; `/admin/liquidations/[id]` a la ficha con `seccion=servicios` conservando `start` y `end` (las fechas invalidas se descartan); `/admin/driver-settlements` a `/admin/dinero?tab=choferes` (solo admin; un jefe vuelve al Centro de Mando); `/auditor`, `/auditor/cortes` y `/auditor/cortes/[id]` al dinero del auditor.
+
+Ficha de empleada (paso 4), `dinero-ficha.tsx`:
+
+- Arriba el saldo (grande, rojo si es en contra) con "Abono a deuda" (`DeudaEnElCorte`) y la accion; a su lado "Pendiente después del corte" (efectivo por entregar, deuda viva, provisional). En movil el saldo va primero; en escritorio, a la derecha.
+- Cuenta de la semana con `CuentaLineal` y el bloque `cuenta` del servidor: A Generado, B Su ganancia, C El corte, D Saldo. La seccion "pendiente" de la propuesta vive solo junto al saldo para no repetirla. Notas: como se cobro, multa no cubierta (P2) y diferencia con lo liquidado.
+- Secciones Cuenta, Servicios, Efectivo, Deudas y Rendimiento (`?seccion=`): Servicios lleva el simulador de porcentaje de empresa (`CorteSimulacion`, solo admin), `CutComparison`, los comprobantes (no para el auditor) y la conciliacion; Rendimiento, los indicadores sin repetir efectivo ni deuda, la tendencia y "como se cobro".
+- La ficha trae el reporte del corte (`EmployeeMoneyDetail extends LiquidationReport`), asi que Servicios no pide otra fuente. El selector de semana conserva la seccion.
+- El enlace "Ver liquidación" de `expediente-modelo.tsx` apunta a la ficha. No se toco su tabla de deudas (3.6 de la propuesta queda pendiente).
+
+Choferes (paso 7):
+
+- Pestana Choferes sobre `GET transport-operations/driver-settlements/overview`; la ficha del chofer es una seccion de `/admin/drivers/[id]` (P5), solo para admin, con `getDriverReport` y la fila del overview (`dinero-chofer.tsx`: se le paga, cuenta ida/regreso/multas, viajes, marcar pagado y reabrir con motivo en un campo, ya no `window.prompt`). El auditor la ve sin botones en `/auditor/dinero/chofer/[id]`.
+- Decision conservadora: marcar pagado y reabrir se hacen en la ficha, ya no en cada fila de la lista.
+- `payDriverSettlement` y `undoDriverSettlement` revalidan tambien `/admin/dinero`, el perfil del chofer y el area del auditor; las acciones de dinero y de registros revalidan la ficha nueva.
+
+Pendiente:
+
+- Sin verificar en navegador ni contra la pila local: hace falta mirar a 390 px el listado (tarjetas), la ficha (saldo primero, pestanas) y la pestana Equipos, y el recorrido de un auditor.
+- Paso 8 (cifras canonicas Generado/Por pagar/Por cobrar/Cierre como una sola fila del Centro de Mando), P4 (jefe: aceptados y rechazados), P8 (exportar) y 3.6 (tarjeta "Dinero de la semana" en el expediente) siguen sin implementar.
+- `CutComparison` y `CorteSimulacion` conservan `font-serif` y su estilo previo; no se migraron a los tokens.
+- `getWeeklySummary` queda solo para el bloque "Cierre semanal" del Centro de Mando; `getLiquidationEmployees`, `getActiveDrivers`, `confirmWeeklySettlement`, `getEmployeeRankingPositions` y `getDriverRankingPositions` de `app/admin/liquidations/actions.ts` ya no tienen consumidor y se pueden retirar.

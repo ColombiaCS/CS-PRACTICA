@@ -18,7 +18,6 @@ import {
   Car,
   ClipboardList,
   Clock,
-  CreditCard,
   Eye,
   FileCheck,
   Image as ImageIcon,
@@ -71,30 +70,22 @@ const navGroups: NavGroup[] = [
         href: "/admin/transferencias",
         icon: ArrowLeftRight,
       },
-      { label: "Hoja de corte", href: "/admin/liquidations", icon: CreditCard },
+      { label: "Dinero del personal", href: "/admin/dinero", icon: Wallet },
       { label: "Modelos", href: "/admin/modelos", icon: Users },
       { label: "Clientes", href: "/admin/clientes", icon: Contact },
     ],
   },
   {
     /*
-     * "Dinero" va primero y absorbe lo que antes era "Cartera y Deudas": el
-     * dinero de una persona —lo que se le paga, el efectivo que retiene y lo
-     * que debe— se decidia cruzando tres entradas distintas de este mismo menu,
-     * y ninguna de las tres mostraba las otras dos.
+     * El dinero de una persona —lo que se le paga, el efectivo que retiene y lo
+     * que debe— vive en una sola entrada, "Dinero del personal", en Uso diario:
+     * absorbio la hoja de corte, la cartera y los cortes de choferes, que ahora
+     * son pestanas y fichas de esa misma pantalla.
      *
-     * Las que quedan hacen cosas que la ficha no cubre: capturar registros de
-     * liquidacion, los cortes de choferes (otra poblacion) y las cuentas
-     * bancarias.
+     * Aqui queda lo que no es dinero de una persona: las cuentas bancarias.
      */
     title: "Finanzas",
     items: [
-      { label: "Dinero del Personal", href: "/admin/dinero", icon: Wallet },
-      {
-        label: "Cortes de Choferes",
-        href: "/admin/driver-settlements",
-        icon: Car,
-      },
       {
         label: "Cuentas Bancarias",
         href: "/admin/bank-accounts",

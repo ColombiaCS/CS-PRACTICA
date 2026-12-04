@@ -6,7 +6,7 @@ import {
   lunesDeLaSemana,
 } from '../common/locale';
 import { LiquidationRecord } from '../liquidations/entities/liquidation-record.entity';
-import { calculateCut } from '../liquidations/liquidation-calculator';
+import { calculateOfficialCut } from '../liquidations/liquidation-calculator';
 import { resumirEfectivoPendiente } from '../transport-operations/cash-obligation-balance';
 
 /** Respuesta cacheada del resumen del panel. */
@@ -141,7 +141,7 @@ export class GodEyeService {
    * "Facturado en la semana" salia de sumar `total_final` de los servicios y
    * "Ingreso de la semana" de /admin/dinero de los registros de liquidacion:
    * dos fuentes, dos nombres y cifras que no coincidian sin explicacion. Aqui se
-   * lee la misma fuente que el listado (`calculateCut` sobre los registros del
+   * lee la misma fuente que el listado (`calculateOfficialCut` sobre los registros del
    * periodo), asi que tablero y listado dicen lo mismo.
    */
   private async queryIngresoDeLaSemana(): Promise<number> {
@@ -155,7 +155,7 @@ export class GodEyeService {
       .find({
         where: { occurredAt: Between(desde, hasta), excludedFromCut: false },
       });
-    return calculateCut(registros).totalCollected;
+    return calculateOfficialCut(registros).totalCollected;
   }
 
   /** Los quince contadores del panel en una sola pasada. */

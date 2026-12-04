@@ -1,54 +1,86 @@
-/** @jest-environment jsdom */
-import { render, screen } from "@testing-library/react";
+/** @jest-environment node */
 import LiquidationsPage from "./page";
 import LiquidacionEmpleadaPage from "./[id]/page";
-import { getLiquidationReport, getWeeklySummary } from "./actions";
-import { getEmployeeTransferReceipts } from "@/lib/actions/evidence";
+import DriverSettlementsPage from "../driver-settlements/page";
+
+/*
+ * La hoja de corte, el corte individual y los cortes de choferes se fundieron
+ * con el dinero del personal. Estas rutas solo redirigen: lo que se prueba es
+ * que un enlace guardado abre la misma semana en el sitio nuevo.
+ */
+const redirect = jest.fn((destino: string) => {
+  throw new Error(`REDIRECT:${destino}`);
+});
+const getCurrentUser = jest.fn();
 
 jest.mock("next/navigation", () => ({
-  redirect: jest.fn(() => { throw new Error("redirect"); }),
-  notFound: jest.fn(() => { throw new Error("notFound"); }),
+  redirect: (destino: string) => redirect(destino),
 }));
-jest.mock("@/lib/auth", () => ({ getCurrentUser: jest.fn(async () => ({ rol: "admin" })) }));
-jest.mock("./actions", () => ({
-  getWeeklySummary: jest.fn(async () => []),
-  getDebtSummary: jest.fn(async () => ({ total: 0, empleadas: 0 })),
-  getLiquidationReport: jest.fn(async () => ({ employee: { id: "person-1" } })),
-}));
-jest.mock("@/lib/actions/evidence", () => ({
-  getEmployeeTransferReceipts: jest.fn(async () => ({ items: [], nextCursor: null })),
-}));
-jest.mock("@/components/erp/primitives", () => ({ ErpPageHeader: () => null }));
-jest.mock("@/components/erp/corte-semanal", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/components/erp/liquidacion-empleada", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/components/liquidations/liquidations-client", () => ({
-  __esModule: true,
-  default: ({ initialReference }: { initialReference: string }) => <div>Referencia: {initialReference}</div>,
+jest.mock("@/lib/auth", () => ({
+  getCurrentUser: () => getCurrentUser(),
 }));
 
-beforeEach(() => { jest.clearAllMocks(); });
-afterEach(() => { jest.useRealTimers(); });
-
-it("comparte el instante del servidor con el cliente y consulta el domingo completo", async () => {
-  jest.useFakeTimers().setSystemTime(new Date("2026-10-12T05:59:59.999Z"));
-  render(await LiquidationsPage());
-  expect(getWeeklySummary).toHaveBeenCalledWith("2026-10-05T06:00:00.000Z", "2026-10-12T05:59:59.999Z");
-  expect(screen.getByText("Referencia: 2026-10-12T05:59:59.999Z")).toBeTruthy();
+beforeEach(() => {
+  jest.clearAllMocks();
+  getCurrentUser.mockResolvedValue({ rol: "admin" });
 });
 
-it("abre el detalle con el mismo intervalo y conserva el contrato date-only de evidencias", async () => {
-  await LiquidacionEmpleadaPage({
-    params: Promise.resolve({ id: "person-1" }),
-    searchParams: Promise.resolve({ start: "2026-10-12", end: "2026-10-18" }),
+it("la hoja de corte lleva al dinero del personal", () => {
+  expect(() => LiquidationsPage()).toThrow("REDIRECT:/admin/dinero");
+});
+
+describe("corte individual", () => {
+  it("abre la seccion servicios de la ficha con el mismo periodo", async () => {
+    await expect(
+      LiquidacionEmpleadaPage({
+        params: Promise.resolve({ id: "person-1" }),
+        searchParams: Promise.resolve({ start: "2026-10-12", end: "2026-10-18" }),
+      }),
+    ).rejects.toThrow(
+      "REDIRECT:/admin/dinero/person-1?start=2026-10-12&end=2026-10-18&seccion=servicios",
+    );
   });
-  expect(getLiquidationReport).toHaveBeenCalledWith("2026-10-12T06:00:00.000Z", "2026-10-19T05:59:59.999Z", "person-1");
-  expect(getEmployeeTransferReceipts).toHaveBeenCalledWith("person-1", "2026-10-12", "2026-10-18");
+
+  it("sin periodo deja que la ficha use la semana en curso", async () => {
+    await expect(
+      LiquidacionEmpleadaPage({
+        params: Promise.resolve({ id: "person-1" }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow("REDIRECT:/admin/dinero/person-1?seccion=servicios");
+  });
+
+  it("descarta fechas que no son de calendario en vez de reenviarlas", async () => {
+    await expect(
+      LiquidacionEmpleadaPage({
+        params: Promise.resolve({ id: "person-1" }),
+        searchParams: Promise.resolve({ start: "ayer", end: "2026-10-18&x=1" }),
+      }),
+    ).rejects.toThrow("REDIRECT:/admin/dinero/person-1?seccion=servicios");
+  });
+
+  it("sin sesion manda a ingresar", async () => {
+    getCurrentUser.mockResolvedValue(null);
+    await expect(
+      LiquidacionEmpleadaPage({
+        params: Promise.resolve({ id: "person-1" }),
+        searchParams: Promise.resolve({}),
+      }),
+    ).rejects.toThrow("REDIRECT:/ingresar");
+  });
 });
 
-it("no consulta datos con fechas de calendario invalidas", async () => {
-  await expect(LiquidacionEmpleadaPage({
-    params: Promise.resolve({ id: "person-1" }),
-    searchParams: Promise.resolve({ start: "2026-02-30", end: "2026-03-01" }),
-  })).rejects.toThrow("notFound");
-  expect(getLiquidationReport).not.toHaveBeenCalled();
+describe("cortes de choferes", () => {
+  it("el admin va a la pestana Choferes", async () => {
+    await expect(DriverSettlementsPage()).rejects.toThrow(
+      "REDIRECT:/admin/dinero?tab=choferes",
+    );
+  });
+
+  it("un jefe vuelve al Centro de Mando en vez de ver la pantalla de error", async () => {
+    getCurrentUser.mockResolvedValue({ rol: "jefe" });
+    await expect(DriverSettlementsPage()).rejects.toThrow(
+      "REDIRECT:/admin/dashboard",
+    );
+  });
 });

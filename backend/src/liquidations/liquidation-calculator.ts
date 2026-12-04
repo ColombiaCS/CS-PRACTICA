@@ -376,13 +376,35 @@ function buildServiceDiscrepancies(
   );
 }
 
+/** Registros que capturo la oficina: los unicos que definen lo que se paga. */
+export function registrosDeOficina(records: LiquidationRecord[]) {
+  return records.filter((record) =>
+    ['admin', 'jefe'].includes(record.sourceRole),
+  );
+}
+
+/**
+ * El corte oficial de un conjunto de registros: solo los de la oficina.
+ *
+ * Los registros de la propia empleada (`sourceRole = empleada`) son su version
+ * del mismo servicio y existen para compararla con la de la oficina
+ * (`serviceDiscrepancies`); si se sumaran a los de la oficina cada servicio
+ * contaria dos veces. La ficha, el listado, el resumen semanal y la
+ * confirmacion del corte leen este mismo calculo, asi que lo que se ve es lo
+ * que se paga.
+ */
+export function calculateOfficialCut(
+  records: LiquidationRecord[],
+  commission: CardExtraCommissionPolicy = DEFAULT_CARD_EXTRA_COMMISSION,
+) {
+  return calculateCut(registrosDeOficina(records), commission);
+}
+
 export function buildCutReport(
   records: LiquidationRecord[],
   commission: CardExtraCommissionPolicy = DEFAULT_CARD_EXTRA_COMMISSION,
 ) {
-  const officeRecords = records.filter((record) =>
-    ['admin', 'jefe'].includes(record.sourceRole),
-  );
+  const officeRecords = registrosDeOficina(records);
   const employeeRecords = records.filter(
     (record) => record.sourceRole === 'empleada',
   );

@@ -176,10 +176,10 @@ export default function ExpedienteModelo({
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href={`/admin/liquidations/${employee.id}?start=${startDate}&end=${endDate}`}
+            href={`/admin/dinero/${employee.id}?start=${startDate}&end=${endDate}&seccion=servicios`}
             className="rounded-xl border border-[#C5A55A]/30 bg-[#C5A55A]/[0.08] px-4 py-2.5 text-xs font-bold uppercase tracking-[0.05em] text-[#C5A55A] transition-colors hover:bg-[#C5A55A]/20"
           >
-            Ver liquidacion
+            Ver liquidación
           </Link>
 
           <Link

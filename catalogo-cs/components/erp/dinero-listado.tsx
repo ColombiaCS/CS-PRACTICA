@@ -1,25 +1,38 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Banknote, HandCoins, Receipt, Wallet } from "lucide-react";
 
 import {
   Empty,
   ErpPageHeader,
-  ErpTable,
   KpiCard,
   KpiGrid,
   Panel,
   PersonCell,
   StatusBadge,
-  Td,
-  TFootRow,
-  Th,
   type BadgeTone,
 } from "@/components/erp/primitives";
-import { rutasDeDinero } from "@/lib/rutas-de-dinero";
+import ListaDePersonas, {
+  type ColumnaDePersona,
+} from "@/components/erp/lista-de-personas";
+import SelectorDeSemana from "@/components/erp/selector-de-semana";
+import DineroChoferes from "@/components/erp/dinero-choferes";
+import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/calculations";
-import type { MoneyOverviewRow } from "@/components/erp/dinero/types";
+import {
+  SIN_JEFE,
+  equiposDe,
+  nombreDeEquipo,
+  totalesDelListado,
+  type EquipoDeDinero,
+} from "@/lib/dinero-totales";
+import { rutasDeDinero, type PestanaDeDinero } from "@/lib/rutas-de-dinero";
+import type {
+  DriversMoneyOverview,
+  MoneyOverviewRow,
+} from "@/components/erp/dinero/types";
 
 type Filtro = "todas" | "por_pagar" | "deben" | "sin_liquidar";
 
@@ -43,64 +56,83 @@ function estadoDelSaldo(fila: MoneyOverviewRow): {
   return { label: "Al día", tone: "zinc" };
 }
 
-/** Variacion contra el periodo anterior, o nada si no habia con que comparar. */
-function Delta({ valor }: { valor: number | null }) {
-  if (valor === null) return <span className="text-zinc-600">sin base</span>;
-  const positivo = valor >= 0;
+/** Barra de avance del cierre: cuantas liquidaciones van de las que hay. */
+function AvanceDelCierre({ hechas, total }: { hechas: number; total: number }) {
+  const porcentaje = total ? Math.round((hechas / total) * 100) : 0;
   return (
-    <span className={positivo ? "text-green-400" : "text-red-400"}>
-      {positivo ? "+" : ""}
-      {valor}%
-    </span>
+    <div className="mt-1">
+      <div
+        role="progressbar"
+        aria-label="Avance del cierre"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={hechas}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"
+      >
+        <div
+          className="h-full rounded-full bg-[#C5A55A]"
+          style={{ width: `${porcentaje}%` }}
+        />
+      </div>
+    </div>
   );
 }
 
+const ETIQUETA_DE_PESTANA: Record<PestanaDeDinero, string> = {
+  empleadas: "Empleadas",
+  choferes: "Choferes",
+  equipos: "Equipos",
+};
+
 export default function DineroListado({
+  pestana = "empleadas",
   filas,
+  choferes = null,
   startDate,
   endDate,
   esAdmin,
   soloLectura = false,
   rutaBase = "/admin",
+  jefeInicial = "",
+  puedeVerChoferes = true,
 }: {
+  pestana?: PestanaDeDinero;
   filas: MoneyOverviewRow[];
+  /** Corte de choferes; solo se pide cuando la pestana activa es Choferes. */
+  choferes?: DriversMoneyOverview | null;
   startDate: string;
   endDate: string;
   esAdmin: boolean;
-  /** Perfil de auditor: el listado no escribe, solo cambia la nota final. */
+  /** Perfil de auditor: el listado no escribe. */
   soloLectura?: boolean;
   /** Area que lo muestra: decide a donde llevan sus enlaces. */
   rutaBase?: string;
+  /** Equipo con el que abre la lista de empleadas (viene de la pestana Equipos). */
+  jefeInicial?: string;
+  /** Un jefe no ve el dinero de choferes: el backend lo limita a admin y auditor. */
+  puedeVerChoferes?: boolean;
 }) {
+  const rutas = rutasDeDinero(rutaBase);
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [busqueda, setBusqueda] = useState("");
+  const [jefe, setJefe] = useState(jefeInicial);
 
-  const totales = useMemo(
-    () => ({
-      porPagar: filas.reduce((suma, f) => suma + Math.max(0, f.balance), 0),
-      // El efectivo que sigue en su poder tras el corte: la misma cifra que
-      // la columna "Efectivo por entregar" y que el saldo, sin contarla dos veces.
-      efectivo: filas.reduce((suma, f) => suma + f.remainingCashDebt, 0),
-      provisional: filas.reduce((suma, f) => suma + f.cashProvisional, 0),
-      deuda: filas.reduce((suma, f) => suma + f.debtOutstanding, 0),
-      ingreso: filas.reduce((suma, f) => suma + f.totalCollected, 0),
-      servicios: filas.reduce((suma, f) => suma + f.servicesCount, 0),
-      sinLiquidar: filas.filter((f) => f.settlementStatus === "preview").length,
-    }),
-    [filas],
-  );
+  const equipos = useMemo(() => equiposDe(filas), [filas]);
+  const totales = useMemo(() => totalesDelListado(filas), [filas]);
 
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
     return filas.filter((fila) => {
+      if (jefe) {
+        const delEquipo = fila.jefes.length
+          ? fila.jefes.some((item) => item.id === jefe)
+          : jefe === SIN_JEFE;
+        if (!delEquipo) return false;
+      }
       if (filtro === "por_pagar" && fila.balance <= 0) return false;
       /*
-       * Por el saldo, igual que la etiqueta "Debe" de la fila.
-       *
-       * Miraba solo `debtOutstanding` --préstamos y cargos-- así que quien
-       * tenía efectivo de la casa sin entregar salía en rojo en su fila y a la
-       * vez desaparecía de este filtro: "Nadie coincide" con quince mil pesos
-       * en la calle.
+       * Por el saldo, igual que la etiqueta "Debe" de la fila: mirar solo la
+       * deuda dejaba fuera a quien tenia efectivo de la casa sin entregar.
        */
       if (filtro === "deben" && fila.balance >= 0) return false;
       if (filtro === "sin_liquidar" && fila.settlementStatus !== "preview") {
@@ -111,212 +143,455 @@ export default function DineroListado({
         .toLowerCase()
         .includes(texto);
     });
-  }, [filas, filtro, busqueda]);
+  }, [filas, filtro, busqueda, jefe]);
+
+  const totalesVisibles = useMemo(
+    () => totalesDelListado(visibles),
+    [visibles],
+  );
+
+  const hrefDeSemana = (inicio: string, fin: string) =>
+    rutas.dinero(inicio, fin, { pestana, jefe: jefe || undefined });
+
+  const pestanas = (
+    ["empleadas", "choferes", "equipos"] as PestanaDeDinero[]
+  ).filter((id) => id !== "choferes" || puedeVerChoferes);
+
+  /* ---------------------------------------------------------------------- */
+  /* Columnas de empleadas, en el orden de la cuenta; la ultima es el saldo  */
+  /* ---------------------------------------------------------------------- */
+  const columnas: ColumnaDePersona<MoneyOverviewRow>[] = [
+    {
+      clave: "persona",
+      titulo: "Persona",
+      celda: (fila) => (
+        <PersonCell
+          name={fila.employeeName}
+          meta={fila.realName ?? undefined}
+          href={rutas.ficha(fila.employeeId, startDate, endDate)}
+        />
+      ),
+    },
+    {
+      clave: "servicios",
+      titulo: "Servicios",
+      numeric: true,
+      celda: (fila) => fila.servicesCount || <Empty />,
+      pie: totalesVisibles.servicios,
+    },
+    {
+      clave: "generado",
+      titulo: "Generado",
+      numeric: true,
+      celda: (fila) => formatCurrency(fila.totalCollected),
+      pie: formatCurrency(totalesVisibles.generado),
+    },
+    {
+      clave: "ganancia",
+      titulo: "Su ganancia",
+      numeric: true,
+      celda: (fila) => formatCurrency(fila.employeeGrossPay),
+      pie: formatCurrency(totalesVisibles.ganancia),
+    },
+    {
+      clave: "compensado",
+      titulo: "Compensado",
+      numeric: true,
+      celda: (fila) =>
+        fila.cashOffset ? formatCurrency(fila.cashOffset) : <Empty />,
+      pie: formatCurrency(totalesVisibles.compensado),
+    },
+    {
+      clave: "se-le-paga",
+      titulo: "Se le paga",
+      numeric: true,
+      celda: (fila) => formatCurrency(fila.netEmployeePay),
+      pie: formatCurrency(totalesVisibles.sePaga),
+    },
+    {
+      /*
+       * Se le paga, menos efectivo por entregar, menos deuda, igual a saldo:
+       * cada cifra vive en una sola columna. El efectivo provisional va como
+       * nota porque no entra en la cuenta.
+       */
+      clave: "efectivo",
+      titulo: "Efectivo por entregar",
+      numeric: true,
+      celda: (fila) => (
+        <>
+          {fila.remainingCashDebt ? (
+            <span className="text-amber-400">
+              {formatCurrency(fila.remainingCashDebt)}
+            </span>
+          ) : (
+            <Empty />
+          )}
+          {fila.cashProvisional ? (
+            <div className="text-[11px] text-zinc-500">
+              Provisional {formatCurrency(fila.cashProvisional)}
+            </div>
+          ) : null}
+        </>
+      ),
+      pie: formatCurrency(totalesVisibles.efectivo),
+    },
+    {
+      clave: "deuda",
+      titulo: "Deuda",
+      numeric: true,
+      celda: (fila) =>
+        fila.debtOutstanding ? (
+          <span className="text-red-400">
+            {formatCurrency(fila.debtOutstanding)}
+          </span>
+        ) : (
+          <Empty />
+        ),
+      pie: formatCurrency(totalesVisibles.deuda),
+    },
+    {
+      clave: "saldo",
+      titulo: "Saldo",
+      numeric: true,
+      celda: (fila) => (
+        <span
+          className={cn(
+            "font-semibold",
+            fila.balance < 0 ? "text-red-400" : "text-white",
+          )}
+        >
+          {formatCurrency(fila.balance)}
+        </span>
+      ),
+      pie: formatCurrency(totalesVisibles.saldo),
+    },
+    {
+      clave: "estado",
+      titulo: "Estado",
+      celda: (fila) => {
+        const estado = estadoDelSaldo(fila);
+        return <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>;
+      },
+    },
+  ];
+
+  const columnasDeEquipo: ColumnaDePersona<EquipoDeDinero & { rotulo: string }>[] =
+    [
+      {
+        clave: "jefe",
+        titulo: "Jefe",
+        celda: (equipo) => (
+          <Link
+            href={rutas.dinero(startDate, endDate, {
+              pestana: "empleadas",
+              jefe: equipo.jefeId,
+            })}
+            className="font-semibold text-white transition-colors hover:text-[#C5A55A]"
+          >
+            {equipo.rotulo}
+          </Link>
+        ),
+      },
+      {
+        clave: "modelos",
+        titulo: "Modelos",
+        numeric: true,
+        celda: (equipo) => equipo.totales.personas,
+      },
+      {
+        clave: "generado",
+        titulo: "Generado",
+        numeric: true,
+        celda: (equipo) => formatCurrency(equipo.totales.generado),
+      },
+      {
+        clave: "comision",
+        titulo: "Comisión de la casa",
+        numeric: true,
+        celda: (equipo) => formatCurrency(equipo.totales.comision),
+      },
+      {
+        clave: "se-le-paga",
+        titulo: "Se le paga",
+        numeric: true,
+        celda: (equipo) => formatCurrency(equipo.totales.sePaga),
+      },
+      {
+        clave: "por-cobrar",
+        titulo: "Por cobrar",
+        numeric: true,
+        celda: (equipo) =>
+          equipo.totales.porCobrar ? (
+            <span className="text-red-400">
+              {formatCurrency(equipo.totales.porCobrar)}
+            </span>
+          ) : (
+            <Empty />
+          ),
+      },
+      {
+        clave: "liquidadas",
+        titulo: "Liquidadas",
+        numeric: true,
+        celda: (equipo) =>
+          `${equipo.totales.liquidadas} de ${equipo.totales.personas}`,
+      },
+    ];
+
+  const equiposRotulados = equipos.map((equipo, indice) => ({
+    ...equipo,
+    rotulo: nombreDeEquipo(equipo, indice),
+  }));
 
   return (
     <div className="flex flex-col gap-6">
       <ErpPageHeader
-        title="Dinero"
-        description={`Semana del ${startDate} al ${endDate}. Todo lo que se cobra, se paga y se debe, por persona.`}
+        title="Dinero del personal"
+        description="Todo lo que se cobra, se paga y se debe, por persona."
+        actions={
+          <SelectorDeSemana
+            startDate={startDate}
+            endDate={endDate}
+            hrefPara={hrefDeSemana}
+          />
+        }
       />
 
-      <KpiGrid columns={4}>
-        <KpiCard
-          label="Por pagar al personal"
-          value={formatCurrency(totales.porPagar)}
-          icon={HandCoins}
-          footnote={
-            totales.sinLiquidar
-              ? `${totales.sinLiquidar} sin liquidar`
-              : "Todo liquidado"
-          }
-        />
-        <KpiCard
-          label="Efectivo por entregar"
-          value={formatCurrency(totales.efectivo)}
-          icon={Wallet}
-          footnote={
-            totales.provisional
-              ? `Provisional: ${formatCurrency(totales.provisional)} (no cuenta)`
-              : "Cobrado al cliente y aún en su poder"
-          }
-        />
-        <KpiCard
-          label="Deuda del personal"
-          value={formatCurrency(totales.deuda)}
-          icon={Receipt}
-          footnote="Préstamos y cargos pendientes"
-        />
-        <KpiCard
-          label="Generado en la semana"
-          value={formatCurrency(totales.ingreso)}
-          icon={Banknote}
-          footnote={`${totales.servicios} servicios`}
-        />
-      </KpiGrid>
+      <nav aria-label="Poblacion" className="flex flex-wrap gap-2">
+        {pestanas.map((id) => (
+          <Link
+            key={id}
+            href={rutas.dinero(startDate, endDate, { pestana: id })}
+            aria-current={id === pestana ? "page" : undefined}
+            className={
+              id === pestana
+                ? "rounded-xl border border-[#C5A55A]/50 bg-[#C5A55A]/10 px-4 py-2.5 text-[12px] font-semibold text-[#C5A55A]"
+                : "rounded-xl border border-zinc-800 px-4 py-2.5 text-[12px] text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
+            }
+          >
+            {ETIQUETA_DE_PESTANA[id]}
+          </Link>
+        ))}
+      </nav>
 
-      <Panel
-        title="Personal"
-        subtitle={
-          soloLectura
-            ? "Abre a cualquiera para ver su dinero completo"
-            : "Abre a cualquiera para ver su dinero completo y operar sobre él"
-        }
-        flush
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <input aria-label="Buscar por nombre"
-              value={busqueda}
-              onChange={(evento) => setBusqueda(evento.target.value)}
-              placeholder="Buscar por nombre"
-              className="w-44 rounded-lg border border-zinc-800 bg-black/60 px-3 py-1.5 text-[12px] text-zinc-200 outline-none placeholder:text-zinc-600 focus:border-[#C5A55A]/50"
+      {pestana === "choferes" && puedeVerChoferes ? (
+        <DineroChoferes
+          resumen={choferes}
+          startDate={startDate}
+          endDate={endDate}
+          rutaBase={rutaBase}
+        />
+      ) : (
+        <>
+          {/* Lo importante primero: cuanto pagar, cuanto cobrar y como va el cierre. */}
+          <KpiGrid columns={4}>
+            <KpiCard
+              label="Por pagar"
+              value={formatCurrency(totales.porPagar)}
+              icon={HandCoins}
+              footnote={
+                totales.personasPorPagar
+                  ? `${totales.personasPorPagar} ${
+                      totales.personasPorPagar === 1 ? "persona" : "personas"
+                    } con saldo a favor`
+                  : "Nadie con saldo a favor"
+              }
             />
+            <KpiCard
+              label="Por cobrar"
+              value={formatCurrency(totales.porCobrar)}
+              icon={Wallet}
+              footnote={
+                totales.provisional
+                  ? `Efectivo y deuda. Provisional: ${formatCurrency(
+                      totales.provisional,
+                    )} (no cuenta)`
+                  : "Efectivo por entregar y deuda"
+              }
+            />
+            <KpiCard
+              label="Deuda viva"
+              value={formatCurrency(totales.deuda)}
+              icon={Receipt}
+              footnote="Préstamos y cargos pendientes"
+            />
+            <KpiCard
+              label="Cierre"
+              value={`${totales.liquidadas} de ${totales.personas}`}
+              icon={Banknote}
+              footnote={
+                <>
+                  <span>
+                    {totales.personas - totales.liquidadas
+                      ? `${totales.personas - totales.liquidadas} sin liquidar`
+                      : "Todo liquidado"}
+                  </span>
+                  <AvanceDelCierre
+                    hechas={totales.liquidadas}
+                    total={totales.personas}
+                  />
+                </>
+              }
+            />
+          </KpiGrid>
 
-            <div className="flex flex-wrap gap-1">
-              {FILTROS.map((opcion) => (
-                <button
-                  key={opcion.id}
-                  type="button"
-                  onClick={() => setFiltro(opcion.id)}
-                  className={
-                    filtro === opcion.id
-                      ? "rounded-lg border border-[#C5A55A]/40 bg-[#C5A55A]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#C5A55A]"
-                      : "rounded-lg border border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                  }
-                >
-                  {opcion.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        }
-      >
-        <ErpTable>
-          <thead>
-            <tr>
-              <Th>Persona</Th>
-              <Th numeric>Servicios</Th>
-              <Th numeric>Ingreso</Th>
-              <Th numeric>Su ganancia</Th>
-              <Th numeric>Se le paga</Th>
-              <Th numeric>Efectivo por entregar</Th>
-              <Th numeric>Deuda</Th>
-              <Th numeric>Saldo</Th>
-              <Th>Estado</Th>
-            </tr>
-          </thead>
+          {pestana === "equipos" ? (
+            <Panel
+              title="Equipos"
+              subtitle="Una persona con dos jefes cuenta en los dos equipos: la suma puede superar el total."
+              flush
+            >
+              <ListaDePersonas
+                filas={equiposRotulados}
+                idDe={(equipo) => equipo.jefeId}
+                columnas={columnasDeEquipo}
+                tituloDelPie={`${equiposRotulados.length} equipos`}
+                vacio="Sin movimientos de dinero en esta semana."
+                tarjeta={(equipo) => ({
+                  href: rutas.dinero(startDate, endDate, {
+                    pestana: "empleadas",
+                    jefe: equipo.jefeId,
+                  }),
+                  nombre: equipo.rotulo,
+                  meta: `${equipo.totales.personas} ${
+                    equipo.totales.personas === 1 ? "modelo" : "modelos"
+                  }`,
+                  principal: {
+                    etiqueta: "Se le paga",
+                    valor: formatCurrency(equipo.totales.sePaga),
+                  },
+                  cifras: [
+                    {
+                      etiqueta: "Generado",
+                      valor: formatCurrency(equipo.totales.generado),
+                    },
+                    {
+                      etiqueta: "Por cobrar",
+                      valor: formatCurrency(equipo.totales.porCobrar),
+                    },
+                    {
+                      etiqueta: "Liquidadas",
+                      valor: `${equipo.totales.liquidadas} de ${equipo.totales.personas}`,
+                    },
+                  ],
+                })}
+              />
+            </Panel>
+          ) : (
+            <Panel
+              title="Empleadas"
+              subtitle={
+                soloLectura
+                  ? "Abre a cualquiera para ver su dinero completo"
+                  : "Abre a cualquiera para ver su dinero completo y operar sobre él"
+              }
+              flush
+              action={
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    aria-label="Buscar por nombre"
+                    value={busqueda}
+                    onChange={(evento) => setBusqueda(evento.target.value)}
+                    placeholder="Buscar por nombre"
+                    className="w-full rounded-lg border border-zinc-800 bg-black/60 px-3 py-2 text-[12px] text-zinc-200 outline-none placeholder:text-zinc-600 focus:border-[#C5A55A]/50 sm:w-44"
+                  />
 
-          <tbody>
-            {visibles.map((fila) => {
-              const estado = estadoDelSaldo(fila);
-              return (
-                <tr key={fila.employeeId} className="hover:bg-zinc-900/40">
-                  <Td>
-                    <PersonCell
-                      name={fila.employeeName}
-                      meta={fila.realName ?? undefined}
-                      href={rutasDeDinero(rutaBase).ficha(fila.employeeId, startDate, endDate)}
-                    />
-                  </Td>
-                  <Td numeric>
-                    {fila.servicesCount || <Empty />}
-                    <div className="text-[11px] text-zinc-500">
-                      <Delta valor={fila.salesDeltaPct} />
-                    </div>
-                  </Td>
-                  <Td numeric>{formatCurrency(fila.totalCollected)}</Td>
-                  <Td numeric>{formatCurrency(fila.employeeGrossPay)}</Td>
-                  <Td numeric>{formatCurrency(fila.netEmployeePay)}</Td>
-                  {/*
-                    Se le paga, menos efectivo por entregar, menos deuda, igual
-                    a saldo: cada cifra vive en una sola columna. El efectivo
-                    provisional va como nota porque no entra en la cuenta.
-                  */}
-                  <Td numeric>
-                    {fila.remainingCashDebt ? (
-                      <span className="text-amber-400">
-                        {formatCurrency(fila.remainingCashDebt)}
-                      </span>
-                    ) : (
-                      <Empty />
-                    )}
-                    {fila.cashProvisional ? (
-                      <div className="text-[11px] text-zinc-500">
-                        Provisional {formatCurrency(fila.cashProvisional)}
-                      </div>
-                    ) : null}
-                  </Td>
-                  <Td numeric>
-                    {fila.debtOutstanding ? (
-                      <span className="text-red-400">
-                        {formatCurrency(fila.debtOutstanding)}
-                      </span>
-                    ) : (
-                      <Empty />
-                    )}
-                  </Td>
-                  <Td numeric className="font-semibold text-white">
-                    {formatCurrency(fila.balance)}
-                  </Td>
-                  <Td>
-                    <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
-                  </Td>
-                </tr>
-              );
-            })}
+                  {equipos.length > 1 ? (
+                    <select
+                      aria-label="Filtrar por jefe"
+                      value={jefe}
+                      onChange={(evento) => setJefe(evento.target.value)}
+                      className="rounded-lg border border-zinc-800 bg-black/60 px-3 py-2 text-[12px] text-zinc-300 outline-none focus:border-[#C5A55A]/50"
+                    >
+                      <option value="">Jefe: todos</option>
+                      {equiposRotulados.map((equipo) => (
+                        <option key={equipo.jefeId} value={equipo.jefeId}>
+                          {equipo.rotulo}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
 
-            {!visibles.length ? (
-              <tr>
-                <Td colSpan={9} className="py-10 text-center text-zinc-500">
-                  {filas.length
+                  <div className="flex flex-wrap gap-1">
+                    {FILTROS.map((opcion) => (
+                      <button
+                        key={opcion.id}
+                        type="button"
+                        onClick={() => setFiltro(opcion.id)}
+                        aria-pressed={filtro === opcion.id}
+                        className={
+                          filtro === opcion.id
+                            ? "rounded-lg border border-[#C5A55A]/40 bg-[#C5A55A]/10 px-2.5 py-2 text-[11px] font-semibold text-[#C5A55A]"
+                            : "rounded-lg border border-zinc-800 px-2.5 py-2 text-[11px] text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                        }
+                      >
+                        {opcion.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              }
+            >
+              <ListaDePersonas
+                desde="lg"
+                filas={visibles}
+                idDe={(fila) => fila.employeeId}
+                columnas={columnas}
+                tituloDelPie={`${visibles.length} ${
+                  visibles.length === 1 ? "persona" : "personas"
+                }`}
+                vacio={
+                  filas.length
                     ? "Nadie coincide con el filtro."
-                    : "Sin movimientos de dinero en esta semana."}
-                </Td>
-              </tr>
-            ) : null}
-          </tbody>
-
-          {visibles.length ? (
-            <tfoot>
-              <TFootRow>
-                <Td>{visibles.length} personas</Td>
-                <Td numeric>
-                  {visibles.reduce((s, f) => s + f.servicesCount, 0)}
-                </Td>
-                <Td numeric>
-                  {formatCurrency(
-                    visibles.reduce((s, f) => s + f.totalCollected, 0),
-                  )}
-                </Td>
-                <Td numeric>
-                  {formatCurrency(
-                    visibles.reduce((s, f) => s + f.employeeGrossPay, 0),
-                  )}
-                </Td>
-                <Td numeric>
-                  {formatCurrency(
-                    visibles.reduce((s, f) => s + f.netEmployeePay, 0),
-                  )}
-                </Td>
-                <Td numeric>
-                  {formatCurrency(
-                    visibles.reduce((s, f) => s + f.remainingCashDebt, 0),
-                  )}
-                </Td>
-                <Td numeric>
-                  {formatCurrency(
-                    visibles.reduce((s, f) => s + f.debtOutstanding, 0),
-                  )}
-                </Td>
-                <Td numeric>
-                  {formatCurrency(visibles.reduce((s, f) => s + f.balance, 0))}
-                </Td>
-                <Td />
-              </TFootRow>
-            </tfoot>
-          ) : null}
-        </ErpTable>
-      </Panel>
+                    : "Sin movimientos de dinero en esta semana."
+                }
+                tarjeta={(fila) => {
+                  const estado = estadoDelSaldo(fila);
+                  return {
+                    href: rutas.ficha(fila.employeeId, startDate, endDate),
+                    nombre: fila.employeeName,
+                    meta: fila.realName ?? undefined,
+                    estado: (
+                      <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
+                    ),
+                    principal: {
+                      etiqueta: "Saldo",
+                      valor: formatCurrency(fila.balance),
+                      negativo: fila.balance < 0,
+                    },
+                    cifras: [
+                      {
+                        etiqueta: "Su ganancia",
+                        valor: formatCurrency(fila.employeeGrossPay),
+                      },
+                      {
+                        etiqueta: "Se le paga",
+                        valor: formatCurrency(fila.netEmployeePay),
+                      },
+                      {
+                        etiqueta: "Efectivo por entregar",
+                        valor: formatCurrency(fila.remainingCashDebt),
+                      },
+                      {
+                        etiqueta: "Deuda",
+                        valor: formatCurrency(fila.debtOutstanding),
+                      },
+                      ...(fila.cashProvisional
+                        ? [
+                            {
+                              etiqueta: "Provisional (no cuenta)",
+                              valor: formatCurrency(fila.cashProvisional),
+                            },
+                          ]
+                        : []),
+                    ],
+                  };
+                }}
+              />
+            </Panel>
+          )}
+        </>
+      )}
 
       {soloLectura ? (
         <p className="text-[12px] text-zinc-500">

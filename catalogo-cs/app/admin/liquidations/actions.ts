@@ -19,6 +19,16 @@ import type {
 } from "@/components/liquidations/types";
 import type { DriverKpi, EmployeeKpi } from "@/lib/types";
 
+/**
+ * El corte de una empleada se ve en su ficha de dinero: cualquier cambio de
+ * registros o de politica tiene que refrescarla ademas del listado.
+ */
+function revalidarFicha() {
+  revalidatePath("/admin/dinero");
+  revalidatePath("/admin/dinero/[employeeId]", "page");
+  revalidatePath("/auditor/dinero/[employeeId]", "page");
+}
+
 const periodParams = (startDate: string, endDate: string, employeeId?: string) => {
   const params = new URLSearchParams({ startDate, endDate });
   if (employeeId) params.set("employeeId", employeeId);
@@ -97,7 +107,7 @@ export async function updateLiquidationSettings(
     { method: "PATCH", body: JSON.stringify(data) },
   );
   revalidatePath("/admin/liquidations");
-  revalidatePath("/admin/liquidations/[id]", "page");
+  revalidarFicha();
   return settings;
 }
 
@@ -119,7 +129,7 @@ export async function updateRecord(
     body: JSON.stringify(data),
   });
   revalidatePath("/admin/liquidations");
-  revalidatePath("/admin/liquidations/[id]", "page");
+  revalidarFicha();
   return record;
 }
 
@@ -129,7 +139,7 @@ export async function setCompanyPercentageForRecords(recordIds: string[], compan
     body: JSON.stringify({ companyPercentage })
   })));
   revalidatePath("/admin/liquidations");
-  revalidatePath("/admin/liquidations/[id]", "page");
+  revalidarFicha();
 }
 
 export async function getDebts(employeeId: string) {

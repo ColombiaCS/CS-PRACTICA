@@ -719,7 +719,7 @@ export default function GodEyeDashboard({
         </Link>
 
         <Link
-          href="/admin/liquidations"
+          href="/admin/dinero"
           className="group block rounded-2xl border border-zinc-800 bg-[#090909] p-4 shadow-inner transition-all duration-200 hover:scale-[1.02] hover:border-emerald-500/60 hover:bg-[#111111] hover:shadow-lg hover:shadow-emerald-500/5 cursor-pointer"
         >
           <div className="flex items-center justify-between text-zinc-400 group-hover:text-zinc-200">
@@ -737,7 +737,7 @@ export default function GodEyeDashboard({
         </Link>
 
         <Link
-          href="/admin/liquidations"
+          href="/admin/dinero"
           className="group block rounded-2xl border border-zinc-800 bg-[#090909] p-4 shadow-inner transition-all duration-200 hover:scale-[1.02] hover:border-emerald-500/60 hover:bg-[#111111] hover:shadow-lg hover:shadow-emerald-500/5 cursor-pointer"
         >
           <div className="flex items-center justify-between text-zinc-400 group-hover:text-zinc-200">
