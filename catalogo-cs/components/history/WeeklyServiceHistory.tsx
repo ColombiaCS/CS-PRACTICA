@@ -237,7 +237,7 @@ export default function WeeklyServiceHistory({
                     </td>
                     <td className="px-3 py-3">{row.rating ?? "—"}</td>
                     <td className="max-w-56 px-3 py-3 text-zinc-500">
-                      {row.observations ?? "—"}
+                      <Observaciones row={row} vacio="—" />
                     </td>
                     <td className="px-3 py-3">
                       <RowActions

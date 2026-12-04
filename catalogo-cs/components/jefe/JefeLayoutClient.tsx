@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { BriefcaseBusiness, ClipboardList, FileWarning, LayoutGrid, LogOut, MapPinned, ShieldCheck, Trophy } from "lucide-react";
 import { logoutAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
@@ -48,7 +48,6 @@ function esActivo(href: string, pathname: string | null): boolean {
 
 export default function JefeLayoutClient({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   // Las publicaciones por revisar se anuncian en "Hoy", que es donde viven.
   const pendientes = usePendientesDePublicaciones(pathname);
   const conPendientes = pendientes !== null && pendientes.cantidad > 0;
@@ -56,7 +55,9 @@ export default function JefeLayoutClient({ children }: { children: React.ReactNo
   async function signOut() {
     await logoutAction();
     broadcastLogout();
-    router.replace("/ingresar");
+    // Navegacion completa: con router.replace el panel quedaba a veces en
+    // pantalla con la sesion ya cerrada (QA ronda final).
+    window.location.replace("/ingresar");
   }
 
   /*

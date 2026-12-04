@@ -795,3 +795,69 @@ La cifra de FALLA baja de 11 a 7 por las correcciones; los PASA parcial suben po
 ## N7. Datos que dejo esta ronda en `colombia_sexys_qa2`
 
 Publicacion `628d687d` de Valentina rechazada («Foto borrosa, vuelve a subirla») con una imagen de 1 px; viaje de regreso `151a51ea` del servicio `5ac9b447` en `notificado` sin chofer y cinco eventos de push `skipped`; los tres auditores con `en_jornada` false; ningun servicio nuevo (los intentos del dialogo dieron 409 por empleada ocupada). Sesiones del navegador: jefe 1 en `127.0.0.1` y admin en `localhost`.
+
+
+
+---
+
+# Ronda final (3 de diciembre de 2026, codigo de main b55e912)
+
+## R1. Entorno y alcance honesto
+
+- Imagenes `colombia-sexys-local-backend` y `colombia-sexys-local-frontend` reconstruidas desde un worktree limpio de `b55e912` (sin los cambios locales de la ronda anterior) y recreados solo esos dos contenedores. El primer build del frontend fallo por `next/font` (descarga de Google Fonts, transitorio de red) y el segundo paso. Se cambio `DATABASE_NAME` del compose del worktree a `colombia_sexys_qa2` (el compose heredado apuntaba a `colombia_sexys_qa`) y se recreo el backend. `typeorm migration:run`: «No migrations are pending» (HEAD no trae migraciones nuevas sobre la 014). Pila de desarrollo intacta, sin `down -v`, sin commits.
+- Pestana 970121542 en 1424 x 805 (`resize_window` sigue sin cambiar el viewport; 390 px se probo con iframes del mismo origen). La pestana de admin en `localhost` sigue siendo de 500 x 860 y sirvio de vista movil real. Login rapido por script (rellena el formulario y pulsa «Iniciar sesion»); el resto, con clics y toasts.
+- Preparaciones por SQL (tambien en R6): Salome con `disponible` y `catalogo_activo` en true (para tener una empleada libre y las tres del catalogo), ubicacion y disponibilidad de los dos choferes refrescadas (sin ubicacion de los ultimos 15 minutos no hay oferta), un viaje de prueba borrado para repetir la oferta, y la publicacion `42a0a77f` (5 fotos) pasada a `aprobado` para ver el carrusel.
+- Recorrido principal ejecutado de punta a punta con cuatro roles y la interfaz: jefe crea el servicio manual, lo confirma y lo envia; empleada acepta; jefe asigna chofer interno; chofer acepta, llega, recoge y finaliza; empleada inicia y finaliza; jefe asigna Uber de regreso; empleada va en el Uber y llega a casa; jefe abona efectivo. Mas barridos por `fetch` con la sesion real (peso del HTML, mensajes de validacion).
+- NO se ejecutaron los casos que dependen de la IA (CHAT-07, 08, 10, 11, 12, 15, 26, 27), de un dispositivo real (PWA-03, PWA-05), de dos choferes simultaneos (CHO-06), de varios portales abiertos a la vez con SSE (RT-05, RT-06) ni FILE-02/03. La mayoria de los P0/P1 de SRV, EMP, CHO, TRN y FIN que ya eran PASA se dieron por buenos sin repetirlos: se repitio lo que el recorrido toca.
+
+## R2. Resultado por area (solo lo ejecutado ahora)
+
+| Area | Casos tocados | PASA | PASA parcial | FALLA |
+|---|---|---|---|---|
+| CAT | 01, 10 | 01 | 10 | - |
+| SRV | 12, 13, 17, 18, 29 | 12, 17 | 13, 18, 29 | - |
+| EMP | 04, 05, 10, 17, 18 | 04, 05, 10, 18 | 17 | - |
+| CHO | 09, 10, 11, 12 | 09, 10, 11, 12 | - | - |
+| FIN | 16, 17, 18 | 17, 18 | 16 | - |
+| JEF | 06, 08 | 06 | 08 | - |
+| PWA | 07 | - | 07 | - |
+| TRN, CLI, CHAT, REG, RT, FILE | sin repeticion | - | - | - |
+
+Recuento total (445 casos, ultimo veredicto de cada fila): PASA 272, PASA parcial 121, FALLA 4 (ADM-33, REGL-04, UI-02, UI-04), BLOQUEADO 25, NO PROBABLE 12, NO CONCLUYENTE 10, NO APLICA 1, PENDIENTE 0. Salen de FALLA JEF-08 (ahora parcial: el jefe queda bien, el admin no), PWA-07 (parcial) y FIN-18 (PASA).
+
+## R3. Pasada visual pedida
+
+- `/jefe/caja` (efectivo exigible frente a provisional), con datos reales de la base: titulo «Pendiente por entregar 3,069» y debajo «Provisional, sin abonar: 1,019,450». La base da 3,069.12 exigible (2 obligaciones `ready`) y 1,019,450 provisional (3 `provisional`); el panel redondea a unidades y suma lo mismo que `/admin/dashboard` «Efectivo en calle 3,069 / Provisional: 1,023,700». En la fila, las provisionales llevan «Provisional: Falta definir el viaje de regreso» con el boton de marcar deshabilitado; solo 639BAC y 17D64F son accionables. «ABONAR» de la empleada sin exigible (Salome con 4,250 solo provisional) sale `disabled`. Tras cerrar el regreso de Salome, el titulo pasa a 7,319 (3,069 + 4,250) y `/admin/dinero` dice «Efectivo sin entregar 7,319». A 390 px (iframe): sin desborde (384/384), tarjeta, filas y barra inferior legibles. Veredicto: PASA.
+- Historial semanal con nota gigante (`/jefe/historial`): el HTML pesa 178 KB (antes el informe citaba 103,626 caracteres con una nota de 100,015 sin recorte); la nota llega recortada a 600 (`observationsTruncated:true`, una sola de 22 filas). «Ver completa» es una server action (POST) que trae los 100,083 caracteres y cambia a «Ver menos». A 390 px el detalle abre como un popover pegado al borde que se sale de la tarjeta (el texto sin espacios de la prueba no ajusta linea; con prosa real quizas no ocurra). `/empleada/historial` pesa 15 KB. Pendiente: `/admin/servicios` pesa 228 KB, recorta la nota a 600 y NO ofrece «Ver completa» ni indicador (defecto 2 de R4).
+- Carrusel PWA-07 a 390 px (`/feed`, publicacion de 5 fotos): `snap-x snap-proximity`, sin desborde horizontal, «Diapositiva anterior/siguiente» e «Imagen N de 5» operativos (desplazamientos de 350 px por foto). Las fotos sembradas son PNG de 70 bytes y se ven rotas (entorno).
+
+## R4. Defectos nuevos o reconfirmados
+
+### P2
+1. **«Cerrar sesion» del panel del jefe cierra la sesion pero deja el panel en pantalla.** Tres de cuatro intentos en `/jefe` (con clic real y con `confirm` forzado): `/api/users/me` pasa a 401 pero la URL sigue en `/jefe` y se ve el panel completo con datos obsoletos; solo una vez redirigio a `/ingresar`. En el portal de la empleada, el del chofer y la cuenta del cliente siempre redirige. Riesgo: quien cierra sesion en un equipo compartido cree haber salido y la pantalla sigue visible.
+2. **`/admin/servicios` recorta las notas a 600 caracteres sin indicador ni boton** (residual de JEF-08): la celda de observaciones muestra exactamente 600 caracteres sin «...» ni «Ver completa», asi que el admin no puede leer la nota entera ahi.
+
+### P3
+3. **Destino del servicio manual:** un servicio creado con «Motel del sistema» (Motel Majestic) aparece en «Servicios activos» como «Ubicacion compartida por el cliente»; el nombre del motel solo quedo en `notas`.
+4. **Avisos nativos en ingles:** «ENVIAR VIAJE» (Uber/DiDi) con campos vacios muestra «Please fill out this field.» segun el idioma del navegador; el plan espera «Indica la plataforma / Pega un enlace HTTPS valido».
+5. **Textos sin tilde:** «Esta accion no se puede deshacer» (finalizar servicio de la empleada) y «Ubicacion copiada».
+6. **Validacion:** un numero donde va un texto (`nombre: 123`, `motivo: 5`) dispara ademas un mensaje de longitud maxima sin sentido («no puede pasar de 255 caracteres» / «no puede superar 500 caracteres»); los nombres de campo salen en ingles («El campo reason debe ser uno de...», «El campo motivo no esta permitido»). Los mensajes ya salen en español (corregido el defecto N3 de la ronda anterior).
+7. **`/jefe/caja`:** el campo de monto conserva «1000» tras «Entrega de efectivo registrada»; las cifras se muestran sin decimales (3,069 frente a 3,069.12 en base).
+8. **Peso de HTML:** `/jefe/caja` 337 KB, `/jefe/equipo` 334 KB y `/jefe/servicios` 430 KB; el HTML de `/jefe/historial` (178 KB) ya no es el mas pesado. No se investigo el origen (probablemente la lista de chats de la barra lateral).
+9. **Reparto de choferes:** sin choferes con ubicacion de los ultimos 15 minutos el viaje queda `notificado` sin chofer y ningun reintento lo recoge; el log si dice la causa («0 con ubicacion de los ultimos 15 minutos...»). El jefe sigue sin aviso en pantalla (CHO-14).
+
+### Reconfirmaciones y observaciones
+- Correcciones verificadas en navegador: FIN-18 (caja exigible/provisional, boton), JEF-08 en el jefe, PWA-07, CAT-10 con 404 real, validaciones en español, EMP-18 (portal vuelve a «No tienes ningún servicio ahora mismo.»).
+- La barra lateral del admin no expulso al login en toda la ronda (admin en 500 px: dashboard, servicios, dinero, liquidations, transport).
+- Retractado un falso positivo: tras finalizar el viaje de Salome, la tarjeta «Viaje en curso» que seguia en el portal del chofer era OTRO viaje en curso de Gerardo (`38eec7cb`, servicio sembrado `e7e3b41b`), no un estado obsoleto.
+- Entorno: el viaje en curso de Gerardo es de datos heredados; para recibir oferta hubo que poner `disponible=true` por SQL (no es defecto: un chofer ocupado no entra en el reparto).
+
+## R5. No ejecutado y por que
+
+- CAT-06/07/15, CLI, CHAT, REG, RT, FILE, TRN (zonas, turnos, cobertura), EMP-06/12/13/15/21, CHO-13/24, SRV-21/23/25/27/32, FIN-01/07/08/09/10/13/14: no repetidos; siguen con el veredicto anterior. Los P0/P1 de CHAT dependen de la IA (bloqueados).
+- 390 px de empleada y chofer en el recorrido (solo se vieron en 1424 y la caja del jefe en 390 por iframe). Tactil real del carrusel: no.
+- Toast del auditor: sin acciones; 390 px del auditor: no repetido.
+
+## R6. Datos que dejo la ronda en `colombia_sexys_qa2`
+
+Servicio `05c1eb39` de Salome (2 h, 4,400, efectivo) `finalizado` con viaje de ida interno `finalizado` (chofer 1, nuevo `35a8af17`; el primero se borro por SQL), regreso en Uber de 150 cerrado y obligacion de efectivo `ready` con un abono de 1,000 (saldo 3,250); Salome con `disponible` y `catalogo_activo` en true (ahora visible en `/`); dos choferes con `ultima_ubicacion_at` en el momento de la prueba y `disponible` true; publicacion `42a0a77f` aprobada («Ronda final: carrusel de cinco fotos»). Sesiones del navegador: chofer 1 en `127.0.0.1`, admin en `localhost`. Worktree temporal en el scratchpad de la sesion (`qa3`), sin cambios en el repo.
