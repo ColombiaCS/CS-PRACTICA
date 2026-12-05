@@ -160,7 +160,7 @@ export default function LineaDeTiempo({
                     key={`${e.at}-${e.titulo}-${indice}`}
                     className="flex gap-3 px-4 py-2.5 sm:px-5"
                   >
-                    <span className="w-11 shrink-0 pt-0.5 text-[11px] tabular-nums text-zinc-500">
+                    <span className="w-[4.25rem] shrink-0 whitespace-nowrap pt-0.5 text-[11px] tabular-nums text-zinc-500">
                       {hora(e.at)}
                     </span>
                     <span

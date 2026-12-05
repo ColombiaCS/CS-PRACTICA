@@ -28,16 +28,22 @@ function senales(h: EmployeeHistory): Senal[] {
     });
   if (r.canceladosPorElla > 0)
     lista.push({
-      texto: `Se cayeron ${r.canceladosPorElla} ${r.canceladosPorElla === 1 ? "servicio" : "servicios"} por causa suya`,
+      texto:
+        r.canceladosPorElla === 1
+          ? "Se cayó 1 servicio por causa suya"
+          : `Se cayeron ${r.canceladosPorElla} servicios por causa suya`,
       tono: "grave",
     });
   if (r.sinResponder > 0)
     lista.push({
-      texto: `Dejó pasar ${veces(r.sinResponder)} una solicitud sin responder`,
+      texto: `No respondió a tiempo ${r.sinResponder} ${r.sinResponder === 1 ? "solicitud" : "solicitudes"}`,
       tono: "atencion",
     });
   if (r.rechazados > 0)
-    lista.push({ texto: `Rechazó ${veces(r.rechazados)} un servicio`, tono: "atencion" });
+    lista.push({
+      texto: `Rechazó ${r.rechazados} ${r.rechazados === 1 ? "servicio" : "servicios"}`,
+      tono: "atencion",
+    });
   if (r.reasignadosAOtra > 0)
     lista.push({
       texto: `Le quitaron ${r.reasignadosAOtra} ${r.reasignadosAOtra === 1 ? "servicio" : "servicios"} para dárselos a otra`,
@@ -174,7 +180,7 @@ export default function Trayectoria({ historial }: { historial: EmployeeHistory 
           <Cifra label="Ingreso generado" valor={formatCurrency(r.ingresoGenerado)} nota={`Ticket promedio ${formatCurrency(r.ticketPromedio)}`} />
           <Cifra label="Horas trabajadas" valor={String(r.horasTrabajadas)} nota={r.extensiones ? `${r.extensiones} extensiones, ${r.horasExtendidas} h más` : "Sin extensiones"} />
           <Cifra label="Extras vendidos" valor={String(r.extrasVendidos)} nota={formatCurrency(r.montoDeExtras)} />
-          <Cifra label="Clientes distintos" valor={String(r.clientesDistintos)} nota={`${r.clientesQueRepitieron} repitieron con ella`} />
+          <Cifra label="Clientes distintos" valor={String(r.clientesDistintos)} nota={`${r.clientesQueRepitieron} ${r.clientesQueRepitieron === 1 ? "repitió" : "repitieron"} con ella`} />
           <Cifra label="Grupales y a mano" valor={`${r.grupales} / ${r.manuales}`} nota="Grupales / registrados a mano" />
         </Grupo>
 
@@ -197,8 +203,8 @@ export default function Trayectoria({ historial }: { historial: EmployeeHistory 
           <Cifra label="Quejas de clientes y choferes" valor={String(r.quejas)} alerta={si(r.quejas > 0, "atencion")} />
           <Cifra label="Sanciones" valor={String(r.sancionesTotales)} nota={r.multas ? `Multas por ${formatCurrency(r.multas)}` : r.sancionesVigentes ? `${r.sancionesVigentes} vigentes` : undefined} alerta={si(r.sancionesVigentes > 0, "grave")} />
           <Cifra label="Botón de pánico" valor={String(r.botonDePanico)} alerta={si(r.botonDePanico > 0, "atencion")} />
-          <Cifra label="Calificación de clientes" valor={estrellas(r.calificacionDeClientes)} nota={`${r.opinionesDeClientes} opiniones`} alerta={si(r.calificacionDeClientes !== null && r.calificacionDeClientes < 3.5, "atencion")} />
-          <Cifra label="Calificación de choferes" valor={estrellas(r.calificacionDeChoferes)} nota={`${r.opinionesDeChoferes} opiniones · ${r.mensajesConCoordinacion} mensajes con coordinación`} />
+          <Cifra label="Calificación de clientes" valor={estrellas(r.calificacionDeClientes)} nota={`${r.opinionesDeClientes} ${r.opinionesDeClientes === 1 ? "opinión" : "opiniones"}`} alerta={si(r.calificacionDeClientes !== null && r.calificacionDeClientes < 3.5, "atencion")} />
+          <Cifra label="Calificación de choferes" valor={estrellas(r.calificacionDeChoferes)} nota={`${r.opinionesDeChoferes} ${r.opinionesDeChoferes === 1 ? "opinión" : "opiniones"} · ${r.mensajesConCoordinacion} ${r.mensajesConCoordinacion === 1 ? "mensaje" : "mensajes"} con coordinación`} />
         </Grupo>
       </div>
     </section>

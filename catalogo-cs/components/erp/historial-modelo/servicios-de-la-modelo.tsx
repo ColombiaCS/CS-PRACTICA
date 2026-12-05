@@ -148,7 +148,9 @@ export default function ServiciosDeLaModelo({
                     {s.viajes
                       .map(
                         (v) =>
-                          `${v.tipo === "ida" ? "Ida" : "Regreso"} con ${v.chofer ?? v.externo ?? "sin chofer"} (${ESTADO_VIAJE[v.estado] ?? v.estado})`,
+                          `${v.tipo === "ida" ? "Ida" : "Regreso"} ${
+                            v.chofer ?? v.externo ? `con ${v.chofer ?? v.externo}` : "sin chofer"
+                          } (${ESTADO_VIAJE[v.estado] ?? v.estado})`,
                       )
                       .join(" · ")}
                   </p>
