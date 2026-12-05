@@ -23,6 +23,7 @@ import {
   type BadgeTone,
 } from "@/components/erp/primitives";
 import GaleriaFotos from "@/components/erp/galeria-fotos";
+import { HistorialDetalle, Trayectoria } from "@/components/erp/historial-modelo";
 import { formatCurrency } from "@/lib/calculations";
 import {
   APP_LOCALE,
@@ -34,7 +35,11 @@ import type {
   LiquidationDebt,
   LiquidationReport,
 } from "@/components/liquidations/types";
-import type { Employee, EmployeeRatingComment } from "@/lib/types";
+import type {
+  Employee,
+  EmployeeHistory,
+  EmployeeRatingComment,
+} from "@/lib/types";
 
 /**
  * Expediente completo de una modelo.
@@ -103,6 +108,7 @@ export default function ExpedienteModelo({
   debts,
   report,
   ratings,
+  historial,
   startDate,
   endDate,
 }: {
@@ -111,6 +117,8 @@ export default function ExpedienteModelo({
   debts: LiquidationDebt[];
   report: LiquidationReport | null;
   ratings: EmployeeRatingComment[];
+  /** Solo para el admin; el jefe no lo recibe. */
+  historial: EmployeeHistory | null;
   startDate: string;
   endDate: string;
 }) {
@@ -194,6 +202,8 @@ export default function ExpedienteModelo({
           </Link>
         </div>
       </section>
+
+      {historial ? <Trayectoria historial={historial} /> : null}
 
       {/* Lo primero que ve el admin: como se porta la modelo. */}
       <section
@@ -514,6 +524,8 @@ export default function ExpedienteModelo({
           </Panel>
         </div>
       </div>
+
+      {historial ? <HistorialDetalle historial={historial} /> : null}
 
       {/* A lo ancho: la galeria necesita el espacio y es lo que mas se toca. */}
       <GaleriaFotos

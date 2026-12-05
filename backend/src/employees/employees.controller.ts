@@ -6,9 +6,11 @@ import {
   Patch,
   Param,
   Delete,
+  ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
 import { EmployeesService } from './employees.service';
+import { EmployeeHistoryService } from './employee-history.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import { Empleadas } from './entities/employee.entity';
@@ -29,7 +31,10 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin', 'jefe')
 export class EmployeesController {
-  constructor(private readonly employeesService: EmployeesService) {}
+  constructor(
+    private readonly employeesService: EmployeesService,
+    private readonly historyService: EmployeeHistoryService,
+  ) {}
 
   @Post()
   @ApiCreateDocs({
@@ -52,6 +57,17 @@ export class EmployeesController {
   @Roles('admin')
   getKpis() {
     return this.employeesService.getKpis();
+  }
+
+  /**
+   * Todo lo que ha pasado con la modelo: servicios, viajes, conducta, dinero y
+   * la linea de tiempo. Solo el admin: lleva clientes, choferes y sanciones de
+   * toda su historia, no solo de su equipo.
+   */
+  @Get(':id/historial')
+  @Roles('admin')
+  historial(@Param('id', ParseUUIDPipe) id: string) {
+    return this.historyService.build(id);
   }
 
   @Get(':id')

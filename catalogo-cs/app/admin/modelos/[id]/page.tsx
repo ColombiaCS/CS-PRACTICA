@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { getCurrentUser } from "@/lib/auth";
 import { optionalSource } from "@/lib/optional-source";
-import { getEmployee } from "@/lib/data/employees";
+import { getEmployee, getEmployeeHistory } from "@/lib/data/employees";
 import { getDossier, getEmployeeRatingComments } from "@/lib/actions/discipline";
 import { getDebts, getLiquidationReport } from "@/app/admin/liquidations/actions";
 import { getOperationalWeek } from "@/lib/week-range";
@@ -33,11 +33,15 @@ export default async function ExpedienteModeloPage({
   const employee = await optionalSource(getEmployee(id), null, contexto);
   if (!employee) notFound();
 
-  const [dossier, debts, report, ratings] = await Promise.all([
+  /* El historial completo solo lo entrega el backend al admin; el jefe ve el resto. */
+  const [dossier, debts, report, ratings, historial] = await Promise.all([
     optionalSource(getDossier("employee", id), null, contexto),
     optionalSource(getDebts(id), [], contexto),
     optionalSource(getLiquidationReport(startDate, endDate, id), null, contexto),
     optionalSource(getEmployeeRatingComments(id), [], contexto),
+    user.rol === "admin"
+      ? optionalSource(getEmployeeHistory(id), null, contexto)
+      : Promise.resolve(null),
   ]);
 
   return (
@@ -47,6 +51,7 @@ export default async function ExpedienteModeloPage({
       debts={debts ?? []}
       report={report}
       ratings={ratings ?? []}
+      historial={historial}
       startDate={startDate}
       endDate={endDate}
     />

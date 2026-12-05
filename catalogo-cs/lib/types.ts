@@ -1335,3 +1335,136 @@ export type PedidoGrupalDelChat = {
   nombreArtistico: string;
   lastMessageAt: string | null;
 };
+
+/* Historial completo de una modelo: `GET /employees/:id/historial` (solo admin). */
+
+export type CategoriaDelEvento =
+  | "servicio"
+  | "viaje"
+  | "conducta"
+  | "calificacion"
+  | "dinero"
+  | "contenido"
+  | "reglamento"
+  | "reto"
+  | "acceso";
+
+export type TonoDelEvento = "neutro" | "bueno" | "atencion" | "grave";
+
+export interface EventoDelHistorial {
+  at: string;
+  categoria: CategoriaDelEvento;
+  titulo: string;
+  detalle: string | null;
+  servicioId: string | null;
+  monto: number | null;
+  tono: TonoDelEvento;
+}
+
+export interface EmployeeHistory {
+  empleada: {
+    id: string;
+    vinculadaEl: string;
+    diasEnLaEmpresa: number;
+    cuentaActiva: boolean | null;
+    ultimoAccesoAt: string | null;
+    jefe: string | null;
+    jefeSecundario: string | null;
+  };
+  resumen: {
+    serviciosTotales: number;
+    finalizados: number;
+    cancelados: number;
+    enCurso: number;
+    manuales: number;
+    grupales: number;
+    tasaDeCancelacion: number;
+    canceladosPorElla: number;
+    ingresoGenerado: number;
+    ticketPromedio: number;
+    horasTrabajadas: number;
+    clientesDistintos: number;
+    clientesQueRepitieron: number;
+    primerServicioAt: string | null;
+    ultimoServicioAt: string | null;
+    diasDesdeUltimoServicio: number | null;
+    aceptados: number;
+    rechazados: number;
+    sinResponder: number;
+    reasignadosAOtra: number;
+    botonDePanico: number;
+    extensiones: number;
+    horasExtendidas: number;
+    extrasVendidos: number;
+    montoDeExtras: number;
+    viajes: number;
+    viajesExternos: number;
+    reportesRecibidos: number;
+    reportesAbiertos: number;
+    quejas: number;
+    sancionesTotales: number;
+    sancionesVigentes: number;
+    multas: number;
+    mensajesConCoordinacion: number;
+    calificacionDeClientes: number | null;
+    opinionesDeClientes: number;
+    calificacionDeChoferes: number | null;
+    opinionesDeChoferes: number;
+  };
+  porMes: Array<{
+    mes: string;
+    finalizados: number;
+    cancelados: number;
+    ingreso: number;
+  }>;
+  cancelaciones: Array<{
+    motivo: string;
+    atribuidaA: "cliente" | "empleada" | "operacion" | "ninguno";
+    quien: string;
+    cantidad: number;
+  }>;
+  choferes: Array<{
+    choferId: string;
+    nombre: string;
+    viajes: number;
+    completados: number;
+    ultimoAt: string | null;
+    calificacionQueLeDio: number | null;
+    calificacionQueElla: number | null;
+  }>;
+  clientes: Array<{
+    clienteId: string;
+    nombre: string;
+    servicios: number;
+    cancelados: number;
+    ingreso: number;
+    ultimoAt: string | null;
+  }>;
+  servicios: Array<{
+    id: string;
+    fecha: string;
+    estado: string;
+    estadoOperativo: string | null;
+    tipo: string;
+    registroManual: boolean;
+    comoParticipante: boolean;
+    cliente: string | null;
+    clienteId: string | null;
+    total: number | null;
+    metodoPago: string;
+    horas: number | null;
+    lugar: string | null;
+    motivoCancelacion: string | null;
+    notaCancelacion: string | null;
+    canceladoPor: string | null;
+    calificacion: number | null;
+    viajes: Array<{
+      tipo: string;
+      estado: string;
+      chofer: string | null;
+      externo: string | null;
+    }>;
+  }>;
+  eventos: EventoDelHistorial[];
+  eventosRecortados: boolean;
+}

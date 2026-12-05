@@ -20,10 +20,10 @@ export const CANCELLATION_REASONS = [
 export type CancellationReason = (typeof CANCELLATION_REASONS)[number];
 
 export const CANCELLATION_REASON_LABEL: Record<CancellationReason, string> = {
-  cliente_desistio: "El cliente desistio",
+  cliente_desistio: "El cliente desistió",
   cliente_no_responde: "El cliente no responde",
   modelo_no_disponible: "La modelo no pudo asistir",
-  modelo_tardanza: "La modelo se retraso",
+  modelo_tardanza: "La modelo se retrasó",
   sin_transporte: "No hubo transporte disponible",
   problema_pago: "Problema con el pago",
   seguridad: "Riesgo de seguridad",

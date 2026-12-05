@@ -4,6 +4,7 @@ import { LocationsModule } from '../locations/locations.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EmployeesService } from './employees.service';
+import { EmployeeHistoryService } from './employee-history.service';
 import { EmployeesController } from './employees.controller';
 import { EmployeePortalController } from './employee-portal.controller';
 import { Empleadas } from './entities/employee.entity';
@@ -43,7 +44,7 @@ import { TeamChannelModule } from '../team-channel/team-channel.module';
     TeamChannelModule,
   ],
   controllers: [EmployeesController, EmployeePortalController],
-  providers: [EmployeesService],
+  providers: [EmployeesService, EmployeeHistoryService],
   exports: [EmployeesService],
 })
 export class EmployeesModule {}
