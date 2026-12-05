@@ -59,6 +59,7 @@ import { ExtendServiceDto } from '../employees/dto/extend-service.dto';
 import { AddPortalServiceExtraDto } from '../employees/dto/portal-service-extra.dto';
 import { AdminServiceLifecycleService } from './admin-service-lifecycle.service';
 import { AdminServiceReasonDto } from './dto/admin-service-control.dto';
+import { ServiceRecordService } from './service-record.service';
 
 @Controller('services')
 @ApiControllerDocs('services', true)
@@ -68,6 +69,7 @@ export class ServicesController {
   constructor(
     private readonly servicesService: ServicesService,
     private readonly adminServiceLifecycle: AdminServiceLifecycleService,
+    private readonly serviceRecord: ServiceRecordService,
   ) {}
 
   @Post()
@@ -201,6 +203,13 @@ export class ServicesController {
   @Get(':id/notas')
   findNotes(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.servicesService.findNotesForActor(id, req.user);
+  }
+
+  /** Expediente completo del servicio: personas, tiempos, conducta y linea de tiempo. */
+  @Get(':id/expediente')
+  @Roles('admin')
+  expediente(@Param('id', ParseUUIDPipe) id: string) {
+    return this.serviceRecord.build(id);
   }
 
   @Get(':id')

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { ApiError, apiFetch } from "@/lib/api-server";
 import { isRedirectError } from "@/lib/auth";
-import type { Client, Service } from "@/lib/types";
+import type { Client, Service, ServiceRecord } from "@/lib/types";
 import type { CancellationReason } from "@/lib/cancellation-reasons";
 import { asList } from "@/lib/paginated";
 
@@ -63,6 +63,11 @@ export async function getServicesAction() {
 
 export async function getPendingServices() {
   return apiFetch<Service[]>("/services/pendientes");
+}
+
+/** Expediente completo: personas, tiempos, conducta y linea de tiempo. Solo admin. */
+export async function getServiceRecord(serviceId: string) {
+  return apiFetch<ServiceRecord>(`/services/${serviceId}/expediente`);
 }
 
 export async function getServiceByIdAction(serviceId: string) {

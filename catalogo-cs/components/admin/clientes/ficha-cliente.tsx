@@ -285,7 +285,7 @@ export default function FichaCliente({ ficha }: { ficha: ClientDossier }) {
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/admin/reports/caso/${servicio.id}`}
+                      href={`/admin/services/${servicio.id}`}
                       className="font-mono text-[12px] text-[#C5A55A] hover:underline"
                     >
                       {codigoServicio(servicio.id)}

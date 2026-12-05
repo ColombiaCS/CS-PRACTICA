@@ -295,6 +295,81 @@ const SOLICITUD_MANUAL: Record<string, Descripcion> = {
   rechazada: d('servicio', 'Le rechazaron el servicio a mano', 'atencion'),
 };
 
+/** La linea de tiempo de un servicio: el sujeto de cada frase se dice. */
+const DEL_SERVICIO: Record<string, Descripcion> = {
+  creado: d('servicio', 'El cliente pidió el servicio'),
+  grupal: d('servicio', 'Se pidió como servicio grupal'),
+  manual: d('servicio', 'Se registró a mano'),
+  finalizado: d('servicio', 'Servicio completado', 'bueno'),
+  llegada_casa: d('servicio', 'La modelo llegó a casa', 'bueno'),
+  cancelado: d('servicio', 'Servicio cancelado', 'atencion'),
+  reasignado: d('servicio', 'Se pasó a otra modelo', 'atencion'),
+  extension: d('servicio', 'Se extendió el servicio', 'bueno'),
+  extra: d('servicio', 'Se vendió un extra', 'bueno'),
+  prorroga: d('servicio', 'La modelo pidió una prórroga'),
+  solicitud_manual: d('servicio', 'La modelo pidió registrarlo a mano'),
+  viaje_ofrecido: d('viaje', 'Se buscó chofer'),
+  viaje_aceptado: d('viaje', 'Un chofer tomó el viaje'),
+  viaje_iniciado: d('viaje', 'Empezó el viaje'),
+  tarifa_confirmada: d('dinero', 'Se confirmó la tarifa del viaje'),
+  comprobante: d('dinero', 'Llegó un comprobante de pago'),
+  comprobante_revisado: d('dinero', 'Se revisó el comprobante'),
+  pago: d('dinero', 'Se registró un pago', 'bueno'),
+  chat_tomado: d('chat', 'Una persona tomó el chat del cliente'),
+  reporte: d('conducta', 'Se levantó un reporte de conducta', 'grave'),
+  queja: d('conducta', 'Queja sobre la modelo', 'grave'),
+  encuesta: d('calificacion', 'El chofer llenó su encuesta'),
+  'calif:client_to_employee': d(
+    'calificacion',
+    'El cliente calificó a la modelo',
+  ),
+  'calif:employee_to_client': d(
+    'calificacion',
+    'La modelo calificó al cliente',
+  ),
+  'calif:driver_to_employee': d(
+    'calificacion',
+    'El chofer calificó a la modelo',
+  ),
+  'calif:employee_to_driver': d('calificacion', 'La modelo calificó al chofer'),
+  'op:ASIGNAR': d('servicio', 'Se aceptó la solicitud y se asignó la modelo'),
+  'op:EMPLOYEE_ACCEPTANCE_REQUESTED': d(
+    'servicio',
+    'Se le pidió a la modelo que aceptara',
+  ),
+  'op:EMPLOYEE_ACCEPTANCE_REMINDER': d(
+    'servicio',
+    'Se le recordó a la modelo',
+    'atencion',
+  ),
+  'op:EMPLOYEE_ACCEPTANCE_ESCALATED': d(
+    'servicio',
+    'La modelo no respondió a tiempo',
+    'grave',
+  ),
+  'op:EMPLOYEE_ACCEPTED_SERVICE': d('servicio', 'La modelo aceptó', 'bueno'),
+  'op:EMPLOYEE_REJECTED_SERVICE': d(
+    'servicio',
+    'La modelo rechazó',
+    'atencion',
+  ),
+  'op:EMPLOYEE_EN_ROUTE': d('servicio', 'La modelo salió hacia el cliente'),
+  'op:EMPLOYEE_ARRIVED': d('servicio', 'La modelo llegó con el cliente'),
+  'op:SERVICE_STARTED': d('servicio', 'Empezó el servicio'),
+  'op:SERVICE_PANIC_ACTIVATED': d(
+    'servicio',
+    'La modelo activó el botón de pánico',
+    'grave',
+  ),
+  'op:RETURN_PREPARATION_STARTED': d(
+    'servicio',
+    'La modelo se preparó para regresar',
+  ),
+  'op:EMPLOYEE_RETURNING': d('servicio', 'La modelo va de regreso'),
+  'op:TRANSPORT_ASSIGNED': d('viaje', 'Se asignó chofer'),
+  'op:EXTERNAL_TRANSPORT_ASSIGNED': d('viaje', 'Se asignó transporte externo'),
+};
+
 const PREFIJOS: Array<
   [string, Record<string, Descripcion>, CategoriaDelEvento]
 > = [
@@ -385,6 +460,10 @@ function legible(clave: string): string {
 export function describirEvento(clave: string): Descripcion {
   const fijo = FIJOS[clave];
   if (fijo) return fijo;
+  if (clave.startsWith('sv:')) {
+    const resto = clave.slice(3);
+    return DEL_SERVICIO[resto] ?? describirEvento(resto);
+  }
   for (const [prefijo, tabla, categoria] of PREFIJOS) {
     if (clave.startsWith(prefijo)) {
       const resto = clave.slice(prefijo.length);

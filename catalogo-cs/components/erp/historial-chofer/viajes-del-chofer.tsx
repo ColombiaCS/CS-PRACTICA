@@ -79,7 +79,7 @@ export default function ViajesDelChofer({ viajes, total }: { viajes: Viaje[]; to
             <li key={v.id} className="flex flex-col gap-1.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <Link href={`/admin/reports/caso/${v.servicioId}`} className="font-mono text-[12px] text-[#C5A55A] hover:underline">
+                  <Link href={`/admin/services/${v.servicioId}`} className="font-mono text-[12px] text-[#C5A55A] hover:underline">
                     {codigoServicio(v.servicioId)}
                   </Link>
                   <StatusBadge tone={v.seLoQuitaron ? "amber" : (TONO[v.estado] ?? "blue")}>

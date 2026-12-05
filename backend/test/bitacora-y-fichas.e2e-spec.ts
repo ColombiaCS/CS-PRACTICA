@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { atribuirCambiosDePerfil } from '../src/common/bitacora/atribuir-cambios';
 import { DriverHistoryService } from '../src/drivers/driver-history.service';
+import { ServiceRecordService } from '../src/services/service-record.service';
 import { StaffHistoryService } from '../src/users/staff-history.service';
 
 const IDS = {
@@ -247,5 +248,28 @@ describe('bitacora de personas y fichas', () => {
         'Registró una entrega de efectivo',
       ]),
     );
+  });
+
+  it('el expediente del servicio dice quien hizo cada cosa, con nombre', async () => {
+    const records = moduleFixture.get(ServiceRecordService);
+    const hecho = await records.build(IDS.servicio);
+
+    expect(hecho.personas.modelo?.nombre).toBe('Aurora');
+    expect(hecho.personas.jefe).toMatchObject({ nombre: 'Beto', rol: 'jefe' });
+    expect(hecho.viajes.map((v) => [v.tipo, v.chofer?.nombre])).toEqual([
+      ['ida', 'Gerardo'],
+      ['regreso', 'Hugo'],
+    ]);
+    expect(hecho.viajes[1].choferesNotificados).toBe(2);
+    expect(hecho.eventos.map((e) => e.titulo)).toEqual(
+      expect.arrayContaining([
+        'El cliente pidió el servicio',
+        'Un chofer tomó el viaje',
+      ]),
+    );
+
+    const caido = await records.build(IDS.cancelado);
+    expect(caido.personas.canceladoPor).toBe('Beto (jefe)');
+    expect(caido.cancelacion?.motivo).toBe('Rechazado por el jefe');
   });
 });

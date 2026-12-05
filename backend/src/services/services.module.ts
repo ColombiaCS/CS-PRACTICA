@@ -32,6 +32,7 @@ import { ServiceAdminAudit } from './entities/service-admin-audit.entity';
 import { LiquidationRecord } from '../liquidations/entities/liquidation-record.entity';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
 import { ServiceHistoryService } from './service-history.service';
+import { ServiceRecordService } from './service-record.service';
 import { ServiceHistoryController } from './service-history.controller';
 import { AdminServiceLifecycleService } from './admin-service-lifecycle.service';
 import { AdminServiceLifecycleController } from './admin-service-lifecycle.controller';
@@ -90,6 +91,7 @@ import { ServiceScheduleScheduler } from './service-schedule.scheduler';
     GodEyeService,
     ServiceScheduleScheduler,
     ServiceHistoryService,
+    ServiceRecordService,
     AdminServiceLifecycleService,
   ],
   exports: [ServicesService, ServiceOperationsService, GodEyeService],

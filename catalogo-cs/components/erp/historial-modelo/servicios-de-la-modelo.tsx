@@ -102,7 +102,7 @@ export default function ServiciosDeLaModelo({
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                     <Link
-                      href={`/admin/reports/caso/${s.id}`}
+                      href={`/admin/services/${s.id}`}
                       className="font-mono text-[12px] text-[#C5A55A] hover:underline"
                     >
                       {codigoServicio(s.id)}

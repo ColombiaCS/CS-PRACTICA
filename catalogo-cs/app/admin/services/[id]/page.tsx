@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { getCurrentUser } from "@/lib/auth";
-import { getServiceByIdAction } from "@/lib/data/services";
+import { getServiceByIdAction, getServiceRecord } from "@/lib/data/services";
 import ServicioDetalle from "@/components/erp/servicio-detalle";
 import { getEmployees } from "@/lib/data/employees";
 import { getChoferesAction } from "@/lib/actions/choferes";
@@ -45,9 +45,16 @@ export default async function ServicioDetallePage({
     "choferes disponibles para reasignar",
   );
 
+  /* El expediente (personas, tiempos, conducta, linea de tiempo) es del admin. */
+  const expediente =
+    user.rol === "admin"
+      ? await optionalSource(getServiceRecord(id), null, "el expediente del servicio")
+      : null;
+
   return (
     <ServicioDetalle
       service={result.data}
+      expediente={expediente}
       modelos={modelos}
       choferes={choferes}
     />

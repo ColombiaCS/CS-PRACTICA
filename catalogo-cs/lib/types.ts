@@ -1657,3 +1657,99 @@ export interface StaffHistory {
   eventos: EventoDelHistorial[];
   eventosRecortados: boolean;
 }
+
+/* Expediente de un servicio: `GET /services/:id/expediente` (solo admin). */
+export interface PersonaDelServicio {
+  id: string;
+  nombre: string;
+}
+
+export interface ServiceRecord {
+  personas: {
+    modelo: PersonaDelServicio | null;
+    modeloAnterior: PersonaDelServicio | null;
+    cliente: (PersonaDelServicio & { serviciosAntes: number }) | null;
+    clienteLibre: string | null;
+    jefe: (PersonaDelServicio & { rol: string }) | null;
+    atendidoPor: string | null;
+    canceladoPor: string | null;
+    reasignadoPor: string | null;
+    cerradoPor: string | null;
+    anuladoPor: string | null;
+  };
+  tiempos: {
+    minutosParaAtender: number | null;
+    minutosParaQueAceptaraLaModelo: number | null;
+    minutosDeRetrasoAlEmpezar: number | null;
+  };
+  cancelacion: {
+    motivo: string;
+    atribuidaA: "cliente" | "empleada" | "operacion" | "ninguno";
+  } | null;
+  participantes: Array<{
+    empleadaId: string;
+    nombre: string;
+    rol: string;
+    estado: string;
+    horas: number | null;
+    subtotal: number | null;
+  }>;
+  viajes: Array<{
+    id: string;
+    tipo: string;
+    estado: string;
+    chofer: (PersonaDelServicio & { placa: string | null }) | null;
+    choferAnterior: string | null;
+    motivoCorreccion: string | null;
+    externo: string | null;
+    choferesNotificados: number;
+    notificadoAt: string | null;
+    aceptadoAt: string | null;
+    inicioAt: string | null;
+    finAt: string | null;
+    minutosParaAceptar: number | null;
+    pasajeras: string[];
+  }>;
+  extras: Array<{
+    at: string;
+    nombre: string;
+    precio: number;
+    metodoPago: string | null;
+    modelo: string | null;
+  }>;
+  extensiones: Array<{ at: string; horas: number; monto: number; aceptadaPor: string | null }>;
+  conducta: {
+    reportes: Array<{
+      at: string;
+      categoria: string;
+      deQuien: string;
+      sobreQuien: string;
+      estado: string;
+      descripcion: string | null;
+    }>;
+    calificaciones: Array<{
+      at: string;
+      de: string;
+      para: string;
+      estrellas: number;
+      comentario: string | null;
+      apelacion: string | null;
+    }>;
+    encuestas: Array<{
+      at: string;
+      chofer: string | null;
+      vestimenta: string | null;
+      trato: string | null;
+      comentario: string | null;
+    }>;
+    alertas: Array<{ at: string; mensaje: string; emocion: string | null; atendida: boolean }>;
+  };
+  chat: {
+    conversacionId: string;
+    mensajes: number;
+    tomadoPor: string | null;
+    tomadoAt: string | null;
+  } | null;
+  eventos: EventoDelHistorial[];
+  eventosRecortados: boolean;
+}

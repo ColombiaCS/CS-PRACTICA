@@ -193,7 +193,7 @@ export default function LineaDeTiempo({
                       ) : null}
                       {e.servicioId ? (
                         <Link
-                          href={`/admin/reports/caso/${e.servicioId}`}
+                          href={`/admin/services/${e.servicioId}`}
                           className="w-fit font-mono text-[11px] text-[#C5A55A]/80 hover:text-[#C5A55A] hover:underline"
                         >
                           {codigoServicio(e.servicioId)}
