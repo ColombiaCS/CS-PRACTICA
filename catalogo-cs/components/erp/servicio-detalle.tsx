@@ -153,7 +153,9 @@ export default function ServicioDetalle({
     0,
   );
 
-  const duracion = service.duracionFinalHoras ?? service.duracionPactadaHoras;
+  /* Una duracion final en cero es un cierre forzado, no un servicio de cero horas. */
+  const tieneDuracionFinal = num(service.duracionFinalHoras) > 0;
+  const duracion = tieneDuracionFinal ? service.duracionFinalHoras : service.duracionPactadaHoras;
   const estado = ESTADO_SERVICIO[service.estado] ?? {
     label: String(service.estado).replaceAll("_", " "),
     tone: "zinc" as BadgeTone,
@@ -218,7 +220,7 @@ export default function ServicioDetalle({
         icon={Clock}
         value={`${num(duracion).toLocaleString(APP_LOCALE)} h`}
         footnote={
-          service.duracionFinalHoras
+          tieneDuracionFinal
             ? `Pactado ${num(service.duracionPactadaHoras)} h`
             : "Aún sin duración final"
         }

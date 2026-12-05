@@ -600,7 +600,13 @@ export default function OperacionClient({
                       </Td>
 
                       <Td>
-                        {service.cliente?.nombre ? (
+                        {service.cliente?.nombre && service.clienteId ? (
+                          <span onClick={(event) => event.stopPropagation()}>
+                            <RecordLink href={`/admin/clientes/${service.clienteId}`}>
+                              {service.cliente.nombre}
+                            </RecordLink>
+                          </span>
+                        ) : service.cliente?.nombre ? (
                           <span className="text-zinc-300">
                             {service.cliente.nombre}
                           </span>

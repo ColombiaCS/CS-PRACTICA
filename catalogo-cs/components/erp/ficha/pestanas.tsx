@@ -69,7 +69,7 @@ export default function Pestanas({
         ref={barra}
         role="tablist"
         aria-label={etiqueta}
-        className="-mx-1 flex gap-1 overflow-x-auto border-b border-zinc-800 px-1"
+        className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-zinc-800 px-1"
       >
         {pestanas.map((pestana, indice) => {
           const seleccionada = pestana.id === activa;
@@ -88,7 +88,7 @@ export default function Pestanas({
               className={cn(
                 "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-[12px] font-semibold uppercase tracking-[0.08em] transition-colors",
                 seleccionada
-                  ? "text-[#E8D5A3] after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:bg-[#C5A55A]"
+                  ? "text-[#E8D5A3] after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-[#C5A55A]"
                   : "text-zinc-500 hover:text-zinc-300",
               )}
             >
