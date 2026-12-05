@@ -1,4 +1,4 @@
-import { describirEvento, traducirDetalle } from './historial-de-la-modelo';
+import { describirEvento, traducirDetalle } from './eventos';
 
 describe('traducirDetalle', () => {
   it('traduce los trozos que son codigos y deja el texto libre', () => {
@@ -28,7 +28,7 @@ describe('describirEvento', () => {
       tono: 'grave',
     });
     expect(describirEvento('viaje:finalizado').categoria).toBe('viaje');
-    expect(describirEvento('sancion:fine').titulo).toBe('Multada');
+    expect(describirEvento('sancion:fine').titulo).toBe('Multa');
     expect(describirEvento('calif:driver_to_employee').categoria).toBe(
       'calificacion',
     );

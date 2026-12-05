@@ -1,22 +1,21 @@
 import { formatCurrency } from "@/lib/calculations";
-import { cn } from "@/lib/cn";
-import { Panel } from "@/components/erp/primitives";
 import type { EmployeeHistory } from "@/lib/types";
 
-import { antiguedad, estrellas, fechaCorta } from "./formato";
+import { Cifra, GrupoDeCifras as Grupo, Grupos, si } from "@/components/erp/ficha/cifras";
+import { antiguedad, estrellas, fechaCorta } from "@/components/erp/ficha/formato";
+import type { Senal } from "@/components/erp/ficha/senales";
 
 /**
  * Lo que se mira para decidir si una modelo sigue: cuanto lleva, cuanto
  * trabaja, si se puede contar con ella y como se porta.
  *
- * Arriba van las senales en frases, porque "41.7 %" no dice nada sin saber
- * cuantas de esas cancelaciones fueron culpa suya. Despues, las cifras en
- * cuatro grupos con el mismo orden en que se hace la pregunta.
+ * Las senales en frases van bajo la cabecera de la ficha, porque "41.7 %" no
+ * dice nada sin saber cuantas de esas cancelaciones fueron culpa suya. Las
+ * cifras, en la pestana Resumen, en cuatro grupos con el mismo orden en que se
+ * hace la pregunta.
  */
 
-type Senal = { texto: string; tono: "bueno" | "atencion" | "grave" };
-
-function senales(h: EmployeeHistory): Senal[] {
+export function senalesDeLaModelo(h: EmployeeHistory): Senal[] {
   const r = h.resumen;
   const lista: Senal[] = [];
   const veces = (n: number) => (n === 1 ? "1 vez" : `${n} veces`);
@@ -84,85 +83,10 @@ function senales(h: EmployeeHistory): Senal[] {
   return lista;
 }
 
-const TONO_SENAL: Record<Senal["tono"], string> = {
-  grave: "border-red-400/30 bg-red-400/[0.07] text-red-300",
-  atencion: "border-amber-400/30 bg-amber-400/[0.07] text-amber-200",
-  bueno: "border-green-400/25 bg-green-400/[0.06] text-green-300",
-};
-
-function Cifra({
-  label,
-  valor,
-  nota,
-  alerta,
-}: {
-  label: string;
-  valor: string;
-  nota?: string;
-  alerta?: "atencion" | "grave";
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5 border-b border-zinc-800/60 py-2.5">
-      <span className="text-[11px] text-zinc-500">{label}</span>
-      <span
-        className={cn(
-          "font-heading text-xl font-semibold tabular-nums text-white",
-          alerta === "atencion" && "text-amber-300",
-          alerta === "grave" && "text-red-400",
-        )}
-      >
-        {valor}
-      </span>
-      {nota ? <span className="text-[11px] text-zinc-500">{nota}</span> : null}
-    </div>
-  );
-}
-
-function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <Panel title={titulo}>
-      <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">{children}</div>
-    </Panel>
-  );
-}
-
-export default function Trayectoria({ historial }: { historial: EmployeeHistory }) {
+export default function ResumenDeLaModelo({ historial }: { historial: EmployeeHistory }) {
   const { empleada, resumen: r } = historial;
-  const lista = senales(historial);
-  const si = (condicion: boolean, tono: "atencion" | "grave") =>
-    condicion ? tono : undefined;
-
   return (
-    <section aria-label="Trayectoria" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold text-zinc-100">Trayectoria</h2>
-        <span className="text-xs text-zinc-500">
-          {antiguedad(empleada.diasEnLaEmpresa)} en la empresa, desde el{" "}
-          {fechaCorta(empleada.vinculadaEl)}
-        </span>
-      </div>
-
-      {lista.length > 0 ? (
-        <ul className="flex flex-wrap gap-2">
-          {lista.map((senal) => (
-            <li
-              key={senal.texto}
-              className={cn(
-                "rounded-lg border px-3 py-1.5 text-[12px] font-medium",
-                TONO_SENAL[senal.tono],
-              )}
-            >
-              {senal.texto}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-[13px] text-zinc-500">
-          Sin señales de alerta ni logros destacados todavía.
-        </p>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Grupos>
         <Grupo titulo="Permanencia">
           <Cifra label="En la empresa" valor={antiguedad(empleada.diasEnLaEmpresa)} nota={`Desde el ${fechaCorta(empleada.vinculadaEl)}`} />
           <Cifra
@@ -206,7 +130,6 @@ export default function Trayectoria({ historial }: { historial: EmployeeHistory 
           <Cifra label="Calificación de clientes" valor={estrellas(r.calificacionDeClientes)} nota={`${r.opinionesDeClientes} ${r.opinionesDeClientes === 1 ? "opinión" : "opiniones"}`} alerta={si(r.calificacionDeClientes !== null && r.calificacionDeClientes < 3.5, "atencion")} />
           <Cifra label="Calificación de choferes" valor={estrellas(r.calificacionDeChoferes)} nota={`${r.opinionesDeChoferes} ${r.opinionesDeChoferes === 1 ? "opinión" : "opiniones"} · ${r.mensajesConCoordinacion} ${r.mensajesConCoordinacion === 1 ? "mensaje" : "mensajes"} con coordinación`} />
         </Grupo>
-      </div>
-    </section>
+      </Grupos>
   );
 }

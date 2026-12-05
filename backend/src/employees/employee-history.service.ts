@@ -1,13 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { APP_TIME_ZONE, enHoraDelNegocio } from '../common/locale';
+import { motivoDeCancelacion } from '../common/historial/eventos';
 import {
-  describirEvento,
-  motivoDeCancelacion,
-  traducirDetalle,
-  type CategoriaDelEvento,
-  type TonoDelEvento,
-} from './historial-de-la-modelo';
+  aEventos,
+  consultarBitacora,
+  mezclarEventos,
+  type Bitacora,
+  type EventoDelHistorial,
+  type FilaEvento,
+} from '../common/historial/bitacora';
 import {
   cancellationParty,
   type CancellationParty,
@@ -61,15 +63,7 @@ const FECHA_DEL_SERVICIO = `COALESCE(s.hora_inicio_servicio, s.fecha_programada,
 const IMPORTE_SUYO = `CASE WHEN s.service_type = 'grupal' AND sp.confirmed_subtotal IS NOT NULL
   THEN sp.confirmed_subtotal ELSE s.total_final END`;
 
-export interface EventoDelHistorial {
-  at: Date;
-  categoria: CategoriaDelEvento;
-  titulo: string;
-  detalle: string | null;
-  servicioId: string | null;
-  monto: number | null;
-  tono: TonoDelEvento;
-}
+export type { EventoDelHistorial };
 
 export interface EmployeeHistory {
   empleada: {
@@ -176,16 +170,9 @@ export interface EmployeeHistory {
       externo: string | null;
     }>;
   }>;
+  bitacora: Bitacora;
   eventos: EventoDelHistorial[];
   eventosRecortados: boolean;
-}
-
-interface FilaEvento {
-  at: Date;
-  clave: string;
-  detalle: string | null;
-  servicio_id: string | null;
-  monto: number | null;
 }
 
 /**
@@ -236,6 +223,7 @@ export class EmployeeHistoryService {
       clientes,
       servicios,
       eventos,
+      bitacora,
     ] = await Promise.all([
       this.resumen(empleadaId),
       this.operacion(empleadaId, usuarioId),
@@ -246,7 +234,16 @@ export class EmployeeHistoryService {
       this.clientes(empleadaId),
       this.servicios(empleadaId),
       this.eventos(empleadaId, usuarioId),
+      consultarBitacora(this.dataSource, {
+        usuarioId,
+        ubicacion: { tipo: 'empleada', id: empleadaId },
+        objetivos: [
+          { entidad: 'empleada', id: empleadaId },
+          { entidad: 'usuario', id: usuarioId },
+        ],
+      }),
     ]);
+    const linea = mezclarEventos(TOPE_EVENTOS, eventos, bitacora.eventos);
 
     const diasDesde = (fecha: Date | null): number | null =>
       fecha === null
@@ -286,8 +283,9 @@ export class EmployeeHistoryService {
       choferes,
       clientes,
       servicios,
-      eventos: eventos.slice(0, TOPE_EVENTOS),
-      eventosRecortados: eventos.length > TOPE_EVENTOS,
+      bitacora: bitacora.bitacora,
+      eventos: linea.eventos,
+      eventosRecortados: linea.recortados,
     };
   }
 
@@ -885,10 +883,6 @@ export class EmployeeHistoryService {
          SELECT m.resuelto_at, 'solicitud_manual:' || m.estado, m.nota_resolucion, m.servicio_id, NULL
            FROM solicitudes_servicio_manual m WHERE m.empleada_id = $1 AND m.resuelto_at IS NOT NULL
 
-         UNION ALL
-         SELECT MIN(a.created_at), 'acceso', NULL, NULL, NULL
-           FROM auth_sessions a WHERE a.user_id = $2::uuid
-          GROUP BY a.family_id
        ) eventos
        WHERE at IS NOT NULL
        ORDER BY at DESC
@@ -896,17 +890,6 @@ export class EmployeeHistoryService {
       [empleadaId, usuarioId, APP_TIME_ZONE, TOPE_EVENTOS + 1],
     );
 
-    return filas.map((fila) => {
-      const descripcion = describirEvento(fila.clave);
-      return {
-        at: fila.at,
-        categoria: descripcion.categoria,
-        titulo: descripcion.titulo,
-        detalle: traducirDetalle(fila.detalle),
-        servicioId: fila.servicio_id,
-        monto: fila.monto,
-        tono: descripcion.tono,
-      };
-    });
+    return aEventos(filas);
   }
 }

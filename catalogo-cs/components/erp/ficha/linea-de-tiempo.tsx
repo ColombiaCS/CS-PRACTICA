@@ -19,6 +19,10 @@ const CATEGORIAS: Array<{ id: CategoriaDelEvento; label: string }> = [
   { id: "contenido", label: "Fotos" },
   { id: "reglamento", label: "Reglamento" },
   { id: "reto", label: "Retos" },
+  { id: "jornada", label: "Jornada" },
+  { id: "equipo", label: "Sobre otros" },
+  { id: "chat", label: "Chats" },
+  { id: "perfil", label: "Perfil" },
   { id: "acceso", label: "Accesos" },
 ];
 
@@ -33,9 +37,10 @@ const PUNTO: Record<TonoDelEvento, string> = {
 const PAGINA = 60;
 
 /**
- * Todo lo que ha pasado con ella, del mas reciente al mas antiguo, agrupado por
- * dia. Los accesos al portal empiezan apagados: son muchos y casi nunca son lo
- * que se busca, pero estan a un clic.
+ * Todo lo que ha pasado con la persona, del mas reciente al mas antiguo,
+ * agrupado por dia. Sirve igual para modelo, chofer, jefe y cliente: los
+ * filtros salen solo de las categorias que traen eventos. Los accesos empiezan
+ * apagados: son muchos y casi nunca son lo que se busca, pero estan a un clic.
  */
 export default function LineaDeTiempo({
   eventos,

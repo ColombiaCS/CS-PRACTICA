@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersService } from './users.service';
+import { StaffHistoryService } from './staff-history.service';
 import { UsersController } from './users.controller';
 import { Usuarios } from './entities/user.entity';
 import { UserSeederService } from './user-seeder.service';
@@ -19,6 +20,7 @@ import { RealtimeModule } from '../realtime/realtime.module';
   ],
   controllers: [UsersController],
   providers: [
+    StaffHistoryService,
     UsersService,
     UserSeederService,
     WorkShiftStatusService,

@@ -9,7 +9,11 @@ import {
   ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { EmployeesService } from './employees.service';
+import { GetUser } from '../auth/decorators/get-user.decorator';
+import { Usuarios } from '../users/entities/user.entity';
+import { atribuirCambiosDePerfil } from '../common/bitacora/atribuir-cambios';
 import { EmployeeHistoryService } from './employee-history.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
@@ -34,6 +38,7 @@ export class EmployeesController {
   constructor(
     private readonly employeesService: EmployeesService,
     private readonly historyService: EmployeeHistoryService,
+    private readonly dataSource: DataSource,
   ) {}
 
   @Post()
@@ -83,11 +88,17 @@ export class EmployeesController {
     updateDto: UpdateEmployeeDto,
     protected: true,
   })
-  update(
+  async update(
     @Param('id') id: string,
     @Body() updateEmployeeDto: UpdateEmployeeDto,
+    @GetUser() actor: Usuarios,
   ) {
-    return this.employeesService.update(id, updateEmployeeDto);
+    const empleada = await this.employeesService.update(id, updateEmployeeDto);
+    await atribuirCambiosDePerfil(this.dataSource, actor?.id, [
+      { entidad: 'empleada', id },
+      { entidad: 'usuario', id: empleada.usuarioId },
+    ]);
+    return empleada;
   }
 
   @Delete(':id')

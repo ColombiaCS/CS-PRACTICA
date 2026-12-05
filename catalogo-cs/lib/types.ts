@@ -1280,6 +1280,35 @@ export interface ClientDossier {
     atendida: boolean;
     createdAt: string;
   }>;
+  verificacion: {
+    tieneCuenta: boolean;
+    correoAt: string | null;
+    telefonoAt: string | null;
+    mayorDeEdadAt: string | null;
+    terminosAt: string | null;
+  };
+  ia: { llamadasHoy: number; ultimaLlamadaAt: string | null };
+  chat: {
+    conversaciones: number;
+    mensajesDelCliente: number;
+    mensajesDelEquipo: number;
+    ultimoMensajeAt: string | null;
+  };
+  cancelaciones: Array<{
+    motivo: string;
+    atribuidaA: "cliente" | "empleada" | "operacion" | "ninguno";
+    cantidad: number;
+  }>;
+  opinionesDeModelos: Array<{
+    empleada: string | null;
+    estrellas: number;
+    comentario: string | null;
+    createdAt: string;
+  }>;
+  lugares: Array<{ lugar: string; servicios: number; ultimoAt: string | null }>;
+  bitacora: Bitacora;
+  eventos: EventoDelHistorial[];
+  eventosRecortados: boolean;
 }
 
 /**
@@ -1347,6 +1376,10 @@ export type CategoriaDelEvento =
   | "contenido"
   | "reglamento"
   | "reto"
+  | "jornada"
+  | "perfil"
+  | "chat"
+  | "equipo"
   | "acceso";
 
 export type TonoDelEvento = "neutro" | "bueno" | "atencion" | "grave";
@@ -1465,6 +1498,162 @@ export interface EmployeeHistory {
       externo: string | null;
     }>;
   }>;
+  bitacora: Bitacora;
+  eventos: EventoDelHistorial[];
+  eventosRecortados: boolean;
+}
+
+/* Bitacora comun de las fichas: jornada, ubicaciones y cambios de perfil. */
+
+export interface Bitacora {
+  jornada: {
+    diasConJornada: number;
+    horasEnJornada: number;
+    cierres: number;
+    registrosDesde: string | null;
+    dias: Array<{
+      dia: string;
+      abrio: string | null;
+      cerro: string | null;
+      horas: number;
+      motivo: string | null;
+    }>;
+  } | null;
+  ubicaciones: Array<{ at: string; lat: number; lng: number }>;
+  cambios: Array<{
+    at: string;
+    titulo: string;
+    antes: string | null;
+    despues: string | null;
+    autor: string | null;
+  }>;
+}
+
+/* Historial de un chofer: `GET /drivers/:id/historial` (solo admin). */
+export interface DriverHistory {
+  chofer: {
+    id: string;
+    altaEl: string;
+    diasEnLaEmpresa: number;
+    cuentaActiva: boolean | null;
+    ultimoAccesoAt: string | null;
+    vehiculo: string | null;
+    placa: string | null;
+    rechazosSeguidos: number;
+  };
+  resumen: {
+    viajesTotales: number;
+    completados: number;
+    cancelados: number;
+    enCurso: number;
+    ofertasRecibidas: number;
+    ofertasNoTomadas: number;
+    tasaDeAceptacion: number | null;
+    minutosParaAceptar: number | null;
+    minutosDeViaje: number | null;
+    viajesQuitados: number;
+    viajesRecibidos: number;
+    ganancia: number;
+    tarifaPromedio: number;
+    semanasPagadas: number;
+    pendienteDePago: number;
+    modelosDistintas: number;
+    primerViajeAt: string | null;
+    ultimoViajeAt: string | null;
+    diasDesdeUltimoViaje: number | null;
+    reportesRecibidos: number;
+    reportesAbiertos: number;
+    reportesHechos: number;
+    sancionesTotales: number;
+    sancionesVigentes: number;
+    multas: number;
+    calificacionDeModelos: number | null;
+    opinionesDeModelos: number;
+    encuestasHechas: number;
+    turnosAsignados: number;
+  };
+  porMes: Array<{ mes: string; completados: number; cancelados: number; ganancia: number }>;
+  modelos: Array<{
+    empleadaId: string;
+    nombre: string;
+    viajes: number;
+    ultimoAt: string | null;
+    calificacionQueLeDio: number | null;
+    calificacionQueEl: number | null;
+  }>;
+  turnos: Array<{ titulo: string; inicio: string; fin: string; dias: number[]; activo: boolean }>;
+  viajes: Array<{
+    id: string;
+    servicioId: string;
+    fecha: string | null;
+    tipo: string;
+    estado: string;
+    zona: string;
+    modelos: string | null;
+    empleadaId: string | null;
+    tarifa: number | null;
+    pago: number | null;
+    minutosParaAceptar: number | null;
+    minutosDeViaje: number | null;
+    externo: string | null;
+    seLoQuitaron: boolean;
+    motivoCorreccion: string | null;
+  }>;
+  bitacora: Bitacora;
+  eventos: EventoDelHistorial[];
+  eventosRecortados: boolean;
+}
+
+/* Historial de una persona de la oficina: `GET /users/:id/historial` (solo admin). */
+export interface StaffHistory {
+  persona: {
+    id: string;
+    nombre: string | null;
+    rol: string;
+    activo: boolean;
+    enJornada: boolean;
+    altaEl: string;
+    diasEnLaEmpresa: number;
+    ultimoAccesoAt: string | null;
+  };
+  resumen: {
+    equipo: number;
+    equipoSecundario: number;
+    solicitudes: number;
+    completados: number;
+    cancelados: number;
+    enCurso: number;
+    ingresoGestionado: number;
+    canceladosPorEl: number;
+    rechazados: number;
+    minutosParaAtender: number | null;
+    chatsTomados: number;
+    comprobantesRevisados: number;
+    pagosConfirmados: number;
+    efectivoRegistrado: number;
+    entregasDeshechas: number;
+    manualesResueltos: number;
+    deudasRegistradas: number;
+    sancionesAplicadas: number;
+    perfilesEditados: number;
+  };
+  porMes: Array<{ mes: string; solicitudes: number; completados: number; cancelados: number; ingreso: number }>;
+  equipo: Array<{
+    empleadaId: string;
+    nombre: string;
+    principal: boolean;
+    enJornada: boolean | null;
+    completados30: number;
+    cancelados30: number;
+    ingreso30: number;
+    sancionesVigentes: number;
+  }>;
+  cancelaciones: Array<{
+    motivo: string;
+    atribuidaA: "cliente" | "empleada" | "operacion" | "ninguno";
+    cantidad: number;
+  }>;
+  bitacora: Bitacora;
   eventos: EventoDelHistorial[];
   eventosRecortados: boolean;
 }

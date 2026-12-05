@@ -1,11 +1,29 @@
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+
 import LiveMapDynamic from "@/components/dashboard/LiveMapDynamic";
-import PageHeader from "@/components/ui/page-header";
 import DineroChofer from "@/components/erp/dinero-chofer";
+import { Panel, StatusBadge } from "@/components/erp/primitives";
+import Pestanas, { type Pestana } from "@/components/erp/ficha/pestanas";
+import Senales from "@/components/erp/ficha/senales";
+import SerieMensual, { ORO, ROJO } from "@/components/erp/ficha/serie-mensual";
+import LineaDeTiempo from "@/components/erp/ficha/linea-de-tiempo";
+import {
+  PanelDeCambios,
+  PanelDeJornada,
+  PanelDeUbicaciones,
+} from "@/components/erp/ficha/bitacora";
+import { antiguedad } from "@/components/erp/ficha/formato";
+import {
+  ModelosDelChofer,
+  ResumenDelChofer,
+  TurnosDelChofer,
+  ViajesDelChofer,
+  senalesDelChofer,
+} from "@/components/erp/historial-chofer";
 import { getDriversMoneyOverview } from "@/app/admin/dinero/actions";
 import { getDriverReport } from "@/app/admin/liquidations/actions";
 import { getCurrentUser } from "@/lib/auth";
-import { getDriver } from "@/lib/data/drivers";
+import { getDriver, getDriverHistory } from "@/lib/data/drivers";
 import { optionalSource } from "@/lib/optional-source";
 import { getOperationalWeek } from "@/lib/week-range";
 import {
@@ -18,100 +36,206 @@ type Props = {
   searchParams: Promise<{ start?: string; end?: string }>;
 };
 
+/**
+ * Ficha del chofer. Arriba quien es y sus senales; debajo, una pestana por
+ * pregunta: resumen, viajes, modelos, dinero, jornada, perfil e historial.
+ *
+ * El dinero y el historial son solo del admin: el backend los limita, asi que
+ * a un jefe ni se le piden y ve el perfil y el mapa como antes.
+ */
 export default async function DriverDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { start, end } = await searchParams;
   const driver = await getDriver(id);
   const ahora = new Date();
 
-  /*
-   * El dinero del chofer es solo del admin: el backend limita el corte de
-   * choferes a admin y auditor, asi que a un jefe ni se le piden las cifras.
-   * Cada fuente degrada por separado y sin ellas la seccion se omite en vez de
-   * pintar una ficha en cero que parezca un chofer sin viajes.
-   */
   const user = await getCurrentUser();
   const esAdmin = user?.rol === "admin";
   const semana = getOperationalWeek();
   const startDate = start || semana.startDate;
   const endDate = end || semana.endDate;
-  const [reporte, resumen] = esAdmin
+  const contexto = "la ficha del chofer";
+  const [reporte, resumen, historial] = esAdmin
     ? await Promise.all([
-        optionalSource(
-          getDriverReport(startDate, endDate, id),
-          null,
-          "el corte del chofer",
-        ),
-        optionalSource(
-          getDriversMoneyOverview(startDate, endDate),
-          null,
-          "el corte de choferes",
-        ),
+        optionalSource(getDriverReport(startDate, endDate, id), null, "el corte del chofer"),
+        optionalSource(getDriversMoneyOverview(startDate, endDate), null, "el corte de choferes"),
+        optionalSource(getDriverHistory(id), null, contexto),
       ])
-    : [null, null];
+    : [null, null, null];
+
+  const datos = (
+    <Panel title="Datos del chofer">
+      <dl className="flex flex-col">
+        <Dato label="Teléfono" value={driver.telefono} />
+        <Dato label="Usuario asociado" value={driver.usuario?.email ?? "Sin usuario"} />
+        <Dato
+          label="Ubicación"
+          value={
+            driver.ubicacionLat && driver.ubicacionLng
+              ? `${driver.ubicacionLat}, ${driver.ubicacionLng}`
+              : "Sin ubicación"
+          }
+        />
+        <Dato
+          label="Ubicación al día"
+          value={`${ubicacionEstaVieja(driver, ahora) ? "No" : "Sí"} · ${antiguedadDeUbicacion(driver.ultimaUbicacionAt, ahora)}`}
+        />
+      </dl>
+    </Panel>
+  );
+
+  const mapa = (
+    <Panel title="Mapa">
+      {driver.ubicacionLat && driver.ubicacionLng ? (
+        <LiveMapDynamic drivers={[driver]} employees={[]} />
+      ) : (
+        <div className="grid h-60 place-items-center rounded-xl bg-zinc-900 text-center text-zinc-400">
+          Este chofer todavía no tiene coordenadas registradas.
+        </div>
+      )}
+    </Panel>
+  );
+
+  const dosColumnas = (izquierda: React.ReactNode, derecha: React.ReactNode) => (
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-6">{izquierda}</div>
+      <div className="flex min-w-0 flex-col gap-6">{derecha}</div>
+    </div>
+  );
+
+  const dinero =
+    esAdmin && reporte ? (
+      <DineroChofer
+        fila={resumen?.drivers.find((item) => item.driverId === id) ?? null}
+        reporte={reporte}
+        startDate={startDate}
+        endDate={endDate}
+        esAdmin
+      />
+    ) : null;
+
+  const pestanas: Pestana[] = historial
+    ? [
+        {
+          id: "resumen",
+          label: "Resumen",
+          contenido: (
+            <>
+              <ResumenDelChofer historial={historial} />
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                <SerieMensual
+                  titulo="Viajes por mes"
+                  subtitulo="Últimos 12 meses"
+                  datos={historial.porMes}
+                  barras={[
+                    { clave: "completados", nombre: "completados", color: ORO },
+                    { clave: "cancelados", nombre: "cancelados", color: ROJO },
+                  ]}
+                />
+                <SerieMensual
+                  titulo="Ganado por mes"
+                  subtitulo="Pago de sus viajes completados"
+                  datos={historial.porMes}
+                  barras={[{ clave: "ganancia", nombre: "ganado", color: ORO }]}
+                  esDinero
+                />
+              </div>
+            </>
+          ),
+        },
+        {
+          id: "viajes",
+          label: "Viajes",
+          cuenta: historial.resumen.viajesTotales,
+          contenido: (
+            <ViajesDelChofer viajes={historial.viajes} total={historial.resumen.viajesTotales} />
+          ),
+        },
+        {
+          id: "modelos",
+          label: "Modelos",
+          cuenta: historial.resumen.modelosDistintas,
+          contenido: <ModelosDelChofer modelos={historial.modelos} />,
+        },
+        ...(dinero
+          ? [{ id: "dinero", label: "Dinero", contenido: dinero } satisfies Pestana]
+          : []),
+        {
+          id: "jornada",
+          label: "Jornada",
+          contenido: dosColumnas(
+            <>
+              <PanelDeJornada jornada={historial.bitacora.jornada} />
+              <TurnosDelChofer turnos={historial.turnos} />
+            </>,
+            <>
+              {mapa}
+              <PanelDeUbicaciones ubicaciones={historial.bitacora.ubicaciones} />
+            </>,
+          ),
+        },
+        {
+          id: "perfil",
+          label: "Perfil",
+          contenido: dosColumnas(datos, <PanelDeCambios cambios={historial.bitacora.cambios} />),
+        },
+        {
+          id: "historial",
+          label: "Historial",
+          cuenta: historial.eventos.length,
+          contenido: (
+            <LineaDeTiempo eventos={historial.eventos} recortados={historial.eventosRecortados} />
+          ),
+        },
+      ]
+    : [
+        { id: "perfil", label: "Perfil", contenido: dosColumnas(datos, mapa) },
+        ...(dinero
+          ? [{ id: "dinero", label: "Dinero", contenido: dinero } satisfies Pestana]
+          : []),
+      ];
 
   return (
-    <>
-      <PageHeader title={driver.nombre} description="Perfil de chofer" />
-
-      <section className="grid gap-6 xl:grid-cols-12">
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 xl:col-span-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-zinc-500">Teléfono</p>
-              <h2 className="mt-1 text-2xl font-semibold">{driver.telefono}</h2>
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-5 rounded-2xl border border-zinc-800 bg-black/40 p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="font-heading text-[26px] font-semibold leading-none text-white">
+                {driver.nombre}
+              </h1>
+              <StatusBadge tone={driver.disponible ? "green" : "zinc"} dot={driver.disponible}>
+                {driver.disponible ? "Disponible" : "No disponible"}
+              </StatusBadge>
             </div>
-            <Badge>{driver.disponible ? "Disponible" : "No disponible"}</Badge>
+            <span className="text-xs text-zinc-500">
+              {driver.telefono}
+              {historial?.chofer.placa ? ` · placa ${historial.chofer.placa}` : ""}
+              {historial ? ` · ${antiguedad(historial.chofer.diasEnLaEmpresa)} en la empresa` : ""}
+            </span>
           </div>
-
-          <dl className="mt-8 space-y-5">
-            <div>
-              <dt className="text-sm text-zinc-500">Ubicación</dt>
-              <dd>
-                {driver.ubicacionLat && driver.ubicacionLng
-                  ? `${driver.ubicacionLat}, ${driver.ubicacionLng}`
-                  : "Sin ubicación"}
-              </dd>
-              <dd className="mt-1 text-sm text-zinc-500">
-                {ubicacionEstaVieja(driver, ahora) ? "Ubicación vieja" : "Ubicación al día"}
-                {" - "}
-                {antiguedadDeUbicacion(driver.ultimaUbicacionAt, ahora)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm text-zinc-500">Usuario asociado</dt>
-              <dd>{driver.usuario?.email ?? "Sin usuario"}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-zinc-500">Rol</dt>
-              <dd>{driver.usuario?.rol ?? "chofer"}</dd>
-            </div>
-          </dl>
+          <Link
+            href="/admin/drivers"
+            className="w-fit rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-xs font-bold uppercase tracking-[0.05em] text-zinc-300 transition-colors hover:text-white"
+          >
+            Volver
+          </Link>
         </div>
-
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-6 xl:col-span-7">
-          <h2 className="text-lg font-semibold mb-4">Mapa</h2>
-          {driver.ubicacionLat && driver.ubicacionLng ? (
-            <LiveMapDynamic drivers={[driver]} employees={[]} />
-          ) : (
-            <div className="grid h-80 place-items-center rounded-xl bg-zinc-900 text-center text-zinc-400">
-              Este chofer todavía no tiene coordenadas registradas.
-            </div>
-          )}
-        </div>
+        {historial ? <Senales senales={senalesDelChofer(historial)} /> : null}
       </section>
 
-      {esAdmin && reporte ? (
-        <div className="mt-8">
-          <DineroChofer
-            fila={resumen?.drivers.find((item) => item.driverId === id) ?? null}
-            reporte={reporte}
-            startDate={startDate}
-            endDate={endDate}
-            esAdmin
-          />
-        </div>
-      ) : null}
-    </>
+      <Pestanas pestanas={pestanas} etiqueta="Secciones de la ficha del chofer" />
+    </div>
+  );
+}
+
+function Dato({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-zinc-800/50 py-[9px] last:border-b-0">
+      <dt className="text-xs text-zinc-500">{label}</dt>
+      <dd className="min-w-0 break-words text-right text-[13px] font-semibold tabular-nums text-zinc-200">
+        {value}
+      </dd>
+    </div>
   );
 }

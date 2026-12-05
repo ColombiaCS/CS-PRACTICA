@@ -4,6 +4,23 @@ import { DataSource, Repository } from 'typeorm';
 import { Clientes } from './entities/client.entity';
 import { DisciplineService } from '../discipline/discipline.service';
 import { APP_TIME_ZONE, enHoraDelNegocio } from '../common/locale';
+import {
+  aEventos,
+  consultarBitacora,
+  mezclarEventos,
+  type Bitacora,
+  type EventoDelHistorial,
+  type FilaEvento,
+} from '../common/historial/bitacora';
+import { motivoDeCancelacion } from '../common/historial/eventos';
+import {
+  cancellationParty,
+  type CancellationParty,
+  type CancellationReason,
+} from '../services/cancellation-reasons';
+
+/** Tope de la linea de tiempo del cliente. */
+const TOPE_EVENTOS = 1500;
 
 /** Lo que devuelve cada consulta agregada, para no perder el tipo. */
 interface FilaResumen {
@@ -123,6 +140,35 @@ export interface ClientDossier {
     atendida: boolean;
     createdAt: Date;
   }>;
+  verificacion: {
+    tieneCuenta: boolean;
+    correoAt: Date | null;
+    telefonoAt: Date | null;
+    mayorDeEdadAt: Date | null;
+    terminosAt: Date | null;
+  };
+  ia: { llamadasHoy: number; ultimaLlamadaAt: Date | null };
+  chat: {
+    conversaciones: number;
+    mensajesDelCliente: number;
+    mensajesDelEquipo: number;
+    ultimoMensajeAt: Date | null;
+  };
+  cancelaciones: Array<{
+    motivo: string;
+    atribuidaA: CancellationParty;
+    cantidad: number;
+  }>;
+  opinionesDeModelos: Array<{
+    empleada: string | null;
+    estrellas: number;
+    comentario: string | null;
+    createdAt: Date;
+  }>;
+  lugares: Array<{ lugar: string; servicios: number; ultimoAt: Date | null }>;
+  bitacora: Bitacora;
+  eventos: EventoDelHistorial[];
+  eventosRecortados: boolean;
 }
 
 /**
@@ -161,6 +207,7 @@ export class ClientDossierService {
       sanciones,
       alertas,
       referidos,
+      extra,
     ] = await Promise.all([
       this.bloqueo(clienteId),
       this.resumen(clienteId),
@@ -173,6 +220,7 @@ export class ClientDossierService {
       this.sanciones(clienteId),
       this.alertas(clienteId),
       this.referidos(clienteId),
+      this.extra(clienteId, cliente.usuarioId ?? null),
     ]);
 
     const diasDesde = (fecha: Date | null): number | null =>
@@ -202,6 +250,203 @@ export class ClientDossierService {
       sanciones,
       alertas,
       referidos,
+      ...extra,
+    };
+  }
+
+  /**
+   * Lo que se sumo a la ficha despues: verificacion, chat, IA, cancelaciones,
+   * lo que opinan las modelos, donde pide y la linea de tiempo. Va en un solo
+   * metodo porque comparte el usuario del cliente y se pinta en pestanas
+   * propias.
+   */
+  private async extra(
+    clienteId: string,
+    usuarioId: string | null,
+  ): Promise<
+    Pick<
+      ClientDossier,
+      | 'verificacion'
+      | 'ia'
+      | 'chat'
+      | 'cancelaciones'
+      | 'opinionesDeModelos'
+      | 'lugares'
+      | 'bitacora'
+      | 'eventos'
+      | 'eventosRecortados'
+    >
+  > {
+    const [datos, chat, cancelaciones, opiniones, lugares, filas, bitacora] =
+      await Promise.all([
+        this.dataSource.query(
+          `SELECT correo_verificado_at AS "correoAt", telefono_verificado_at AS "telefonoAt",
+                  mayor_de_edad_declarado_at AS "mayorDeEdadAt", terminos_aceptados_at AS "terminosAt",
+                  COALESCE(ai_calls_today, 0)::int AS "llamadasHoy", last_ai_call_at AS "ultimaLlamadaAt"
+             FROM clientes WHERE id = $1`,
+          [clienteId],
+        ) as Promise<
+          Array<{
+            correoAt: Date | null;
+            telefonoAt: Date | null;
+            mayorDeEdadAt: Date | null;
+            terminosAt: Date | null;
+            llamadasHoy: number;
+            ultimaLlamadaAt: Date | null;
+          }>
+        >,
+        this.dataSource.query(
+          `SELECT COUNT(DISTINCT c.id)::int AS conversaciones,
+                  COUNT(m.id) FILTER (WHERE m.sender = 'cliente')::int AS "mensajesDelCliente",
+                  COUNT(m.id) FILTER (WHERE m.sender IN ('jefe', 'ia'))::int AS "mensajesDelEquipo",
+                  MAX(m.created_at) AS "ultimoMensajeAt"
+             FROM conversations c
+             LEFT JOIN messages m ON m.conversation_id = c.id
+            WHERE c.client_id = $1`,
+          [clienteId],
+        ) as Promise<ClientDossier['chat'][]>,
+        this.dataSource.query(
+          `SELECT NULLIF(motivo_cancelacion, '') AS codigo, COUNT(*)::int AS cantidad
+             FROM servicios
+            WHERE cliente_id = $1 AND estado = 'cancelado' AND deleted_at IS NULL
+            GROUP BY 1
+            ORDER BY cantidad DESC`,
+          [clienteId],
+        ) as Promise<Array<{ codigo: string | null; cantidad: number }>>,
+        this.dataSource.query(
+          `SELECT e.nombre_artistico AS empleada, r.stars AS estrellas,
+                  r.comment AS comentario, r.created_at AS "createdAt"
+             FROM interaction_ratings r
+             LEFT JOIN empleadas e ON e.id = r.employee_id
+            WHERE r.client_id = $1 AND r.direction = 'employee_to_client'
+            ORDER BY r.created_at DESC
+            LIMIT $2`,
+          [clienteId, TOPE_DETALLE],
+        ) as Promise<ClientDossier['opinionesDeModelos']>,
+        this.dataSource.query(
+          `SELECT COALESCE(s.location_name_snapshot, s.location_address_snapshot, 'Domicilio') AS lugar,
+                  COUNT(*)::int AS servicios,
+                  MAX(COALESCE(s.hora_inicio_servicio, s.fecha_programada, s.created_at)) AS "ultimoAt"
+             FROM servicios s
+            WHERE s.cliente_id = $1 AND s.deleted_at IS NULL
+            GROUP BY 1
+            ORDER BY servicios DESC
+            LIMIT 10`,
+          [clienteId],
+        ) as Promise<ClientDossier['lugares']>,
+        this.dataSource.query(
+          `SELECT at, clave, NULLIF(detalle, '') AS detalle, servicio_id, monto FROM (
+             SELECT c.created_at AS at, 'cl_registro'::text AS clave, NULL::text AS detalle,
+                    NULL::uuid AS servicio_id, NULL::float AS monto
+               FROM clientes c WHERE c.id = $1 AND c.usuario_id IS NOT NULL
+             UNION ALL
+             SELECT c.primer_contacto_at, 'cl_primer_contacto', NULL, NULL, NULL
+               FROM clientes c WHERE c.id = $1
+             UNION ALL
+             SELECT c.correo_verificado_at, 'cl_correo', NULL, NULL, NULL FROM clientes c WHERE c.id = $1
+             UNION ALL
+             SELECT c.telefono_verificado_at, 'cl_telefono', NULL, NULL, NULL FROM clientes c WHERE c.id = $1
+             UNION ALL
+             SELECT cv.created_at, 'cl_conversacion', NULL, cv.service_id, NULL
+               FROM conversations cv WHERE cv.client_id = $1
+             UNION ALL
+             SELECT s.created_at, 'cl_servicio',
+                    concat_ws(' · ', e.nombre_artistico, s.location_name_snapshot, s.metodo_pago::text),
+                    s.id, s.total_final::float
+               FROM servicios s LEFT JOIN empleadas e ON e.id = s.empleada_id
+              WHERE s.cliente_id = $1 AND s.deleted_at IS NULL
+             UNION ALL
+             SELECT COALESCE(s.hora_fin_servicio, s.updated_at), 'cl_servicio_finalizado',
+                    e.nombre_artistico, s.id, s.total_final::float
+               FROM servicios s LEFT JOIN empleadas e ON e.id = s.empleada_id
+              WHERE s.cliente_id = $1 AND s.deleted_at IS NULL AND s.estado = 'finalizado'
+             UNION ALL
+             SELECT s.cancelado_at, 'cl_servicio_cancelado',
+                    concat_ws(' · ', s.motivo_cancelacion, s.nota_cancelacion, e.nombre_artistico),
+                    s.id, s.total_final::float
+               FROM servicios s LEFT JOIN empleadas e ON e.id = s.empleada_id
+              WHERE s.cliente_id = $1 AND s.deleted_at IS NULL AND s.cancelado_at IS NOT NULL
+             UNION ALL
+             SELECT r.created_at, 'calif_cliente:' || r.direction::text,
+                    concat_ws(' · ', r.stars::text || ' de 5', e.nombre_artistico, left(r.comment, 240)),
+                    r.service_id, NULL
+               FROM interaction_ratings r LEFT JOIN empleadas e ON e.id = r.employee_id
+              WHERE r.client_id = $1 AND r.direction IN ('employee_to_client', 'client_to_employee')
+             UNION ALL
+             SELECT r.created_at, 'reporte_recibido',
+                    concat_ws(' · ', r.category::text, r.status, r.outcome, left(r.description, 240)),
+                    r.service_id, NULL
+               FROM conduct_reports r WHERE r.subject_type = 'client' AND r.subject_id = $1
+             UNION ALL
+             SELECT d.created_at, 'sancion:' || d.type, d.reason, NULL, NULLIF(d.fine_amount, 0)::float
+               FROM disciplinary_sanctions d WHERE d.subject_type = 'client' AND d.subject_id = $1
+             UNION ALL
+             SELECT d.revoked_at, 'sancion_revocada', d.revocation_reason, NULL, NULL
+               FROM disciplinary_sanctions d
+              WHERE d.subject_type = 'client' AND d.subject_id = $1 AND d.revoked_at IS NOT NULL
+             UNION ALL
+             SELECT a.created_at, 'cl_alerta',
+                    concat_ws(' · ', a.emocion_detectada, left(a.mensaje_original, 240)),
+                    a.servicio_id, NULL
+               FROM alertas_clientes a WHERE a.cliente_id = $1
+             UNION ALL
+             SELECT r.created_at, 'cl_referido', COALESCE(c2.nombre, 'Un amigo'), r.servicio_id, NULL
+               FROM referidos r LEFT JOIN clientes c2 ON c2.id = r.referido_id
+              WHERE r.referidor_id = $1
+             UNION ALL
+             SELECT t.created_at, 'cl_puntos',
+                    concat_ws(' · ', t.points::text || ' puntos', t.description), t.servicio_id, NULL
+               FROM loyalty_transactions t WHERE t.cliente_id = $1
+           ) eventos
+           WHERE at IS NOT NULL
+           ORDER BY at DESC
+           LIMIT $2`,
+          [clienteId, TOPE_EVENTOS + 1],
+        ) as Promise<FilaEvento[]>,
+        consultarBitacora(this.dataSource, {
+          usuarioId,
+          objetivos: [
+            { entidad: 'cliente', id: clienteId },
+            { entidad: 'usuario', id: usuarioId },
+          ],
+        }),
+      ]);
+
+    const fila = datos[0];
+    const linea = mezclarEventos(
+      TOPE_EVENTOS,
+      aEventos(filas),
+      bitacora.eventos,
+    );
+
+    return {
+      verificacion: {
+        tieneCuenta: usuarioId !== null,
+        correoAt: fila?.correoAt ?? null,
+        telefonoAt: fila?.telefonoAt ?? null,
+        mayorDeEdadAt: fila?.mayorDeEdadAt ?? null,
+        terminosAt: fila?.terminosAt ?? null,
+      },
+      ia: {
+        llamadasHoy: fila?.llamadasHoy ?? 0,
+        ultimaLlamadaAt: fila?.ultimaLlamadaAt ?? null,
+      },
+      chat: chat[0] ?? {
+        conversaciones: 0,
+        mensajesDelCliente: 0,
+        mensajesDelEquipo: 0,
+        ultimoMensajeAt: null,
+      },
+      cancelaciones: cancelaciones.map((c) => ({
+        motivo: c.codigo ? motivoDeCancelacion(c.codigo) : 'Sin motivo anotado',
+        atribuidaA: cancellationParty(c.codigo as CancellationReason | null),
+        cantidad: c.cantidad,
+      })),
+      opinionesDeModelos: opiniones,
+      lugares,
+      bitacora: bitacora.bitacora,
+      eventos: linea.eventos,
+      eventosRecortados: linea.recortados,
     };
   }
 

@@ -15,7 +15,10 @@ import {
 } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { DataSource } from 'typeorm';
 import { UsersService } from './users.service';
+import { StaffHistoryService } from './staff-history.service';
+import { atribuirCambiosDePerfil } from '../common/bitacora/atribuir-cambios';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { WorkShiftStatusDto } from './dto/work-shift-status.dto';
@@ -51,6 +54,8 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly workShiftStatus: WorkShiftStatusService,
     private readonly cuentaDelPersonal: CuentaDelPersonalService,
+    private readonly dataSource: DataSource,
+    private readonly historyService: StaffHistoryService,
   ) {}
 
   @Post()
@@ -157,6 +162,17 @@ export class UsersController {
     return this.workShiftStatus.listOffDuty();
   }
 
+  /**
+   * Todo lo que ha hecho una persona de la oficina (jefe, admin o auditor).
+   * Solo el admin: un jefe no audita a otro.
+   */
+  @Get(':id/historial')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  historial(@Param('id', ParseUUIDPipe) id: string) {
+    return this.historyService.build(id);
+  }
+
   @Get(':id')
   @ApiFindOneDocs({ tag: 'users', entity: Usuarios, protected: true })
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -174,12 +190,16 @@ export class UsersController {
   })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'jefe')
-  update(
+  async update(
     @Param('id') id: string,
     @Body() updateUserDto: UpdateUserDto,
     @GetUser() actor: Usuarios,
   ) {
-    return this.usersService.update(id, updateUserDto, actor);
+    const usuario = await this.usersService.update(id, updateUserDto, actor);
+    await atribuirCambiosDePerfil(this.dataSource, actor?.id, [
+      { entidad: 'usuario', id },
+    ]);
+    return usuario;
   }
 
   @Delete(':id')

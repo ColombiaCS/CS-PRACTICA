@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { formatCurrency } from "@/lib/calculations";
 import type { EmployeeHistory } from "@/lib/types";
 
-import { ESTADO_SERVICIO, ESTADO_VIAJE, METODO_PAGO, fechaCorta, hora } from "./formato";
+import { ESTADO_SERVICIO, ESTADO_VIAJE, METODO_PAGO, fechaCorta, hora } from "@/components/erp/ficha/formato";
 
 type Servicio = EmployeeHistory["servicios"][number];
 

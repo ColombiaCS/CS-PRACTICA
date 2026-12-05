@@ -65,6 +65,24 @@ describe('ClientDossierService', () => {
     // Las consultas salen en paralelo pero cada una pide algo distinto: se
     // reconoce por la tabla que menciona, no por el orden de llegada.
     return (sql: string) => {
+      // Lo que se sumo despues (verificacion, chat, cancelaciones, linea de
+      // tiempo y bitacora) va primero: esas consultas tambien mencionan
+      // servicios, calificaciones o reportes y caerian en otra respuesta.
+      if (
+        [
+          "'cl_registro'",
+          'correo_verificado_at AS',
+          'FROM conversations c',
+          "r.direction = 'employee_to_client'",
+          'location_address_snapshot',
+          'NULLIF(motivo_cancelacion',
+          'registro_de_jornada',
+          'historial_de_ubicacion',
+          'cambios_de_perfil',
+          'auth_sessions',
+        ].some((marca) => sql.includes(marca))
+      )
+        return [];
       if (sql.includes('FROM interaction_ratings'))
         return porDefecto.calificaciones;
       if (sql.includes("date_trunc('month'")) return porDefecto.porMes;

@@ -1,5 +1,5 @@
 /**
- * Textos de la linea de tiempo del historial de una modelo.
+ * Textos de la linea de tiempo de las fichas: modelo, chofer, jefe y cliente.
  *
  * El SQL devuelve una clave por evento (`servicio_cancelado`, `op:SERVICE_STARTED`,
  * `viaje:finalizado`...) y aqui se convierte en lo que lee el admin. Una clave
@@ -16,9 +16,13 @@ export type CategoriaDelEvento =
   | 'contenido'
   | 'reglamento'
   | 'reto'
+  | 'jornada'
+  | 'perfil'
+  | 'chat'
+  | 'equipo'
   | 'acceso';
 
-/** Como pesa el evento al leer la trayectoria de la modelo. */
+/** Como pesa el evento al leer la trayectoria de la persona. */
 export type TonoDelEvento = 'neutro' | 'bueno' | 'atencion' | 'grave';
 
 interface Descripcion {
@@ -80,6 +84,60 @@ const FIJOS: Record<string, Descripcion> = {
   reto_inscrita: d('reto', 'Entró a un reto'),
   reto_ganado: d('reto', 'Ganó un reto', 'bueno'),
   acceso: d('acceso', 'Inició sesión'),
+
+  /* Jornada, de cualquier persona del personal. */
+  jornada_abierta: d('jornada', 'Abrió su jornada'),
+  jornada_cerrada: d('jornada', 'Cerró su jornada'),
+  jornada_abierta_sistema: d('jornada', 'El sistema le reabrió la jornada'),
+  jornada_cerrada_sistema: d('jornada', 'El sistema le cerró la jornada'),
+  alta_personal: d('acceso', 'Se creó su cuenta', 'bueno'),
+
+  /* Chofer. */
+  oferta_no_tomada: d(
+    'viaje',
+    'Le ofrecieron un viaje y no lo tomó',
+    'atencion',
+  ),
+  viaje_quitado: d(
+    'viaje',
+    'Le quitaron un viaje y pasó a otro chofer',
+    'atencion',
+  ),
+  viaje_recibido: d('viaje', 'Recibió un viaje de otro chofer'),
+  encuesta_hecha: d('calificacion', 'Llenó la encuesta de un viaje'),
+  semana_pagada_chofer: d('dinero', 'Se le pagó la semana', 'bueno'),
+  turno_asignado: d('jornada', 'Se le asignó un turno'),
+
+  /* Jefe y admin: lo que hacen sobre otros. */
+  jf_solicitud: d('servicio', 'Le llegó una solicitud'),
+  jf_atendio: d('servicio', 'Atendió una solicitud', 'bueno'),
+  jf_cancelo: d('servicio', 'Canceló un servicio', 'atencion'),
+  jf_rechazo: d('servicio', 'Rechazó una solicitud', 'atencion'),
+  jf_chat: d('chat', 'Tomó un chat de cliente'),
+  jf_comprobante: d('dinero', 'Revisó un comprobante de pago'),
+  jf_pago: d('dinero', 'Confirmó un pago', 'bueno'),
+  jf_efectivo: d('dinero', 'Registró una entrega de efectivo'),
+  jf_efectivo_deshecho: d(
+    'dinero',
+    'Deshizo una entrega de efectivo',
+    'atencion',
+  ),
+  jf_manual: d('servicio', 'Resolvió un servicio a mano'),
+  jf_deuda: d('dinero', 'Registró una deuda'),
+  jf_sancion: d('conducta', 'Aplicó una sanción', 'atencion'),
+
+  /* Cliente. */
+  cl_registro: d('acceso', 'Creó su cuenta'),
+  cl_primer_contacto: d('chat', 'Primer contacto'),
+  cl_conversacion: d('chat', 'Abrió una conversación'),
+  cl_servicio: d('servicio', 'Pidió un servicio'),
+  cl_servicio_finalizado: d('servicio', 'Servicio completado', 'bueno'),
+  cl_servicio_cancelado: d('servicio', 'Servicio cancelado', 'atencion'),
+  cl_correo: d('acceso', 'Verificó su correo', 'bueno'),
+  cl_telefono: d('acceso', 'Verificó su teléfono', 'bueno'),
+  cl_alerta: d('conducta', 'Mensaje con alerta de sentimiento', 'atencion'),
+  cl_referido: d('servicio', 'Invitó a un amigo', 'bueno'),
+  cl_puntos: d('dinero', 'Movimiento de puntos'),
 };
 
 const OPERACION: Record<string, Descripcion> = {
@@ -129,10 +187,85 @@ const AUDITORIA: Record<string, Descripcion> = {
 };
 
 const SANCION: Record<string, Descripcion> = {
-  suspension: d('conducta', 'Suspendida', 'grave'),
-  permanent_ban: d('conducta', 'Desvinculada', 'grave'),
-  fine: d('conducta', 'Multada', 'grave'),
+  suspension: d('conducta', 'Suspensión', 'grave'),
+  permanent_ban: d('conducta', 'Desvinculación', 'grave'),
+  fine: d('conducta', 'Multa', 'grave'),
 };
+
+/** Los mismos viajes leidos desde el chofer. */
+const VIAJE_DEL_CHOFER: Record<string, Descripcion> = {
+  notificado: d('viaje', 'Le llegó un viaje'),
+  aceptado: d('viaje', 'Aceptó un viaje', 'bueno'),
+  en_camino: d('viaje', 'Va por la modelo'),
+  llegado: d('viaje', 'Llegó por la modelo'),
+  en_curso: d('viaje', 'Viaje en curso'),
+  finalizado: d('viaje', 'Completó un viaje', 'bueno'),
+  rechazado: d('viaje', 'Rechazó un viaje', 'atencion'),
+  cancelado: d('viaje', 'Viaje cancelado', 'atencion'),
+};
+
+const CALIFICACION_DEL_CHOFER: Record<string, Descripcion> = {
+  employee_to_driver: d('calificacion', 'Una modelo lo calificó'),
+  driver_to_employee: d('calificacion', 'Calificó a una modelo'),
+};
+
+const CALIFICACION_DEL_CLIENTE: Record<string, Descripcion> = {
+  employee_to_client: d('calificacion', 'Una modelo lo calificó'),
+  client_to_employee: d('calificacion', 'Calificó a una modelo'),
+};
+
+/** Campos vigilados por `registrar_cambios_de_perfil`, como `entidad.columna`. */
+const CAMPOS: Record<string, Descripcion> = {
+  'empleada.nombre_artistico': d('perfil', 'Cambió el nombre artístico'),
+  'empleada.nombre_real': d('perfil', 'Cambió el nombre real'),
+  'empleada.slug_catalogo': d('perfil', 'Cambió la dirección en el catálogo'),
+  'empleada.precio_base_hora': d(
+    'perfil',
+    'Cambió la tarifa por hora',
+    'atencion',
+  ),
+  'empleada.catalogo_activo': d(
+    'perfil',
+    'Cambió su visibilidad en el catálogo',
+    'atencion',
+  ),
+  'empleada.jefe_id': d('perfil', 'Cambió de jefe', 'atencion'),
+  'empleada.jefe_secundario_id': d('perfil', 'Cambió de jefe secundario'),
+  'empleada.apartment_id': d('perfil', 'Cambió de departamento'),
+  'empleada.politica_besos': d('perfil', 'Cambió su política de besos'),
+  'empleada.descripcion': d('perfil', 'Cambió la descripción'),
+  'empleada.foto_perfil_url': d('perfil', 'Cambió la foto de perfil'),
+  'chofer.nombre': d('perfil', 'Cambió el nombre'),
+  'chofer.telefono': d('perfil', 'Cambió el teléfono'),
+  'chofer.vehiculo_marca': d('perfil', 'Cambió la marca del vehículo'),
+  'chofer.vehiculo_modelo': d('perfil', 'Cambió el modelo del vehículo'),
+  'chofer.vehiculo_color': d('perfil', 'Cambió el color del vehículo'),
+  'chofer.vehiculo_placa': d(
+    'perfil',
+    'Cambió la placa del vehículo',
+    'atencion',
+  ),
+  'usuario.email': d('perfil', 'Cambió el correo de acceso', 'atencion'),
+  'usuario.rol': d('perfil', 'Cambió el rol', 'atencion'),
+  'usuario.activo': d('perfil', 'Se activó o desactivó la cuenta', 'grave'),
+  'usuario.nombre': d('perfil', 'Cambió el nombre'),
+  'usuario.apellido': d('perfil', 'Cambió el apellido'),
+  'usuario.telefono': d('perfil', 'Cambió el teléfono'),
+  'usuario.password_hash': d('perfil', 'Se cambió la contraseña'),
+  'cliente.nombre': d('perfil', 'Cambió el nombre'),
+  'cliente.telefono': d('perfil', 'Cambió el teléfono'),
+};
+
+/** Lo que un jefe o admin cambio en el perfil de otra persona. */
+const CAMPOS_DE_OTRO: Record<string, Descripcion> = Object.fromEntries(
+  Object.entries(CAMPOS).map(([clave, descripcion]) => [
+    clave,
+    d(
+      'equipo',
+      `Editó un perfil: ${descripcion.titulo.charAt(0).toLowerCase()}${descripcion.titulo.slice(1)}`,
+    ),
+  ]),
+);
 
 const CALIFICACION: Record<string, Descripcion> = {
   client_to_employee: d('calificacion', 'Un cliente la calificó'),
@@ -172,6 +305,11 @@ const PREFIJOS: Array<
   ['calif:', CALIFICACION, 'calificacion'],
   ['foto:', FOTO, 'contenido'],
   ['solicitud_manual:', SOLICITUD_MANUAL, 'servicio'],
+  ['chv:', VIAJE_DEL_CHOFER, 'viaje'],
+  ['calif_chofer:', CALIFICACION_DEL_CHOFER, 'calificacion'],
+  ['calif_cliente:', CALIFICACION_DEL_CLIENTE, 'calificacion'],
+  ['perfil:', CAMPOS, 'perfil'],
+  ['editado:', CAMPOS_DE_OTRO, 'equipo'],
 ];
 
 /**
@@ -219,6 +357,10 @@ const CODIGOS: Record<string, string> = {
   'por jefe': 'por un jefe',
   'la aceptó cliente': 'la aceptó el cliente',
   'la aceptó empleada': 'la aceptó ella',
+  'de true a false': 'de sí a no',
+  'de false a true': 'de no a sí',
+  'de vacío a true': 'a sí',
+  'de vacío a false': 'a no',
 };
 
 export function traducirDetalle(detalle: string | null): string | null {

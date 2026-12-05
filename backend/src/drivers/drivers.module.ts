@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { LocationsModule } from '../locations/locations.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DriversService } from './drivers.service';
+import { DriverHistoryService } from './driver-history.service';
 import { DriversController } from './drivers.controller';
 import { DriverPortalController } from './driver-portal.controller';
 import { Choferes } from './entities/driver.entity';
@@ -35,7 +36,12 @@ import { ConversationNotifierModule } from '../conversations/conversation-notifi
     ConversationNotifierModule,
   ],
   controllers: [DriversController, DriverPortalController],
-  providers: [DriversService, DriverTripsService, DriverTripSurveyService],
+  providers: [
+    DriversService,
+    DriverTripsService,
+    DriverTripSurveyService,
+    DriverHistoryService,
+  ],
   exports: [DriversService, DriverTripsService, DriverTripSurveyService],
 })
 export class DriversModule {}

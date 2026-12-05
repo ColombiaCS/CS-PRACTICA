@@ -6,9 +6,15 @@ import {
   Patch,
   Param,
   Delete,
+  ParseUUIDPipe,
   UseGuards,
 } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { DriversService } from './drivers.service';
+import { DriverHistoryService } from './driver-history.service';
+import { GetUser } from '../auth/decorators/get-user.decorator';
+import { Usuarios } from '../users/entities/user.entity';
+import { atribuirCambiosDePerfil } from '../common/bitacora/atribuir-cambios';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverDto } from './dto/update-driver.dto';
 import { Choferes } from './entities/driver.entity';
@@ -29,7 +35,11 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin', 'jefe')
 export class DriversController {
-  constructor(private readonly driversService: DriversService) {}
+  constructor(
+    private readonly driversService: DriversService,
+    private readonly historyService: DriverHistoryService,
+    private readonly dataSource: DataSource,
+  ) {}
 
   @Post()
   @ApiCreateDocs({
@@ -54,6 +64,13 @@ export class DriversController {
     return this.driversService.getKpis();
   }
 
+  /** Todo lo que ha pasado con el chofer. Solo el admin, como su dinero. */
+  @Get(':id/historial')
+  @Roles('admin')
+  historial(@Param('id', ParseUUIDPipe) id: string) {
+    return this.historyService.build(id);
+  }
+
   @Get(':id')
   @ApiFindOneDocs({ tag: 'drivers', entity: Choferes, protected: true })
   findOne(@Param('id') id: string) {
@@ -67,8 +84,17 @@ export class DriversController {
     updateDto: UpdateDriverDto,
     protected: true,
   })
-  update(@Param('id') id: string, @Body() updateDriverDto: UpdateDriverDto) {
-    return this.driversService.update(id, updateDriverDto);
+  async update(
+    @Param('id') id: string,
+    @Body() updateDriverDto: UpdateDriverDto,
+    @GetUser() actor: Usuarios,
+  ) {
+    const chofer = await this.driversService.update(id, updateDriverDto);
+    await atribuirCambiosDePerfil(this.dataSource, actor?.id, [
+      { entidad: 'chofer', id },
+      { entidad: 'usuario', id: chofer.usuarioId },
+    ]);
+    return chofer;
   }
 
   @Delete(':id')

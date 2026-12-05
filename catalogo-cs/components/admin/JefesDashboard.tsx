@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect, useId } from "react";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
 import type { OffDutyPerson } from "@/lib/actions/work-shift";
@@ -375,7 +376,12 @@ export default function JefesDashboard({
               {filtered.map((jefe) => (
                 <tr key={jefe.id} className="border-b border-zinc-800/40 hover:bg-zinc-900/10 transition-colors">
                   <td className="px-6 py-4 text-sm font-medium text-white">
-                    {jefe.nombre || "-"} {jefe.apellido || ""}
+                    <Link
+                      href={`/admin/jefes/${jefe.id}`}
+                      className="underline decoration-zinc-700 underline-offset-4 hover:text-[#C5A55A]"
+                    >
+                      {jefe.nombre || "-"} {jefe.apellido || ""}
+                    </Link>
                     {fueraDeJornada.has(jefe.id) && (
                       <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-400">
                         Fuera de jornada

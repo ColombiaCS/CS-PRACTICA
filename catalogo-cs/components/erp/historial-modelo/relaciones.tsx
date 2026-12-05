@@ -4,7 +4,7 @@ import { Panel, StatusBadge } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
 import type { EmployeeHistory } from "@/lib/types";
 
-import { ATRIBUCION, QUIEN_CANCELA, estrellas, fechaCorta } from "./formato";
+import { ATRIBUCION, QUIEN_CANCELA, estrellas, fechaCorta } from "@/components/erp/ficha/formato";
 
 /** Con quien trabaja: choferes, clientes y por que se le caen los servicios. */
 
