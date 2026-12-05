@@ -18,7 +18,10 @@ jest.mock("@/lib/auth", () => ({
   getCurrentUser: jest.fn(),
   isRedirectError: () => false,
 }));
-jest.mock("@/lib/data/drivers", () => ({ getDriver: jest.fn() }));
+jest.mock("@/lib/data/drivers", () => ({
+  getDriver: jest.fn(),
+  getDriverHistory: jest.fn().mockResolvedValue(null),
+}));
 jest.mock("@/app/admin/liquidations/actions", () => ({ getDriverReport: jest.fn() }));
 jest.mock("@/app/admin/dinero/actions", () => ({ getDriversMoneyOverview: jest.fn() }));
 jest.mock("@/app/admin/transport/actions", () => ({
@@ -60,8 +63,10 @@ it("el admin ve el dinero del chofer con marcar pagado", async () => {
   usuario.mockResolvedValue({ rol: "admin" });
   render(await DriverDetailPage(props));
 
-  expect(screen.getByRole("region", { name: "Dinero del chofer" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Marcar pagado" })).toBeTruthy();
+  // El dinero vive en su propia pestana: montado pero oculto hasta elegirla.
+  expect(screen.getByRole("tab", { name: "Dinero" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Dinero del chofer", hidden: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Marcar pagado", hidden: true })).toBeTruthy();
   expect(getDriverReport).toHaveBeenCalledWith("2026-11-30", "2026-12-06", "c1");
 });
 
@@ -69,7 +74,7 @@ it("un jefe ve el perfil pero no el dinero, y no se le piden las cifras", async 
   usuario.mockResolvedValue({ rol: "jefe" });
   render(await DriverDetailPage(props));
 
-  expect(screen.queryByRole("region", { name: "Dinero del chofer" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Dinero del chofer", hidden: true })).toBeNull();
   expect(getDriverReport).not.toHaveBeenCalled();
   expect(getDriversMoneyOverview).not.toHaveBeenCalled();
 });
@@ -80,6 +85,7 @@ it("si el corte no carga, el perfil sigue y la seccion de dinero se omite", asyn
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   render(await DriverDetailPage(props));
 
-  expect(screen.getByText("Perfil de chofer")).toBeTruthy();
-  expect(screen.queryByRole("region", { name: "Dinero del chofer" })).toBeNull();
+  expect(screen.getByText("Datos del chofer")).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Dinero del chofer", hidden: true })).toBeNull();
+  expect(screen.queryByRole("tab", { name: "Dinero" })).toBeNull();
 });
