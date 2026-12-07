@@ -112,7 +112,11 @@ describe('LiquidationsService.undoWeeklySettlement con deuda', () => {
       [deuda],
     );
 
-    await servicio.undoWeeklySettlement(PERIODO as never, ADMIN);
+    await servicio.undoWeeklySettlement(
+      PERIODO as never,
+      ADMIN,
+      'Se deshace por una prueba',
+    );
 
     expect(guardadosAbonos[0][0].deletedAt).toBeInstanceOf(Date);
     expect(guardadasDeudas[0][0]).toMatchObject({
@@ -146,7 +150,11 @@ describe('LiquidationsService.undoWeeklySettlement con deuda', () => {
     };
     const { servicio, guardadasDeudas } = armar([delCorte, manual], [deuda]);
 
-    await servicio.undoWeeklySettlement(PERIODO as never, ADMIN);
+    await servicio.undoWeeklySettlement(
+      PERIODO as never,
+      ADMIN,
+      'Se deshace por una prueba',
+    );
 
     expect(guardadasDeudas[0][0].status).toBe('paid');
   });

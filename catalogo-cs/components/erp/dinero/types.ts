@@ -198,7 +198,9 @@ export interface DriverMoneyRow {
   returnAmount: number;
   tripsCount: number;
   finesTotal: number;
-  /** Lo que se le paga: viajes menos multas. */
+  /** Ajustes manuales con signo que este corte aplica. */
+  adjustmentsTotal?: number;
+  /** Lo que se le paga: viajes, ajustes y multas. */
   totalPay: number;
   status: "preview" | "pending" | "paid";
   confirmedAt: string | null;

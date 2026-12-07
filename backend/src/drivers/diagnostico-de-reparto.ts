@@ -9,7 +9,7 @@ import {
 /**
  * Por qué el reparto no encontró ningún chofer.
  *
- * Nueve condiciones tienen que cumplirse a la vez y basta con que falle una
+ * Diez condiciones tienen que cumplirse a la vez y basta con que falle una
  * para que la lista salga vacía. Sin este desglose el síntoma es siempre el
  * mismo --"no hay choferes disponibles"-- da igual si el problema es que nadie
  * comparte ubicación, que todos cerraron su jornada, que quedaron marcados
@@ -73,6 +73,11 @@ export async function explicarFaltaDeChoferes(
     const conUbicacion = `u.activo AND u.en_jornada AND c.disponible
                   AND c.ubicacion_lat IS NOT NULL AND c.ubicacion_lng IS NOT NULL`;
     const base = `${conUbicacion} AND ${sqlUbicacionFresca('c')}`;
+    // Misma exclusion que el reparto: quien tiene una oferta viva de otro viaje
+    // no recibe una segunda hasta que responda o venza.
+    const sinOtraOferta = `NOT EXISTS (
+      SELECT 1 FROM viajes v
+      WHERE v.estado = 'notificado' AND v.chofer_id = c.id)`;
 
     const [conteo]: Array<Record<string, string>> = await db.query(
       `SELECT
@@ -87,7 +92,11 @@ export async function explicarFaltaDeChoferes(
                           AND ${turnoVigente})::int AS en_turno,
          COUNT(*) FILTER (WHERE ${base} AND ${sinSancion}
                           AND ${turnoVigente}
-                          AND NOT (c.id = ANY($4::uuid[])))::int AS sin_ofertar
+                          AND NOT (c.id = ANY($4::uuid[])))::int AS sin_ofertar,
+         COUNT(*) FILTER (WHERE ${base} AND ${sinSancion}
+                          AND ${turnoVigente}
+                          AND NOT (c.id = ANY($4::uuid[]))
+                          AND ${sinOtraOferta})::int AS sin_otra_oferta
        FROM choferes c
        JOIN usuarios u ON u.id = c.usuario_id`,
       [currentTime, currentDow, yesterdayDow, yaNotificados],
@@ -103,7 +112,8 @@ export async function explicarFaltaDeChoferes(
         `${MINUTOS_DE_UBICACION_FRESCA} minutos, ` +
         `${conteo.sin_sancion} sin sancion activa, ` +
         `${conteo.en_turno} dentro de un turno suyo, ` +
-        `${conteo.sin_ofertar} a los que no se les ha ofrecido ya este viaje. ` +
+        `${conteo.sin_ofertar} a los que no se les ha ofrecido ya este viaje, ` +
+        `${conteo.sin_otra_oferta} sin otra oferta viva de otro viaje. ` +
         'El primer numero que cae a cero es la causa.',
     );
 
@@ -135,6 +145,21 @@ export async function explicarFaltaDeChoferes(
           `del dia ${currentDow} en hora de Mexico, con domingo = 0). Un chofer sin turnos ` +
           'asignados entra siempre; uno con turnos solo entra dentro de su ventana. ' +
           'Revisa driver_shifts y driver_shift_assignments.',
+      );
+    }
+
+    if (
+      Number(conteo.sin_ofertar) > 0 &&
+      Number(conteo.sin_otra_oferta) === 0
+    ) {
+      /*
+       * Todos los elegibles estan contestando otra oferta. No es falta de
+       * choferes: el barrido reintenta cada dos minutos y lo hallara en cuanto
+       * alguno responda o su oferta venza.
+       */
+      logger.warn(
+        'Los choferes elegibles tienen cada uno otra oferta de viaje viva; ' +
+          'quedaran libres al responder o al vencer su oferta.',
       );
     }
 

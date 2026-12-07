@@ -210,19 +210,56 @@ type RecordLinkProps = {
   href: string;
   children: ReactNode;
   className?: string;
+  /**
+   * Convierte este enlace en el enlace estirado de su contenedor: el
+   * contenedor (fila o tarjeta) debe llevar `FILA_CLICABLE` o
+   * `TARJETA_CLICABLE`.
+   */
+  stretched?: boolean;
 };
+
+/**
+ * Patron "enlace estirado" para filas y tarjetas que representan una entidad.
+ *
+ * El contenedor es `relative` y su enlace principal cubre toda el area con un
+ * pseudo-elemento `after:absolute after:inset-0`. Asi no se anida ningun
+ * <a> ni <button> dentro de otro y el foco por teclado cae en un unico enlace.
+ * Todo control interactivo dentro del contenedor (botones, otros enlaces,
+ * menus, inputs) debe llevar `CONTROL_INTERNO` para quedar por encima de la
+ * capa y no disparar la navegacion.
+ */
+export const ENLACE_ESTIRADO =
+  "after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[#C5A55A]";
+
+/** Fila de tabla clicable: resalta en dorado al pasar o al enfocar su enlace. */
+export const FILA_CLICABLE =
+  "relative cursor-pointer transition-colors hover:bg-[#C5A55A]/[0.06] has-[a:focus-visible]:bg-[#C5A55A]/[0.06]";
+
+/** Tarjeta o bloque clicable: borde dorado #C5A55A/40 al pasar o al enfocar. */
+export const TARJETA_CLICABLE =
+  "relative cursor-pointer transition-colors hover:border-[#C5A55A]/40 has-[a:focus-visible]:border-[#C5A55A]/40";
+
+/** Eleva un control interno sobre el enlace estirado. */
+export const CONTROL_INTERNO = "relative z-10";
 
 /**
  * Campo navegable dentro de una tabla o ficha: nombre de persona, numero de
  * servicio, viaje o reporte. El subrayado dorado tenue indica que abre el
- * detalle sin competir con los botones de accion.
+ * detalle sin competir con los botones de accion. Con `stretched` ademas
+ * cubre todo su contenedor; sin el, queda por encima de otro enlace estirado.
  */
-export function RecordLink({ href, children, className }: RecordLinkProps) {
+export function RecordLink({
+  href,
+  children,
+  className,
+  stretched = false,
+}: RecordLinkProps) {
   return (
     <Link
       href={href}
       className={cn(
         "border-b border-[#C5A55A]/35 font-semibold text-white transition-colors hover:border-[#C5A55A] hover:text-[#E8D5A3]",
+        stretched ? ENLACE_ESTIRADO : CONTROL_INTERNO,
         className,
       )}
     >
@@ -240,6 +277,13 @@ type PersonCellProps = {
   meta?: string;
   /** Si se indica, el nombre abre la ficha de la persona. */
   href?: string;
+  /** El enlace del nombre cubre todo el contenedor (ver `ENLACE_ESTIRADO`). */
+  stretched?: boolean;
+  /**
+   * Para una persona suelta fuera de una fila o tarjeta: la celda se vuelve su
+   * propio contenedor clicable, con relleno y resalte dorado.
+   */
+  enmarcada?: boolean;
   /** Iniciales del avatar. Se derivan del nombre si se omiten. */
   initials?: string;
 };
@@ -253,16 +297,30 @@ export function initialsFrom(name: string) {
     .join("");
 }
 
-export function PersonCell({ name, meta, href, initials }: PersonCellProps) {
+export function PersonCell({
+  name,
+  meta,
+  href,
+  initials,
+  stretched,
+  enmarcada = false,
+}: PersonCellProps) {
+  const enlazada = Boolean(href) && (stretched || enmarcada);
+
   return (
-    <div className="flex items-center gap-2.5">
+    <div
+      className={cn(
+        "flex items-center gap-2.5",
+        enmarcada && href && cn("-mx-2 rounded-xl px-2 py-1.5", FILA_CLICABLE),
+      )}
+    >
       <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border border-[#C5A55A]/25 bg-[#C5A55A]/[0.12] font-heading text-[13px] font-semibold text-[#C5A55A]">
         {initials ?? initialsFrom(name)}
       </div>
 
       <div className="flex min-w-0 flex-col gap-0.5">
         {href ? (
-          <RecordLink href={href} className="w-fit">
+          <RecordLink href={href} className="w-fit" stretched={enlazada}>
             {name}
           </RecordLink>
         ) : (

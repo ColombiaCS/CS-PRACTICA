@@ -32,6 +32,7 @@ export function PersonasDelServicio({ expediente }: { expediente: ServiceRecord 
               : "Modelo"
           }
           href={personas.modelo ? `/admin/modelos/${personas.modelo.id}` : undefined}
+          enmarcada
         />
         <PersonCell
           name={personas.cliente?.nombre ?? personas.clienteLibre ?? "Cliente sin nombre"}
@@ -43,12 +44,14 @@ export function PersonasDelServicio({ expediente }: { expediente: ServiceRecord 
               : "Cliente sin cuenta, registrado a mano"
           }
           href={personas.cliente ? `/admin/clientes/${personas.cliente.id}` : undefined}
+          enmarcada
         />
         {personas.jefe ? (
           <PersonCell
             name={personas.jefe.nombre}
             meta={ROL_DEL_JEFE[personas.jefe.rol] ?? "Responsable"}
             href={`/admin/jefes/${personas.jefe.id}`}
+            enmarcada
           />
         ) : null}
         {expediente.viajes
@@ -59,6 +62,7 @@ export function PersonasDelServicio({ expediente }: { expediente: ServiceRecord 
               name={viaje.chofer!.nombre}
               meta={`Chofer de ${viaje.tipo === "ida" ? "la ida" : "el regreso"}`}
               href={`/admin/drivers/${viaje.chofer!.id}`}
+              enmarcada
             />
           ))}
 

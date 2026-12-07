@@ -17,6 +17,7 @@ import { ExtrasCatalogo } from '../../catalog-extras/entities/catalog-extra.enti
 import { Servicios } from '../../services/entities/service.entity';
 import { Apartments } from '../../apartments/entities/apartment.entity';
 import { ColumnNumericTransformer } from '../../common/transformers/column-numeric.transformer';
+import type { EstadoTelegramDeLaModelo } from '../../telegram-ubicacion/telegram-vinculo.service';
 
 @Index('idx_empleadas_catalogo_activo', ['catalogoActivo'], {})
 @Index('idx_empleadas_disponible', ['disponible'], {})
@@ -25,6 +26,12 @@ import { ColumnNumericTransformer } from '../../common/transformers/column-numer
 @Index('empleadas_usuario_id_key', ['usuarioId'], { unique: true })
 @Entity('empleadas', { schema: 'public' })
 export class Empleadas {
+  @ApiPropertyOptional({
+    description:
+      'Estado de la ubicacion por Telegram (solo en la ficha individual)',
+  })
+  ubicacionTelegram?: EstadoTelegramDeLaModelo | null;
+
   @ApiPropertyOptional({ enum: ['disponible', 'ocupada', 'inactiva'] })
   availabilityStatus?: 'disponible' | 'ocupada' | 'inactiva';
 

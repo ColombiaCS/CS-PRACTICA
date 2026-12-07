@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Gavel, Scale, ShieldAlert, Wallet } from "lucide-react";
@@ -14,6 +15,9 @@ import {
   KpiGrid,
   Panel,
   RecordLink,
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
   StatusBadge,
   Td,
   Th,
@@ -188,7 +192,7 @@ function HistorialDeReportes({ dossier }: { dossier: Dossier }) {
         {hechos.map((reporte) => (
           <li
             key={reporte.id}
-            className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-zinc-800/80 bg-black/40 px-3 py-2.5"
+            className={`flex flex-wrap items-start justify-between gap-3 rounded-lg border border-zinc-800/80 bg-black/40 px-3 py-2.5 ${reporte.serviceId ? FILA_CLICABLE : ""}`}
           >
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] text-zinc-300">
@@ -225,7 +229,10 @@ function HistorialDeReportes({ dossier }: { dossier: Dossier }) {
                 {fecha(reporte.createdAt)}
               </span>
               {reporte.serviceId ? (
-                <RecordLink href={`/admin/reports/caso/${reporte.serviceId}`}>
+                <RecordLink
+                  href={`/admin/reports/caso/${reporte.serviceId}`}
+                  stretched
+                >
                   {codigoServicio(reporte.serviceId)}
                 </RecordLink>
               ) : null}
@@ -794,9 +801,17 @@ export default function DisciplinaClient({
             ) : (
               visibles.map((report) => {
                 const ficha = fichaDe(report.subjectType, report.subjectId);
+                // El caso del servicio reune la version de cada parte; sin
+                // servicio, lo mas completo que hay es la ficha del reportado.
+                const destino = report.serviceId
+                  ? `/admin/reports/caso/${report.serviceId}`
+                  : ficha;
 
                 return (
-                  <tr key={report.id}>
+                  <tr
+                    key={report.id}
+                    className={destino ? FILA_CLICABLE : undefined}
+                  >
                     <Td>
                       <span className="text-zinc-300">
                         {nombre(report.reporterType, report.reporterId)}
@@ -841,10 +856,20 @@ export default function DisciplinaClient({
                     </Td>
 
                     <Td>
-                      <span className="text-zinc-300">
-                        {MOTIVO_LABEL[report.category] ??
-                          report.category.replaceAll("_", " ")}
-                      </span>
+                      {destino ? (
+                        <Link
+                          href={destino}
+                          className={`text-zinc-300 transition-colors hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
+                        >
+                          {MOTIVO_LABEL[report.category] ??
+                            report.category.replaceAll("_", " ")}
+                        </Link>
+                      ) : (
+                        <span className="text-zinc-300">
+                          {MOTIVO_LABEL[report.category] ??
+                            report.category.replaceAll("_", " ")}
+                        </span>
+                      )}
                       <span
                         className="mt-0.5 block max-w-[280px] truncate text-[11px] text-zinc-500"
                         title={report.description}
@@ -899,7 +924,7 @@ export default function DisciplinaClient({
                     </Td>
 
                     <Td>
-                      <div className="flex items-center justify-end gap-2">
+                      <div className={`${CONTROL_INTERNO} flex items-center justify-end gap-2`}>
                         <button
                           type="button"
                           onClick={() =>
@@ -998,10 +1023,10 @@ export default function DisciplinaClient({
                   const ficha = fichaDe(item.subjectType, item.subjectId);
 
                   return (
-                    <tr key={item.id}>
+                    <tr key={item.id} className={ficha ? FILA_CLICABLE : undefined}>
                       <Td>
                         {ficha ? (
-                          <RecordLink href={ficha}>
+                          <RecordLink href={ficha} stretched>
                             {nombre(item.subjectType, item.subjectId)}
                           </RecordLink>
                         ) : (

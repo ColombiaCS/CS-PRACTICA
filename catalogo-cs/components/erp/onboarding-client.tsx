@@ -8,6 +8,7 @@ import {
   Empty,
   ErpPageHeader,
   ErpTable,
+  FILA_CLICABLE,
   KpiCard,
   KpiGrid,
   Panel,
@@ -416,12 +417,13 @@ export default function OnboardingClient({
                 const total = item.questionIds.length;
 
                 return (
-                  <tr key={item.id}>
+                  <tr key={item.id} className={FILA_CLICABLE}>
                     <Td>
                       <PersonCell
                         name={item.candidateName}
                         meta={item.candidatePhone ?? "Sin teléfono"}
                         href={`/admin/candidatas/${item.id}`}
+                        stretched
                       />
                     </Td>
 

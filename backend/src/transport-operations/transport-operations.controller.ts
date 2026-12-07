@@ -32,6 +32,7 @@ import {
   RevertCashPaymentDto,
   SettlementPeriodDto,
   DeshacerLiquidacionDto,
+  AjusteDeChoferDto,
 } from './dto/settlement.dto';
 import { SettlementsService } from './settlements.service';
 import { opcionesDeValidacion } from '../common/validation/mensajes-de-validacion';
@@ -200,6 +201,19 @@ export class TransportOperationsController {
       req.user,
       dto.motivo,
     );
+  }
+  /**
+   * Ajuste manual al pago de un chofer, a su favor o en contra, con motivo.
+   * Solo admin: mueve dinero y el auditor es de solo lectura.
+   */
+  @Post('driver-settlements/:driverId/adjustments')
+  @Roles('admin')
+  createDriverAdjustment(
+    @Param('driverId', new ParseUUIDPipe()) driverId: string,
+    @Body() dto: AjusteDeChoferDto,
+    @Req() req: any,
+  ) {
+    return this.settlements.createDriverAdjustment(driverId, dto, req.user);
   }
   /** Una fila por chofer con sus viajes de ida y regreso y lo que se le paga. */
   @Get('driver-settlements/overview')

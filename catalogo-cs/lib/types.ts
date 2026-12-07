@@ -78,6 +78,8 @@ export type Employee = {
   ubicacionLat: string | null;
   ubicacionLng: string | null;
   ultimaUbicacionAt?: string | null;
+  /** Solo en la ficha individual: la ubicacion que comparte por Telegram. */
+  ubicacionTelegram?: UbicacionTelegram | null;
   createdAt?: string;
   empleadaFotos?: EmployeePhoto[];
   fotosExclusivas?: EmployeePrivatePhoto[];
@@ -161,6 +163,8 @@ export type Service = {
   pendingDurationHours?: number | null;
   totalTransporte?: string;
   customerTransportCharge?: number | null;
+  /** Porcentaje de la base que no se cobra al cliente. */
+  descuentoClientePorcentaje?: string | number | null;
   actualTransportCost?: number;
   presetLocationId?: string | null;
   locationNameSnapshot?: string | null;
@@ -1711,13 +1715,20 @@ export interface ServiceRecord {
     pasajeras: string[];
   }>;
   extras: Array<{
+    id: string;
     at: string;
     nombre: string;
     precio: number;
     metodoPago: string | null;
     modelo: string | null;
   }>;
-  extensiones: Array<{ at: string; horas: number; monto: number; aceptadaPor: string | null }>;
+  extensiones: Array<{
+    id: string;
+    at: string;
+    horas: number;
+    monto: number;
+    aceptadaPor: string | null;
+  }>;
   conducta: {
     reportes: Array<{
       at: string;
@@ -1753,3 +1764,22 @@ export interface ServiceRecord {
   eventos: EventoDelHistorial[];
   eventosRecortados: boolean;
 }
+
+/** Como va la ubicacion por Telegram de una modelo (lo calcula el backend). */
+export type UbicacionTelegram = {
+  /** Hay un bot configurado; si no, no se ofrece conectar. */
+  disponible: boolean;
+  botUsername: string | null;
+  estado: "sin_vincular" | "bloqueado" | "compartiendo" | "sin_compartir";
+  motivo: "detenida" | "vencida" | "sin_noticias" | "nunca" | null;
+  vinculadoAt: string | null;
+  ultimoUpdateAt: string | null;
+  minutosSinNoticias: number | null;
+};
+
+/** Codigo de un solo uso para vincular Telegram. */
+export type CodigoTelegram = {
+  enlace: string;
+  enlaceApp: string;
+  expiraAt: string;
+};

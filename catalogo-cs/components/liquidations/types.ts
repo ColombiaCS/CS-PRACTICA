@@ -29,6 +29,10 @@ export interface LiquidationRecord {
   cancelled: boolean;
   isFine: boolean;
   fineAmount: number;
+  /** Importe con signo de un ajuste (positivo a favor de la modelo); 0 si no lo es. */
+  adjustmentAmount?: number;
+  /** Registro de servicio que este ajuste corrige. */
+  adjustsRecordId?: string | null;
 }
 
 export type LiquidationRecordInput = Omit<
@@ -63,6 +67,8 @@ export interface CutResult {
   servicesBase: number;
   /** Multa que supera lo generado: se muestra, no se convierte en deuda. */
   uncoveredFines: number;
+  /** Ajustes con signo del periodo: positivo a favor de la modelo. */
+  adjustmentsTotal?: number;
   /** Parte de la promocion que no recibe la empleada: "de la casa". */
   promotionHouseShare: number;
 }
@@ -119,6 +125,8 @@ export interface LiquidationPayment {
   amount: number;
   note: string | null;
   createdAt: string;
+  /** Corte semanal que genero este abono; no se borra a mano. */
+  settlementId?: string | null;
 }
 
 export interface LiquidationDebt {
@@ -188,6 +196,14 @@ export interface DriverLiquidationReport {
   driver: { id: string; name: string };
   period: { startDate: string; endDate: string };
   trips: DriverLiquidationTrip[];
+  /** Ajustes manuales con signo que este corte aplica. */
+  adjustments?: Array<{
+    id: string;
+    amount: number;
+    reason: string;
+    occurredAt: string;
+  }>;
+  adjustmentsTotal?: number;
   weeklySettlement: {
     status: "preview" | "pending" | "paid";
     totalPay: number;

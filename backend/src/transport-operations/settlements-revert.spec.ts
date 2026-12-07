@@ -20,6 +20,7 @@ import type { Usuarios } from '../users/entities/user.entity';
 type ManagerFalso = DataSource['manager'];
 
 const admin = { id: 'admin-1', rol: 'admin' } as Usuarios;
+const MOTIVO = 'Se revierte por una prueba del flujo';
 
 function nuevoManager(datos: {
   payment?: Partial<EmployeeCashPayment> | null;
@@ -110,7 +111,12 @@ describe('Deshacer un abono de efectivo', () => {
       ],
     });
 
-    await nuevoServicio().revertCashPaymentWith(manager, 'pago-1', admin);
+    await nuevoServicio().revertCashPaymentWith(
+      manager,
+      'pago-1',
+      admin,
+      'Se revierte por una prueba',
+    );
 
     expect(obligations[0].paidAmount).toBe(0);
     expect(obligations[0].status).toBe('pending');
@@ -148,7 +154,12 @@ describe('Deshacer un abono de efectivo', () => {
       ],
     });
 
-    await nuevoServicio().revertCashPaymentWith(manager, 'pago-2', admin);
+    await nuevoServicio().revertCashPaymentWith(
+      manager,
+      'pago-2',
+      admin,
+      MOTIVO,
+    );
 
     expect(obligations[0].paidAmount).toBe(0);
     expect(obligations[0].status).toBe('pending');
@@ -186,7 +197,12 @@ describe('Deshacer un abono de efectivo', () => {
       ],
     });
 
-    await nuevoServicio().revertCashPaymentWith(manager, 'pago-3', admin);
+    await nuevoServicio().revertCashPaymentWith(
+      manager,
+      'pago-3',
+      admin,
+      MOTIVO,
+    );
 
     expect(obligations[0].paidAmount).toBe(0);
     expect(obligations[1].paidAmount).toBe(0);
@@ -218,7 +234,12 @@ describe('Deshacer un abono de efectivo', () => {
       ],
     });
 
-    await nuevoServicio().revertCashPaymentWith(manager, 'pago-4', admin);
+    await nuevoServicio().revertCashPaymentWith(
+      manager,
+      'pago-4',
+      admin,
+      MOTIVO,
+    );
 
     expect(obligations[0].paidAmount).toBe(650);
   });
@@ -247,6 +268,7 @@ describe('Deshacer un abono de efectivo', () => {
     expect(auditoria[0].entityType).toBe('cash_payment');
     expect(auditoria[0].action).toBe('reverted');
     expect(auditoria[0].actorUserId).toBe('admin-1');
+    expect(auditoria[0].motivo).toBe('me equivoqué de empleada');
   });
 
   it('no deja revertir dos veces el mismo abono', async () => {
@@ -263,7 +285,7 @@ describe('Deshacer un abono de efectivo', () => {
     });
 
     await expect(
-      nuevoServicio().revertCashPaymentWith(manager, 'pago-6', admin),
+      nuevoServicio().revertCashPaymentWith(manager, 'pago-6', admin, MOTIVO),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -287,7 +309,7 @@ describe('Deshacer un abono de efectivo', () => {
     });
 
     await expect(
-      nuevoServicio().revertCashPaymentWith(manager, 'pago-7', admin),
+      nuevoServicio().revertCashPaymentWith(manager, 'pago-7', admin, MOTIVO),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -316,7 +338,7 @@ describe('Deshacer un abono de efectivo', () => {
       manager,
       'pago-8',
       admin,
-      undefined,
+      MOTIVO,
       true,
     );
 
@@ -328,7 +350,12 @@ describe('Deshacer un abono de efectivo', () => {
     const { manager } = nuevoManager({ payment: null });
 
     await expect(
-      nuevoServicio().revertCashPaymentWith(manager, 'no-existe', admin),
+      nuevoServicio().revertCashPaymentWith(
+        manager,
+        'no-existe',
+        admin,
+        MOTIVO,
+      ),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

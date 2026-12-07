@@ -3,6 +3,7 @@ import {
   buildCutReport,
   calculateCut,
   calculateOfficialCut,
+  esAjuste,
 } from './liquidation-calculator';
 
 function record(overrides: Partial<LiquidationRecord> = {}) {
@@ -28,6 +29,8 @@ function record(overrides: Partial<LiquidationRecord> = {}) {
     cancelled: false,
     isFine: false,
     fineAmount: 0,
+    adjustmentAmount: 0,
+    adjustsRecordId: null,
     ...overrides,
   } as LiquidationRecord;
 }
@@ -440,5 +443,79 @@ describe('calculateOfficialCut', () => {
     expect(calculateOfficialCut(registros)).toEqual(
       buildCutReport(registros).finalCut,
     );
+  });
+});
+
+describe('ajustes en el corte', () => {
+  it('un ajuste a favor suma a lo que se le paga a la modelo', () => {
+    const cut = calculateCut([
+      record(),
+      record({ adjustmentAmount: 300, serviceTotal: 0 }),
+    ]);
+
+    expect(cut.adjustmentsTotal).toBe(300);
+    expect(cut.employeeGrossPay).toBe(1800);
+  });
+
+  it('un ajuste en contra descuenta, y lo que supera lo ganado queda visible', () => {
+    const descuento = calculateCut([
+      record(),
+      record({ adjustmentAmount: -500, serviceTotal: 0 }),
+    ]);
+    expect(descuento.employeeGrossPay).toBe(1000);
+    expect(descuento.uncoveredFines).toBe(0);
+
+    const excedido = calculateCut([
+      record(),
+      record({ adjustmentAmount: -2000, serviceTotal: 0 }),
+    ]);
+    expect(excedido.employeeGrossPay).toBe(0);
+    expect(excedido.uncoveredFines).toBe(500);
+  });
+
+  it('un ajuste no cuenta como servicio ni toca ventas, efectivo o conteo', () => {
+    const cut = calculateCut([
+      record(),
+      record({
+        adjustsRecordId: 'base-1',
+        adjustmentAmount: 100,
+        // La diferencia por campo es solo para la conciliacion.
+        serviceTotal: 250,
+        employeeCashDue: 250,
+      }),
+    ]);
+
+    expect(cut.count).toBe(1);
+    expect(cut.salesTotal).toBe(2500);
+    expect(cut.employeeCashDue).toBe(0);
+    expect(cut.employeeGrossPay).toBe(1600);
+  });
+
+  it('un ajuste enlazado a un registro con importe cero tambien es un ajuste', () => {
+    expect(esAjuste(record({ adjustsRecordId: 'base-1' }))).toBe(true);
+    expect(esAjuste(record({ adjustmentAmount: -0.01 }))).toBe(true);
+    expect(esAjuste(record())).toBe(false);
+  });
+
+  it('se suma en centavos exactos', () => {
+    const cut = calculateCut([
+      record({ serviceTotal: 0, adjustmentAmount: 0.1 }),
+      record({ serviceTotal: 0, adjustmentAmount: 0.2 }),
+    ]);
+
+    expect(cut.adjustmentsTotal).toBe(0.3);
+  });
+
+  it('los ajustes de oficina entran al corte oficial; los de la empleada no', () => {
+    const oficial = calculateOfficialCut([
+      record({ sourceRole: 'admin', adjustmentAmount: 100, serviceTotal: 0 }),
+      record({
+        sourceRole: 'empleada',
+        adjustmentAmount: 900,
+        serviceTotal: 0,
+      }),
+    ]);
+
+    expect(oficial.adjustmentsTotal).toBe(100);
   });
 });

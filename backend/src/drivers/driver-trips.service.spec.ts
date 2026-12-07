@@ -504,3 +504,41 @@ describe('DriverTripsService.aceptarOferta', () => {
     ).resolves.toMatchObject({ aceptado: false, motivo: 'otro_chofer' });
   });
 });
+
+describe('DriverTripsService.rechazarOferta', () => {
+  function conRechazo(rechazado: boolean) {
+    const montaje = montar(viaje({ estado: 'notificado' }));
+    (
+      montaje.service as unknown as {
+        servicesService: { rechazarOfertaManual: jest.Mock };
+      }
+    ).servicesService.rechazarOfertaManual.mockResolvedValue(rechazado);
+    return montaje;
+  }
+
+  it('reconcilia la disponibilidad en vez de ponerla en true a secas', async () => {
+    const { service, viajesFind, choferesUpdate } = conRechazo(true);
+    // Conserva otro viaje abierto: no puede quedar libre.
+    viajesFind.mockResolvedValue([{ id: 'otro' } as Viajes]);
+
+    await service.rechazarOferta('viaje-1', CHOFER);
+
+    expect(choferesUpdate).not.toHaveBeenCalled();
+  });
+
+  it('lo deja libre si no le queda ningun viaje abierto', async () => {
+    const { service, choferesUpdate } = conRechazo(true);
+
+    await service.rechazarOferta('viaje-1', CHOFER);
+
+    expect(choferesUpdate).toHaveBeenCalledWith(CHOFER, { disponible: true });
+  });
+
+  it('un rechazo que no era suyo no toca su disponibilidad', async () => {
+    const { service, choferesUpdate } = conRechazo(false);
+
+    await service.rechazarOferta('viaje-1', CHOFER);
+
+    expect(choferesUpdate).not.toHaveBeenCalled();
+  });
+});

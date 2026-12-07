@@ -85,6 +85,8 @@ describe('ServicesService.retryDispatch', () => {
     expect(viajesRepository.update).toHaveBeenCalledWith('v1', {
       repartoReintentos: 0,
       repartoUltimoIntentoAt: null,
+      // Vaciar la lista permite volver a ofrecer a quien ya vencio o rechazo.
+      choferesNotificados: [],
     });
     expect(despachar).toHaveBeenCalledWith('v1');
   });

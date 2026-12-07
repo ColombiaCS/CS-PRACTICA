@@ -8,6 +8,7 @@ import {
   CalendarClock,
   Car,
   Clock,
+  Eye,
   Plus,
   Wallet,
 } from "lucide-react";
@@ -22,9 +23,12 @@ import {
   KpiCard,
   KpiGrid,
   Panel,
+  CONTROL_INTERNO,
+  FILA_CLICABLE,
   PersonCell,
   RecordLink,
   StatusBadge,
+  TARJETA_CLICABLE,
   Td,
   Th,
   type BadgeTone,
@@ -549,13 +553,16 @@ export default function OperacionClient({
                 <Th numeric>Total</Th>
                 <Th>Estado</Th>
                 <Th>Transporte</Th>
+                <Th>
+                  <span className="sr-only">Gestión rápida</span>
+                </Th>
               </tr>
             </thead>
 
             <tbody>
               {visibles.length === 0 ? (
                 <tr>
-                  <Td colSpan={9} className="py-10 text-center text-zinc-500">
+                  <Td colSpan={10} className="py-10 text-center text-zinc-500">
                     No hay servicios que coincidan con el filtro.
                   </Td>
                 </tr>
@@ -574,26 +581,21 @@ export default function OperacionClient({
                   return (
                     <tr
                       key={service.id}
-                      onClick={() => setSeleccionado(service)}
-                      className="cursor-pointer transition-colors hover:bg-zinc-900/50"
+                      className={FILA_CLICABLE}
                     >
                       <Td>
-                        <span onClick={(event) => event.stopPropagation()}>
-                          <RecordLink href={`/admin/services/${service.id}`}>
-                            {codigoServicio(service.id)}
-                          </RecordLink>
-                        </span>
+                        <RecordLink href={`/admin/services/${service.id}`} stretched>
+                          {codigoServicio(service.id)}
+                        </RecordLink>
                       </Td>
 
                       <Td>
                         {service.empleada ? (
-                          <span onClick={(event) => event.stopPropagation()}>
-                            <PersonCell
-                              name={service.empleada.nombreArtistico}
-                              meta="empleada"
-                              href={`/admin/modelos/${service.empleadaId}`}
-                            />
-                          </span>
+                          <PersonCell
+                            name={service.empleada.nombreArtistico}
+                            meta="empleada"
+                            href={`/admin/modelos/${service.empleadaId}`}
+                          />
                         ) : (
                           <Empty />
                         )}
@@ -601,11 +603,9 @@ export default function OperacionClient({
 
                       <Td>
                         {service.cliente?.nombre && service.clienteId ? (
-                          <span onClick={(event) => event.stopPropagation()}>
-                            <RecordLink href={`/admin/clientes/${service.clienteId}`}>
-                              {service.cliente.nombre}
-                            </RecordLink>
-                          </span>
+                          <RecordLink href={`/admin/clientes/${service.clienteId}`}>
+                            {service.cliente.nombre}
+                          </RecordLink>
                         ) : service.cliente?.nombre ? (
                           <span className="text-zinc-300">
                             {service.cliente.nombre}
@@ -656,6 +656,18 @@ export default function OperacionClient({
                           </span>
                         ) : null}
                       </Td>
+
+                      <Td>
+                        <button
+                          type="button"
+                          onClick={() => setSeleccionado(service)}
+                          className={`${CONTROL_INTERNO} rounded-xl border border-zinc-800 bg-black/60 p-2 text-zinc-300 transition-colors hover:border-[#C5A55A] hover:text-[#E8D5A3]`}
+                          title="Gestión rápida"
+                          aria-label={`Abrir gestión rápida del servicio ${codigoServicio(service.id)}`}
+                        >
+                          <Eye size={14} />
+                        </button>
+                      </Td>
                     </tr>
                   );
                 })
@@ -684,7 +696,7 @@ export default function OperacionClient({
               kpis.viajesSinChofer.map(({ service, trip }) => (
                 <div
                   key={trip.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-3"
+                  className={`flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-3 ${TARJETA_CLICABLE}`}
                 >
                   <div className="min-w-0">
                     <p className="truncate text-[13px] font-semibold text-white">
@@ -701,6 +713,7 @@ export default function OperacionClient({
                   <RecordLink
                     href={`/admin/services/${service.id}`}
                     className="shrink-0 text-xs"
+                    stretched
                   >
                     Asignar
                   </RecordLink>

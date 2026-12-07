@@ -5,6 +5,9 @@ import { ArrowLeft } from "lucide-react";
 import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 
 import ServicioAhora from "@/components/empleada/ServicioAhora";
+import UbicacionPorTelegram from "@/components/empleada/UbicacionPorTelegram";
+import { getEstadoTelegram } from "@/lib/actions/telegram-ubicacion";
+import { optionalSource } from "@/lib/optional-source";
 import ActualizarEnVivo from "@/components/ui/ActualizarEnVivo";
 import { getEmployeePortalData } from "@/lib/actions/employee-portal";
 import { getCurrentUser } from "@/lib/auth";
@@ -29,7 +32,10 @@ export default async function EmpleadaServicioPage() {
   if (!sesion) redirect("/ingresar");
   if (sesion.rol !== "empleada") redirect(inicioParaRol(sesion.rol));
 
-  const resultado = await getEmployeePortalData();
+  const [resultado, ubicacionTelegram] = await Promise.all([
+    getEmployeePortalData(),
+    optionalSource(getEstadoTelegram(), null, "el servicio de la empleada"),
+  ]);
   if (!resultado.success || !resultado.data) redirect("/empleada/portal");
 
   return (
@@ -53,6 +59,8 @@ export default async function EmpleadaServicioPage() {
       <main className="mx-auto w-full max-w-2xl space-y-4 p-4 sm:p-6">
         {/* Lo que autoriza o cambia el jefe tiene que llegar sin recargar. */}
         <ActualizarEnVivo canal="empleada" />
+        {/* Con un servicio en marcha la ubicacion es lo que mas se necesita. */}
+        <UbicacionPorTelegram estado={ubicacionTelegram} />
         <ServicioAhora servicio={resultado.data.activeService} />
       </main>
       <ToasterDelPanel />

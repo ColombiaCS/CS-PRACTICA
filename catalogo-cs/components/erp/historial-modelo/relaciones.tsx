@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Panel, StatusBadge } from "@/components/erp/primitives";
+import { ENLACE_ESTIRADO, FILA_CLICABLE, Panel, StatusBadge } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
 import type { EmployeeHistory } from "@/lib/types";
 
@@ -12,9 +12,12 @@ function Vacio({ children }: { children: React.ReactNode }) {
   return <p className="px-5 py-8 text-center text-sm text-zinc-500">{children}</p>;
 }
 
-function Fila({ children }: { children: React.ReactNode }) {
+/** `enlazada`: la fila lleva un enlace estirado (ENLACE_ESTIRADO) hacia su ficha. */
+function Fila({ children, enlazada = false }: { children: React.ReactNode; enlazada?: boolean }) {
   return (
-    <li className="flex flex-col gap-0.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5">
+    <li
+      className={`flex flex-col gap-0.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5 ${enlazada ? FILA_CLICABLE : ""}`}
+    >
       {children}
     </li>
   );
@@ -31,11 +34,11 @@ export default function Relaciones({ historial }: { historial: EmployeeHistory }
         ) : (
           <ul className="flex flex-col">
             {choferes.map((c) => (
-              <Fila key={c.choferId}>
+              <Fila key={c.choferId} enlazada>
                 <div className="flex items-baseline justify-between gap-3">
                   <Link
                     href={`/admin/drivers/${c.choferId}`}
-                    className="font-semibold text-white hover:text-[#C5A55A]"
+                    className={`font-semibold text-white hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
                   >
                     {c.nombre}
                   </Link>
@@ -62,11 +65,11 @@ export default function Relaciones({ historial }: { historial: EmployeeHistory }
         ) : (
           <ul className="flex flex-col">
             {clientes.map((c) => (
-              <Fila key={c.clienteId}>
+              <Fila key={c.clienteId} enlazada>
                 <div className="flex items-baseline justify-between gap-3">
                   <Link
                     href={`/admin/clientes/${c.clienteId}`}
-                    className="min-w-0 truncate font-semibold text-white hover:text-[#C5A55A]"
+                    className={`min-w-0 truncate font-semibold text-white hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
                   >
                     {c.nombre}
                   </Link>

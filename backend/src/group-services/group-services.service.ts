@@ -984,6 +984,105 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
+  /**
+   * Anula un pago grupal ya aplicado (solo admin).
+   *
+   * El pago queda "rechazado" y el trigger de la base recalcula lo pagado y el
+   * saldo; el comprobante vuelve a "aprobado" para poder aplicarse a otro pago o
+   * marcarse como rebotado. La huella del pago se libera: el indice unico de
+   * huellas incluye los pagos rechazados y, sin soltarla, el mismo comprobante
+   * no se podria volver a registrar.
+   */
+  async voidPayment(
+    serviceId: string,
+    paymentId: string,
+    actor: Actor,
+    reason: string,
+  ) {
+    if (actor.rol !== 'admin') {
+      throw new ForbiddenException('Solo administracion puede anular un pago');
+    }
+    const motivo = reason.trim();
+    await this.dataSource.transaction(async (manager) => {
+      await this.lockGroupService(manager, serviceId, actor);
+      const payment = await manager.findOne(ServicePayment, {
+        where: { id: paymentId, serviceId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!payment) throw new NotFoundException('Pago no encontrado');
+      if (payment.status !== 'aprobado') {
+        throw new ConflictException('Este pago ya no esta aprobado');
+      }
+      const receipt = payment.receiptValidationId
+        ? await manager.findOne(PaymentReceiptValidations, {
+            where: { id: payment.receiptValidationId },
+            lock: { mode: 'pessimistic_write' },
+          })
+        : null;
+
+      const before = {
+        status: payment.status,
+        amount: Number(payment.amount),
+        fingerprint: payment.fingerprint,
+        receiptState: receipt?.estado ?? null,
+      };
+      payment.status = 'rechazado';
+      payment.fingerprint = null;
+      payment.notes = [payment.notes, `Anulado: ${motivo}`]
+        .filter(Boolean)
+        .join(' | ')
+        .slice(0, 300);
+      await manager.save(ServicePayment, payment);
+
+      if (receipt && receipt.estado === 'PAGO_REGISTRADO') {
+        receipt.estado = 'APROBADO';
+        await manager.save(PaymentReceiptValidations, receipt);
+        await manager.save(PaymentReceiptEvent, {
+          receiptId: receipt.id,
+          servicioId: serviceId,
+          estadoAnterior: 'PAGO_REGISTRADO',
+          estadoNuevo: 'APROBADO',
+          nota: motivo.slice(0, 300),
+          usuarioId: actor.id,
+        });
+      }
+      // El trigger de pagos ya recalculo total_paid; esto relanza el de totales
+      // para que el saldo pendiente quede al dia en la misma transaccion.
+      await manager.query(
+        `UPDATE servicios SET total_paid = total_paid WHERE id = $1`,
+        [serviceId],
+      );
+      await manager.save(
+        ServiceGroupAudit,
+        manager.create(ServiceGroupAudit, {
+          serviceId,
+          requestId: null,
+          actorUserId: actor.id,
+          action: 'pago_anulado',
+          before,
+          after: {
+            status: 'rechazado',
+            amount: Number(payment.amount),
+            receiptState: receipt?.estado ?? null,
+          },
+          reason: motivo.slice(0, 300),
+        }),
+      );
+    });
+    const result = await this.findService(serviceId, actor);
+    try {
+      this.realtime.emitToBoss(result.jefeId, {
+        type: 'group_payment_voided',
+        data: { serviceId, paymentId },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo avisar la anulacion del pago ${paymentId}: ${String(error)}`,
+      );
+    }
+    return result;
+  }
+
   async reviewReceipt(
     validationId: string,
     decision: 'aprobado' | 'rechazado',

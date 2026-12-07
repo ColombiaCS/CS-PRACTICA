@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
-import { ErpTable, Td, TFootRow, Th } from "@/components/erp/primitives";
+import {
+  ErpTable,
+  FILA_CLICABLE,
+  Td,
+  TFootRow,
+  Th,
+} from "@/components/erp/primitives";
 
 /** Columna de la tabla; la misma definicion alimenta el pie y las cifras del movil. */
 export interface ColumnaDePersona<T> {
@@ -36,6 +42,10 @@ export interface TarjetaDePersona {
  * `md`. Una tabla de ocho columnas en 390 px deja leer una y media, asi que en
  * movil cada persona es una tarjeta con la cifra principal y las que la
  * explican. Las dos presentaciones salen de las mismas filas y el mismo pie.
+ *
+ * Las filas de la tabla son clicables enteras: la primera columna debe llevar
+ * el enlace estirado (`stretched` en PersonCell o `ENLACE_ESTIRADO`) hacia la
+ * misma ficha que `tarjeta(fila).href`.
  */
 export default function ListaDePersonas<T>({
   filas,
@@ -174,7 +184,7 @@ export default function ListaDePersonas<T>({
           </thead>
           <tbody>
             {filas.map((fila) => (
-              <tr key={idDe(fila)} className="hover:bg-zinc-900/40">
+              <tr key={idDe(fila)} className={FILA_CLICABLE}>
                 {columnas.map((columna) => (
                   <Td key={columna.clave} numeric={columna.numeric}>
                     {columna.celda(fila)}

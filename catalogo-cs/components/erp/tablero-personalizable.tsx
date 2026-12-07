@@ -14,6 +14,7 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -468,24 +469,46 @@ export default function TableroPersonalizable({
     }),
   );
 
+  /** El grupo donde nacio cada bloque: de el salen su ancho por defecto y su pestaña. */
+  const grupoOriginal = useMemo(() => {
+    const mapa = new Map<string, GrupoTablero>();
+    for (const grupo of grupos) {
+      for (const bloque of grupo.bloques) mapa.set(bloque.id, grupo);
+    }
+    return mapa;
+  }, [grupos]);
+
+  /*
+   * El grupo donde esta cada bloque ahora. Un bloque solo cambia de zona dentro
+   * de su pestaña, y una zona guardada que ya no existe se ignora: asi un
+   * tablero guardado antes de reorganizar la pagina no pierde ningun bloque.
+   */
+  const grupoActual = useMemo(() => {
+    const pestanaDe = (grupo: GrupoTablero) => grupo.pestana ?? pestanas[0]?.id;
+    const porId = new Map(grupos.map((grupo) => [grupo.id, grupo]));
+    const mapa = new Map<string, string>();
+    for (const [id, origen] of grupoOriginal) {
+      const destino = porId.get(layout.zonas?.[id] ?? "");
+      mapa.set(
+        id,
+        destino && pestanaDe(destino) === pestanaDe(origen) ? destino.id : origen.id,
+      );
+    }
+    return mapa;
+  }, [grupos, grupoOriginal, layout.zonas, pestanas]);
+
   /* Cada grupo se ordena por su cuenta, con el orden guardado como referencia. */
   const gruposOrdenados = useMemo(
     () =>
       grupos.map((grupo) => ({
         ...grupo,
-        ...ordenarBloques(grupo.bloques, layout),
+        ...ordenarBloques(
+          bloques.filter((bloque) => grupoActual.get(bloque.id) === grupo.id),
+          layout,
+        ),
       })),
-    [grupos, layout],
+    [grupos, bloques, grupoActual, layout],
   );
-
-  /** A que grupo pertenece cada bloque, para limitar el arrastre a su grupo. */
-  const grupoDeBloque = useMemo(() => {
-    const mapa = new Map<string, string>();
-    for (const grupo of grupos) {
-      for (const bloque of grupo.bloques) mapa.set(bloque.id, grupo.id);
-    }
-    return mapa;
-  }, [grupos]);
 
   /*
    * Los grupos de la pestaña abierta. Un grupo sin pestaña declarada vive en la
@@ -564,22 +587,16 @@ export default function TableroPersonalizable({
   /* ------------------------------ arrastre ------------------------------ */
 
   /*
-   * Solo compiten por el destino los bloques del mismo grupo. Con todos en la
-   * lista, el centro mas cercano a veces era un bloque de otro grupo y el gesto
-   * se descartaba sin avisar: el bloque "no se dejaba mover".
+   * Compiten todos los bloques de la pestaña abierta, de cualquier zona. Antes
+   * solo competian los del mismo grupo, y como casi todos los grupos son una
+   * columna o una sola fila, el unico movimiento posible era de lado: no habia
+   * forma de subir o bajar un bloque a otra zona. El puntero manda cuando esta
+   * sobre un bloque; si cae en un hueco entre dos, gana el centro mas cercano.
    */
-  const colision: CollisionDetection = useCallback(
-    (args) => {
-      const grupo = grupoDeBloque.get(String(args.active.id));
-      return closestCenter({
-        ...args,
-        droppableContainers: args.droppableContainers.filter(
-          (contenedor) => grupoDeBloque.get(String(contenedor.id)) === grupo,
-        ),
-      });
-    },
-    [grupoDeBloque],
-  );
+  const colision: CollisionDetection = useCallback((args) => {
+    const bajoElPuntero = pointerWithin(args);
+    return bajoElPuntero.length > 0 ? bajoElPuntero : closestCenter(args);
+  }, []);
 
   const alEmpezar = (evento: DragStartEvent) => {
     const id = String(evento.active.id);
@@ -597,17 +614,49 @@ export default function TableroPersonalizable({
     const { active, over } = evento;
     if (!over || active.id === over.id) return;
 
-    const grupo = gruposOrdenados.find((candidato) =>
-      candidato.visibles.some((bloque) => bloque.id === String(active.id)),
+    const activo = String(active.id);
+    const sobre = String(over.id);
+    const origen = gruposOrdenados.find((candidato) =>
+      candidato.visibles.some((bloque) => bloque.id === activo),
     );
-    if (!grupo) return;
+    const destino = gruposOrdenados.find((candidato) =>
+      candidato.visibles.some((bloque) => bloque.id === sobre),
+    );
+    if (!origen || !destino) return;
 
-    const ids = grupo.visibles.map((bloque) => bloque.id);
-    const desde = ids.indexOf(String(active.id));
-    const hasta = ids.indexOf(String(over.id));
-    if (desde < 0 || hasta < 0) return;
+    const idsOrigen = origen.visibles.map((bloque) => bloque.id);
+    const idsDestino = destino.visibles.map((bloque) => bloque.id);
+    const nuevosVisibles = new Map<string, string[]>();
 
-    const reordenados = arrayMove(ids, desde, hasta);
+    if (origen.id === destino.id) {
+      const desde = idsOrigen.indexOf(activo);
+      const hasta = idsOrigen.indexOf(sobre);
+      if (desde < 0 || hasta < 0) return;
+      nuevosVisibles.set(origen.id, arrayMove(idsOrigen, desde, hasta));
+    } else {
+      /*
+       * Al pasar a otra zona el bloque cae antes del que tiene debajo, salvo que
+       * se suelte en su mitad inferior o derecha: entonces cae despues. Sin esa
+       * regla no habria manera de dejarlo al final de la zona.
+       */
+      const arrastrado = active.rect.current.translated;
+      let hasta = idsDestino.indexOf(sobre);
+      if (arrastrado) {
+        const dy = arrastrado.top + arrastrado.height / 2 - (over.rect.top + over.rect.height / 2);
+        const dx = arrastrado.left + arrastrado.width / 2 - (over.rect.left + over.rect.width / 2);
+        const mismaFila = Math.abs(dy) <= over.rect.height / 2;
+        if (mismaFila ? dx > 0 : dy > 0) hasta += 1;
+      }
+      nuevosVisibles.set(
+        origen.id,
+        idsOrigen.filter((id) => id !== activo),
+      );
+      nuevosVisibles.set(destino.id, [
+        ...idsDestino.slice(0, hasta),
+        activo,
+        ...idsDestino.slice(hasta),
+      ]);
+    }
 
     /*
      * El orden se guarda como una sola lista, pero solo importa la posicion
@@ -618,16 +667,20 @@ export default function TableroPersonalizable({
      * Los ocultos de cada grupo van detras de sus visibles, para que al volver
      * a mostrarlos aparezcan al final de su propio grupo y no del tablero.
      */
-    const ordenGlobal = gruposOrdenados.flatMap((candidato) =>
-      candidato.id === grupo.id
-        ? [...reordenados, ...candidato.ocultos.map((bloque) => bloque.id)]
-        : [
-            ...candidato.visibles.map((bloque) => bloque.id),
-            ...candidato.ocultos.map((bloque) => bloque.id),
-          ],
-    );
+    const ordenGlobal = gruposOrdenados.flatMap((candidato) => [
+      ...(nuevosVisibles.get(candidato.id) ??
+        candidato.visibles.map((bloque) => bloque.id)),
+      ...candidato.ocultos.map((bloque) => bloque.id),
+    ]);
 
-    persistir({ ...layout, orden: ordenGlobal });
+    // Volver a la zona de origen borra el ajuste: queda "sin personalizar".
+    const zonas = { ...(layout.zonas ?? {}) };
+    if (origen.id !== destino.id) {
+      if (grupoOriginal.get(activo)?.id === destino.id) delete zonas[activo];
+      else zonas[activo] = destino.id;
+    }
+
+    persistir({ ...layout, orden: ordenGlobal, zonas });
   };
 
   /* ------------------------------ ajustes ------------------------------- */
@@ -759,7 +812,8 @@ export default function TableroPersonalizable({
 
       {editando ? (
         <p className="-mt-2 rounded-xl border border-zinc-800 bg-black/40 px-4 py-3 text-[12px] leading-relaxed text-zinc-400">
-          Arrastra la barra dorada de cada bloque para moverlo dentro de su zona.
+          Arrastra la barra dorada de cada bloque para moverlo a otro lugar o a
+          otra zona, hacia arriba, abajo o a los lados.
           Con los botones más y menos cambias su ancho, y con el último de la
           barra eliges entre mostrar solo el resumen o todo el detalle.
         </p>
@@ -811,7 +865,10 @@ export default function TableroPersonalizable({
                   className={`grid grid-cols-1 md:grid-cols-12 ${gapDelGrupo(grupo)}`}
                 >
                   {grupo.visibles.map((bloque) => {
-                    const base = anchoPorDefecto(grupo, bloque);
+                    const base = anchoPorDefecto(
+                      grupoOriginal.get(bloque.id) ?? grupo,
+                      bloque,
+                    );
                     return (
                       <BloqueArrastrable
                         key={bloque.id}

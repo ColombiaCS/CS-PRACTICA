@@ -8,9 +8,19 @@ describe('ServicesService transport settlement', () => {
     findOne: jest.fn(),
     findOneBy: jest.fn(),
   };
+  // `.update().set().where().returning().execute()` del contador de intentos
+  // del reparto: el primer intento sin chofer es el que avisa al jefe.
+  const contador: Record<string, jest.Mock> = {};
+  for (const metodo of ['update', 'set', 'where', 'returning']) {
+    contador[metodo] = jest.fn(() => contador);
+  }
+  contador.execute = jest.fn(() =>
+    Promise.resolve({ raw: [{ reparto_reintentos: 1 }] }),
+  );
   const viajesRepository = {
     update: jest.fn(),
     findOne: jest.fn(),
+    createQueryBuilder: jest.fn(() => contador),
   };
   const usuariosRepository = { findOneBy: jest.fn() };
   const conversationsRepository = {
@@ -209,6 +219,92 @@ describe('ServicesService transport settlement', () => {
     );
     expect(serviciosRepository.update).not.toHaveBeenCalled();
     expect(receiptSpy).toHaveBeenCalledWith('service');
+  });
+
+  describe('correccion de una tarifa ya confirmada', () => {
+    const tripConfirmado = () => ({
+      id: 'trip',
+      tipo: 'ida',
+      estado: 'finalizado',
+      servicioId: 'service',
+      proveedorTransporte: 'uber',
+      tarifa: 100,
+      fareConfirmedAt: new Date('2026-12-01T10:00:00Z'),
+      servicio: {
+        jefeId: 'boss',
+        estado: 'finalizado',
+        empleada: { usuario: {} },
+      },
+    });
+
+    it('exige motivo de al menos 10 caracteres y no toca nada sin el', async () => {
+      viajesRepository.findOne.mockResolvedValue(tripConfirmado());
+      usuariosRepository.findOneBy.mockResolvedValue({
+        id: 'boss',
+        rol: 'jefe',
+      });
+
+      await expect(
+        service.confirmUberFare('trip', 'boss', 150, 'corto'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(viajesRepository.update).not.toHaveBeenCalled();
+      expect(liquidationSync.syncOfficeRecord).not.toHaveBeenCalled();
+    });
+
+    it('con el efectivo ya saldado corrige por la sincronizacion y deja asiento', async () => {
+      viajesRepository.findOne.mockResolvedValue(tripConfirmado());
+      usuariosRepository.findOneBy.mockResolvedValue({
+        id: 'boss',
+        rol: 'jefe',
+      });
+      serviciosRepository.findOneBy.mockResolvedValue({});
+      const tripRepo = { update: jest.fn().mockResolvedValue(undefined) };
+      const auditoria = {
+        create: jest.fn((v) => v),
+        save: jest.fn().mockResolvedValue(undefined),
+      };
+      const manager = {
+        getRepository: jest.fn((entidad: { name: string }) =>
+          entidad.name === 'Viajes' ? tripRepo : auditoria,
+        ),
+      };
+      (viajesRepository as any).manager = {
+        transaction: (fn: (m: unknown) => unknown) => fn(manager),
+      };
+
+      await service.confirmUberFare(
+        'trip',
+        'boss',
+        150,
+        'El conductor cobro peaje no registrado',
+      );
+
+      expect(tripRepo.update).toHaveBeenCalledWith(
+        'trip',
+        expect.objectContaining({ tarifa: 150 }),
+      );
+      expect(auditoria.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'uber_fare_corrected',
+          reason: 'El conductor cobro peaje no registrado',
+          result: { tarifa: 150, diferencia: 50 },
+        }),
+      );
+      expect(liquidationSync.syncOfficeRecord).toHaveBeenCalledWith('service');
+    });
+
+    it('repetir la misma tarifa no es una correccion y no pide motivo', async () => {
+      viajesRepository.findOne.mockResolvedValue(tripConfirmado());
+      usuariosRepository.findOneBy.mockResolvedValue({
+        id: 'boss',
+        rol: 'jefe',
+      });
+      serviciosRepository.findOneBy.mockResolvedValue({});
+
+      await expect(
+        service.confirmUberFare('trip', 'boss', 100),
+      ).resolves.toBeDefined();
+    });
   });
 
   it('impide que otra empleada actualice el estado del Uber', async () => {
@@ -747,6 +843,46 @@ describe('ServicesService transport settlement', () => {
     );
   });
 
+  it('al pasar a Uber un viaje ofertado libera la tarjeta del chofer que la tenia', async () => {
+    const trip = {
+      id: 'trip',
+      servicioId: 'service',
+      tipo: 'ida',
+      estado: 'notificado',
+      proveedorTransporte: 'interno',
+      choferId: 'chofer-1',
+      ofertaExpiraEn: new Date(),
+      choferesNotificados: ['chofer-1'],
+    };
+    const manager = {
+      findOne: jest.fn().mockResolvedValue(trip),
+      findOneBy: jest
+        .fn()
+        .mockResolvedValueOnce({ id: 'service', jefeId: 'boss' })
+        .mockResolvedValueOnce({ id: 'boss', rol: 'jefe' }),
+      save: jest.fn().mockImplementation((_entity, value) => value),
+      update: jest.fn(),
+    };
+    (serviciosRepository as any).manager = {
+      transaction: jest.fn((callback) => callback(manager)),
+    };
+    serviciosRepository.findOne.mockResolvedValue({
+      id: 'service',
+      jefeId: 'boss',
+      empleada: { usuario: {} },
+      jefe: {},
+    });
+    (realtime as any).emitToDriver = jest.fn();
+
+    const result = await service.changeTripTransport('trip', 'boss', 'uber');
+
+    expect(result.trip.ofertaExpiraEn).toBeNull();
+    expect((realtime as any).emitToDriver).toHaveBeenCalledWith('chofer-1', {
+      type: 'trip_offer_released',
+      data: { tripId: 'trip' },
+    });
+  });
+
   it('impide cambiar el transporte cuando el viaje está en curso', async () => {
     const manager = {
       findOne: jest.fn().mockResolvedValue({
@@ -873,7 +1009,11 @@ describe('ServicesService transport settlement', () => {
       servicio: {
         id: 'service',
         jefeId: 'boss',
-        empleada: { ubicacionLat: null, ubicacionLng: null },
+        empleada: {
+          usuarioId: 'employee-user',
+          ubicacionLat: null,
+          ubicacionLng: null,
+        },
       },
       passengers: [],
     });
@@ -886,10 +1026,83 @@ describe('ServicesService transport settlement', () => {
       expect.objectContaining({
         type: 'no_drivers_available',
         data: expect.objectContaining({
-          motivo: expect.stringContaining('ubicación de la empleada'),
+          motivo: expect.stringContaining('ubicación de la modelo'),
         }),
       }),
     );
+    // El viaje no se queda parado: el intento queda registrado para el barrido.
+    expect(contador.execute).toHaveBeenCalled();
+    // Y se le pide a la modelo que comparta su ubicacion, una vez por viaje.
+    expect(
+      (service as any).notificationsService.notificar,
+    ).toHaveBeenCalledWith(
+      'employee-user',
+      expect.objectContaining({
+        dedupeKey: 'employee:compartir_ubicacion:trip',
+        url: '/empleada/portal',
+      }),
+    );
+  });
+
+  it('no reparte con una ubicacion de la modelo de hace mas de 15 minutos: espera y avisa', async () => {
+    viajesRepository.findOne.mockResolvedValue({
+      id: 'trip',
+      tipo: 'ida',
+      estado: 'notificado',
+      choferesNotificados: [],
+      servicio: {
+        id: 'service',
+        jefeId: 'boss',
+        empleada: {
+          usuarioId: 'employee-user',
+          ubicacionLat: 20.59,
+          ubicacionLng: -100.39,
+          ultimaUbicacionAt: new Date(Date.now() - 20 * 60_000),
+        },
+      },
+      passengers: [],
+    });
+    const reclamar = jest.spyOn(service as any, 'reclamarOferta');
+
+    await service.dispatchViaje('trip');
+
+    expect(reclamar).not.toHaveBeenCalled();
+    expect(contador.execute).toHaveBeenCalled();
+    expect(realtime.emitToBoss).toHaveBeenCalledWith(
+      'boss',
+      expect.objectContaining({
+        data: expect.objectContaining({
+          motivo: expect.stringContaining('hace más de 15 minutos'),
+        }),
+      }),
+    );
+    reclamar.mockRestore();
+  });
+
+  it('una ubicacion de la modelo sin marca de tiempo cuenta como vieja', async () => {
+    viajesRepository.findOne.mockResolvedValue({
+      id: 'trip',
+      tipo: 'ida',
+      estado: 'notificado',
+      choferesNotificados: [],
+      servicio: {
+        id: 'service',
+        jefeId: 'boss',
+        empleada: {
+          usuarioId: 'employee-user',
+          ubicacionLat: 20.59,
+          ubicacionLng: -100.39,
+          ultimaUbicacionAt: null,
+        },
+      },
+      passengers: [],
+    });
+    const reclamar = jest.spyOn(service as any, 'reclamarOferta');
+
+    await service.dispatchViaje('trip');
+
+    expect(reclamar).not.toHaveBeenCalled();
+    reclamar.mockRestore();
   });
 
   it('avisa al jefe cuando falta la ubicación del cliente para despachar el viaje de regreso', async () => {

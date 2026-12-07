@@ -18,7 +18,13 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Usuarios } from '../users/entities/user.entity';
 import { CreateLiquidationRecordDto } from './dto/create-liquidation-record.dto';
-import { CreateDebtDto, CreateDebtPaymentDto } from './dto/debt.dto';
+import {
+  CreateDebtDto,
+  CreateDebtPaymentDto,
+  UpdateDebtDto,
+} from './dto/debt.dto';
+import { CreateAdjustmentDto } from './dto/adjustment.dto';
+import { AdminServiceReasonDto } from '../services/dto/admin-service-control.dto';
 import {
   ConfirmWeeklySettlementDto,
   LiquidationPeriodQueryDto,
@@ -225,9 +231,36 @@ export class LiquidationsController {
   deleteDebt(
     @Param('employeeId', new ParseUUIDPipe()) employeeId: string,
     @Param('debtId', new ParseUUIDPipe()) debtId: string,
+    @Body() dto: AdminServiceReasonDto,
     @GetUser() actor: Usuarios,
   ) {
-    return this.service.deleteDebt(employeeId, debtId, actor);
+    return this.service.deleteDebt(employeeId, debtId, dto.reason, actor);
+  }
+
+  /** Corrige importe o descripcion de una deuda, con motivo. Solo admin. */
+  @Patch('employees/:employeeId/debts/:debtId')
+  @Roles('admin')
+  updateDebt(
+    @Param('employeeId', new ParseUUIDPipe()) employeeId: string,
+    @Param('debtId', new ParseUUIDPipe()) debtId: string,
+    @Body() dto: UpdateDebtDto,
+    @GetUser() actor: Usuarios,
+  ) {
+    return this.service.updateDebt(employeeId, debtId, dto, actor);
+  }
+
+  /**
+   * Ajuste manual con signo sobre el corte de la modelo. Entra en la primera
+   * semana abierta; nunca reescribe una semana ya liquidada.
+   */
+  @Post('employees/:employeeId/adjustments')
+  @Roles('admin')
+  createAdjustment(
+    @Param('employeeId', new ParseUUIDPipe()) employeeId: string,
+    @Body() dto: CreateAdjustmentDto,
+    @GetUser() actor: Usuarios,
+  ) {
+    return this.service.createAdjustment(employeeId, dto, actor);
   }
 
   @Post('employees/:employeeId/debts/:debtId/payments')
@@ -248,8 +281,15 @@ export class LiquidationsController {
     @Param('employeeId', new ParseUUIDPipe()) employeeId: string,
     @Param('debtId', new ParseUUIDPipe()) debtId: string,
     @Param('paymentId', new ParseUUIDPipe()) paymentId: string,
+    @Body() dto: AdminServiceReasonDto,
     @GetUser() actor: Usuarios,
   ) {
-    return this.service.deletePayment(employeeId, debtId, paymentId, actor);
+    return this.service.deletePayment(
+      employeeId,
+      debtId,
+      paymentId,
+      dto.reason,
+      actor,
+    );
   }
 }

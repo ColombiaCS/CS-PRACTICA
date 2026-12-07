@@ -151,3 +151,108 @@ describe('LocationsService', () => {
     );
   });
 });
+
+describe('LocationsService.registrarEmpleadaPorTelegram', () => {
+  function armar() {
+    const emitToJefes = jest.fn();
+    const actualizarEmpleada = jest.fn().mockResolvedValue(undefined);
+    const empleadaId = { actual: 'empleada-1' };
+    const service = Object.create(
+      LocationsService.prototype,
+    ) as LocationsService;
+    Object.assign(service, {
+      logger: { error: jest.fn(), warn: jest.fn(), log: jest.fn() },
+      ultimas: new Map(),
+      choferes: { findOne: jest.fn(), update: jest.fn() },
+      empleadas: {
+        findOne: jest.fn().mockImplementation(() =>
+          Promise.resolve({
+            id: empleadaId.actual,
+            nombreArtistico: 'Ana',
+          }),
+        ),
+        update: actualizarEmpleada,
+      },
+      realtime: { emitToJefes },
+    });
+    return { service, emitToJefes, actualizarEmpleada, empleadaId };
+  }
+
+  it('guarda por la misma ruta que el portal y publica en el mapa del jefe', async () => {
+    const { service, emitToJefes, actualizarEmpleada } = armar();
+
+    const resultado = await service.registrarEmpleadaPorTelegram(
+      'empleada-1',
+      20.59,
+      -100.39,
+      '777',
+    );
+
+    expect(resultado).toEqual({ guardada: true });
+    expect(actualizarEmpleada).toHaveBeenCalledWith(
+      'empleada-1',
+      expect.objectContaining({
+        ubicacionLat: 20.59,
+        ubicacionLng: -100.39,
+        ultimaUbicacionAt: expect.any(Date),
+      }),
+    );
+    expect(emitToJefes).toHaveBeenCalledWith({
+      type: 'EMPLOYEE_LOCATION_UPDATE',
+      empleadaId: 'empleada-1',
+      lat: 20.59,
+      lng: -100.39,
+    });
+  });
+
+  it('respeta la espera de un minuto con el telefono quieto', async () => {
+    const { service, actualizarEmpleada } = armar();
+
+    await service.registrarEmpleadaPorTelegram(
+      'empleada-1',
+      20.59,
+      -100.39,
+      '777',
+    );
+    const segunda = await service.registrarEmpleadaPorTelegram(
+      'empleada-1',
+      20.59,
+      -100.39,
+      '777',
+    );
+
+    expect(segunda).toEqual({ guardada: false });
+    expect(actualizarEmpleada).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el chat pasa a otra modelo, la posicion no se escribe a la anterior', async () => {
+    const { service, actualizarEmpleada, empleadaId } = armar();
+
+    await service.registrarEmpleadaPorTelegram(
+      'empleada-1',
+      20.59,
+      -100.39,
+      '777',
+    );
+    empleadaId.actual = 'empleada-2';
+    await service.registrarEmpleadaPorTelegram(
+      'empleada-2',
+      20.6,
+      -100.4,
+      '777',
+    );
+
+    expect(actualizarEmpleada).toHaveBeenLastCalledWith(
+      'empleada-2',
+      expect.anything(),
+    );
+  });
+
+  it('rechaza coordenadas fuera de rango', async () => {
+    const { service } = armar();
+
+    await expect(
+      service.registrarEmpleadaPorTelegram('empleada-1', 95, 0, '777'),
+    ).rejects.toThrow(BadRequestException);
+  });
+});

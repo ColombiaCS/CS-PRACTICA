@@ -98,9 +98,9 @@ describe('Alcance del auditor en liquidaciones', () => {
     await expect(
       servicio.confirmWeeklySettlement(query, AUDITOR),
     ).rejects.toThrow(ForbiddenException);
-    await expect(servicio.undoWeeklySettlement(query, AUDITOR)).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      servicio.undoWeeklySettlement(query, AUDITOR, 'Motivo de la prueba'),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('crear deuda y abonar lanzan Forbidden para el auditor', async () => {

@@ -97,6 +97,7 @@ describe('AdminServiceLifecycleService', () => {
       operational as any,
       realtime as any,
       notifications as any,
+      { syncOfficeRecord: jest.fn().mockResolvedValue(null) } as any,
     );
     return {
       service,

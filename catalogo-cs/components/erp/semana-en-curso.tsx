@@ -2,7 +2,12 @@ import Link from "next/link";
 
 import IngresoPorDiaChart from "@/components/erp/ingreso-por-dia-chart";
 
-import { Panel, StatusBadge } from "@/components/erp/primitives";
+import {
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+  Panel,
+  StatusBadge,
+} from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
 import {
   descripcionDeAtencion,
@@ -443,7 +448,7 @@ export function bloquesDeSemanaEnCurso({
               {atender.map((persona) => (
                 <li
                   key={persona.employeeId}
-                  className="flex items-center justify-between gap-3 border-t border-zinc-800/55 py-3 first:border-t-0 first:pt-0"
+                  className={`-mx-2 flex items-center justify-between gap-3 rounded-lg border-t border-zinc-800/55 px-2 py-3 first:border-t-0 ${FILA_CLICABLE}`}
                 >
                   <div className="min-w-0">
                     <p className="truncate text-[13px] font-semibold text-zinc-100">
@@ -469,7 +474,7 @@ export function bloquesDeSemanaEnCurso({
                         startDate,
                         endDate,
                       )}
-                      className="rounded-lg border border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-300 transition-colors hover:border-[#C5A55A]/50 hover:text-[#C5A55A]"
+                      className={`rounded-lg border border-zinc-800 px-2.5 py-1.5 text-[11px] text-zinc-300 transition-colors hover:border-[#C5A55A]/50 hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
                     >
                       Abrir
                     </Link>

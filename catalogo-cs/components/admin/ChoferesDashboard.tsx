@@ -20,7 +20,13 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import InputField from "../ui/InputField";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
+import Link from "next/link";
 import ReliabilityRating from "../ui/ReliabilityRating";
+import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+} from "@/components/erp/primitives";
 import EvaluationHistorySheet from "./evaluations/evaluation-history-sheet";
 
 interface Chofer {
@@ -458,10 +464,15 @@ export default function ChoferesDashboard({
             </thead>
             <tbody>
               {filtered.map((chofer) => (
-                <tr key={chofer.id} className="border-b border-zinc-800/40 hover:bg-zinc-900/10 transition-colors">
+                <tr key={chofer.id} className={`border-b border-zinc-800/40 ${FILA_CLICABLE}`}>
                   <td className="px-6 py-4 text-base font-semibold text-white">
                     <div className="flex items-center gap-2">
-                      <span>{chofer.nombre}</span>
+                      <Link
+                        href={`/admin/drivers/${chofer.id}`}
+                        className={`hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
+                      >
+                        {chofer.nombre}
+                      </Link>
                       {fueraDeJornada.has(chofer.usuarioId) && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-400">
                           Fuera de jornada
@@ -482,10 +493,12 @@ export default function ChoferesDashboard({
                     {chofer.email}
                   </td>
                   <td className="px-6 py-4">
-                    <InterruptorDisponible
-                      chofer={chofer}
-                      onCambio={cambiarDisponibilidad}
-                    />
+                    <div className={`${CONTROL_INTERNO} w-fit`}>
+                      <InterruptorDisponible
+                        chofer={chofer}
+                        onCambio={cambiarDisponibilidad}
+                      />
+                    </div>
                   </td>
                   <td className="px-6 py-4">
                     <ReliabilityRating score={chofer.trustScore} compact />
@@ -499,7 +512,7 @@ export default function ChoferesDashboard({
                   <td className="px-6 py-4 text-right space-x-4">
                     <button
                       onClick={() => openEditModal(chofer)}
-                      className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors"
+                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors`}
                     >
                       Editar
                     </button>
@@ -510,19 +523,21 @@ export default function ChoferesDashboard({
                           name: chofer.nombre,
                         })
                       }
-                      className="text-[10px] font-bold tracking-widest text-[#C5A55A] uppercase hover:text-white transition-colors"
+                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-[#C5A55A] uppercase hover:text-white transition-colors`}
                     >
                       Exámenes
                     </button>
                     {chofer.usuarioId ? (
-                      <RestablecerContrasena
-                        usuarioId={chofer.usuarioId}
-                        nombre={chofer.nombre}
-                      />
+                      <span className={CONTROL_INTERNO}>
+                        <RestablecerContrasena
+                          usuarioId={chofer.usuarioId}
+                          nombre={chofer.nombre}
+                        />
+                      </span>
                     ) : null}
                     <button
                       onClick={() => setConfirmDelete(chofer)}
-                      className="text-[10px] font-bold tracking-widest text-zinc-500 uppercase hover:text-red-400 transition-colors"
+                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-500 uppercase hover:text-red-400 transition-colors`}
                     >
                       Eliminar
                     </button>

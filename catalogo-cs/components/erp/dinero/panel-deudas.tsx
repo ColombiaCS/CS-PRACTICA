@@ -5,9 +5,11 @@ import { toast } from "sonner";
 import { esFallo } from "@/lib/fallo-de-accion";
 
 import { Panel, StatusBadge } from "@/components/erp/primitives";
+import ConfirmarConMotivo from "@/components/erp/confirmar-con-motivo";
 import { formatCurrency, formatDate } from "@/lib/calculations";
 import {
   abonarDeuda,
+  corregirDeuda,
   crearDeuda,
   deshacerAbono,
   deshacerDeuda,
@@ -40,6 +42,11 @@ export default function PanelDeudas({
   const [abonos, setAbonos] = useState<Record<string, string>>({});
   const [abierta, setAbierta] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState<string | null>(null);
+  // Abono cuyo borrado espera motivo, y deuda que se esta corrigiendo.
+  const [quitandoAbono, setQuitandoAbono] = useState<string | null>(null);
+  const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
+  const [nuevoMonto, setNuevoMonto] = useState("");
+  const [nuevoConcepto, setNuevoConcepto] = useState("");
 
   const total = useMemo(
     () => deudas.reduce((suma, deuda) => suma + deuda.remainingAmount, 0),
@@ -97,10 +104,10 @@ export default function PanelDeudas({
     });
   }
 
-  function quitarDeuda(debtId: string) {
+  function quitarDeuda(debtId: string, motivo: string) {
     iniciar(async () => {
       try {
-        const resultado = await deshacerDeuda(employeeId, debtId);
+        const resultado = await deshacerDeuda(employeeId, debtId, motivo);
         if (esFallo(resultado)) {
           toast.error(resultado.falloDeAccion);
           return;
@@ -115,18 +122,67 @@ export default function PanelDeudas({
     });
   }
 
-  function quitarAbono(debtId: string, paymentId: string) {
+  function quitarAbono(debtId: string, paymentId: string, motivo: string) {
     iniciar(async () => {
       try {
-        const resultado = await deshacerAbono(employeeId, debtId, paymentId);
+        const resultado = await deshacerAbono(
+          employeeId,
+          debtId,
+          paymentId,
+          motivo,
+        );
         if (esFallo(resultado)) {
           toast.error(resultado.falloDeAccion);
           return;
         }
+        setQuitandoAbono(null);
         toast.success("Abono deshecho");
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : "No se pudo deshacer",
+        );
+      }
+    });
+  }
+
+  function empezarCorreccion(deuda: LiquidationDebt) {
+    setCorrigiendo(deuda.id);
+    setNuevoMonto(String(deuda.amount));
+    setNuevoConcepto(deuda.description);
+  }
+
+  function corregir(deuda: LiquidationDebt, motivo: string) {
+    const cantidad = Number(nuevoMonto);
+    if (!Number.isFinite(cantidad) || cantidad <= 0) {
+      toast.error("Escribe un monto válido");
+      return;
+    }
+    const cambios: { amount?: number; description?: string } = {};
+    if (cantidad !== deuda.amount) cambios.amount = cantidad;
+    if (nuevoConcepto.trim() && nuevoConcepto.trim() !== deuda.description) {
+      cambios.description = nuevoConcepto.trim();
+    }
+    if (!Object.keys(cambios).length) {
+      toast.error("No cambiaste ni el monto ni el concepto");
+      return;
+    }
+    iniciar(async () => {
+      try {
+        const resultado = await corregirDeuda(
+          employeeId,
+          deuda.id,
+          cambios,
+          motivo,
+        );
+        if (esFallo(resultado)) {
+          toast.error(resultado.falloDeAccion);
+          return;
+        }
+        setCorrigiendo(null);
+        toast.success("Deuda corregida");
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "No se pudo corregir",
         );
       }
     });
@@ -242,43 +298,85 @@ export default function PanelDeudas({
                       Abonar
                     </button>
 
-                    {confirmando === deuda.id ? (
-                      <span className="flex items-center gap-2">
+                    {confirmando === deuda.id ||
+                    corrigiendo === deuda.id ? null : (
+                      <>
                         <button
                           type="button"
-                          onClick={() => quitarDeuda(deuda.id)}
-                          disabled={pendiente}
-                          aria-busy={pendiente}
-                          className="text-[12px] font-semibold text-red-400 disabled:opacity-40"
+                          onClick={() => empezarCorreccion(deuda)}
+                          disabled={!esAdmin}
+                          className="text-[12px] text-zinc-400 underline decoration-[#C5A55A]/40 underline-offset-4 hover:text-[#C5A55A] disabled:cursor-not-allowed disabled:opacity-40"
                         >
-                          Confirmar borrado
+                          Corregir importe o concepto
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmando(null)}
-                          className="text-[12px] text-zinc-500 hover:text-zinc-300"
+                          onClick={() => setConfirmando(deuda.id)}
+                          disabled={!esAdmin}
+                          className="text-[12px] text-zinc-400 underline decoration-zinc-700 underline-offset-4 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
                         >
-                          Cancelar
+                          Deshacer la deuda entera
                         </button>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmando(deuda.id)}
-                        disabled={!esAdmin}
-                        className="text-[12px] text-zinc-400 underline decoration-zinc-700 underline-offset-4 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        Deshacer la deuda entera
-                      </button>
+                      </>
                     )}
                   </div>
                   )}
+
+                  {!soloLectura && confirmando === deuda.id ? (
+                    <div className="mt-3">
+                      <ConfirmarConMotivo
+                        pregunta="¿Por qué se deshace esta deuda?"
+                        etiquetaConfirmar="Confirmar borrado"
+                        pendiente={pendiente}
+                        onConfirmar={(motivo) => quitarDeuda(deuda.id, motivo)}
+                        onCancelar={() => setConfirmando(null)}
+                      />
+                    </div>
+                  ) : null}
+
+                  {!soloLectura && corrigiendo === deuda.id ? (
+                    <div className="mt-3 flex flex-col gap-3">
+                      <div className="flex flex-wrap items-end gap-2">
+                        <label className="flex flex-col gap-1">
+                          <span className="text-[11px] uppercase tracking-[0.08em] text-zinc-500">
+                            Importe (no menos de lo abonado)
+                          </span>
+                          <input
+                            value={nuevoMonto}
+                            onChange={(evento) => setNuevoMonto(evento.target.value)}
+                            inputMode="decimal"
+                            className="w-40 rounded-lg border border-zinc-800 bg-black/60 px-3 py-2 text-[13px] tabular-nums text-zinc-100 outline-none focus:border-[#C5A55A]/50"
+                          />
+                        </label>
+                        <label className="flex min-w-[10rem] flex-1 flex-col gap-1">
+                          <span className="text-[11px] uppercase tracking-[0.08em] text-zinc-500">
+                            Concepto
+                          </span>
+                          <input
+                            value={nuevoConcepto}
+                            onChange={(evento) =>
+                              setNuevoConcepto(evento.target.value)
+                            }
+                            className="w-full rounded-lg border border-zinc-800 bg-black/60 px-3 py-2 text-[13px] text-zinc-100 outline-none focus:border-[#C5A55A]/50"
+                          />
+                        </label>
+                      </div>
+                      <ConfirmarConMotivo
+                        pregunta="¿Por qué se corrige esta deuda?"
+                        etiquetaConfirmar="Guardar corrección"
+                        tono="dorado"
+                        pendiente={pendiente}
+                        onConfirmar={(motivo) => corregir(deuda, motivo)}
+                        onCancelar={() => setCorrigiendo(null)}
+                      />
+                    </div>
+                  ) : null}
 
                   <ul className="mt-4 flex flex-col gap-2">
                     {deuda.payments.map((pago) => (
                       <li
                         key={pago.id}
-                        className="flex items-center justify-between gap-3 text-[12px]"
+                        className="flex flex-wrap items-center justify-between gap-3 text-[12px]"
                       >
                         <span className="text-zinc-400">
                           {formatDate(pago.createdAt)}
@@ -289,17 +387,36 @@ export default function PanelDeudas({
                             {formatCurrency(pago.amount)}
                           </span>
                           {soloLectura ? null : (
+                          pago.settlementId ? (
+                            <span className="text-[11px] text-zinc-600">
+                              Se deshace con la liquidación
+                            </span>
+                          ) : (
                           <button
                             type="button"
-                            onClick={() => quitarAbono(deuda.id, pago.id)}
+                            onClick={() => setQuitandoAbono(pago.id)}
                             disabled={pendiente || !esAdmin}
                             aria-busy={pendiente}
                             className="text-zinc-500 underline decoration-zinc-700 underline-offset-4 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             Deshacer
                           </button>
+                          )
                           )}
                         </span>
+                        {!soloLectura && quitandoAbono === pago.id ? (
+                          <div className="basis-full">
+                            <ConfirmarConMotivo
+                              pregunta="¿Por qué se deshace este abono?"
+                              etiquetaConfirmar="Deshacer abono"
+                              pendiente={pendiente}
+                              onConfirmar={(motivo) =>
+                                quitarAbono(deuda.id, pago.id, motivo)
+                              }
+                              onCancelar={() => setQuitandoAbono(null)}
+                            />
+                          </div>
+                        ) : null}
                       </li>
                     ))}
 

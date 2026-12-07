@@ -67,6 +67,7 @@ describe('Alta de personal con cambio de contraseña obligatorio', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
     await service.create({
       email: 'modelo@x.com',

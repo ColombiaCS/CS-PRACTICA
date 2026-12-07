@@ -313,11 +313,15 @@ export async function changeTripTransportAction(
   }
 }
 
-export async function confirmUberFareAction(tripId: string, amount: number) {
+export async function confirmUberFareAction(
+  tripId: string,
+  amount: number,
+  motivo?: string,
+) {
   try {
     await apiFetch(`/services/trips/${tripId}/uber-fare`, {
       method: "POST",
-      body: JSON.stringify({ amount }),
+      body: JSON.stringify({ amount, motivo }),
     });
     revalidateAdminViews();
     return { success: true };
@@ -462,24 +466,35 @@ export async function createManualServiceAction(payload: any) {
 }
 
 /**
- * Corrige a mano el estado de un viaje.
+ * Corrige a mano un viaje: su estado, lo que se le paga al chofer o la hora en
+ * que termino.
  *
- * Los estados de un viaje solo avanzan y solo los mueve el chofer, asi que un
- * toque equivocado --marcar "ya recogi" antes de tiempo-- no se podia deshacer
- * desde ningun sitio, y el resto del flujo seguia adelante con el dato malo.
- *
- * No admite finalizar ni cancelar: los dos tienen su propio camino, con su
- * costo y su liquidacion. Esto solo arregla un dedazo.
+ * Un viaje abierto puede ir a otro estado abierto o cerrarse; uno ya cerrado
+ * solo pasa entre finalizado y cancelado. Lo que se le pago al chofer en un
+ * corte ya liquidado no se reescribe: el backend anota la diferencia como
+ * ajuste en la semana abierta.
  */
+export type CorreccionDeViaje = {
+  estado?:
+    | "aceptado"
+    | "en_camino"
+    | "llegado"
+    | "en_curso"
+    | "finalizado"
+    | "cancelado";
+  driverPayout?: number;
+  horaFinViaje?: string;
+};
+
 export async function corregirEstadoDeViaje(
   tripId: string,
-  estado: "aceptado" | "en_camino" | "llegado" | "en_curso",
+  cambios: CorreccionDeViaje,
   motivo: string,
 ) {
   try {
     await apiFetch(`/services/trips/${tripId}/corregir-estado`, {
       method: "POST",
-      body: JSON.stringify({ estado, motivo: motivo.trim() }),
+      body: JSON.stringify({ ...cambios, motivo: motivo.trim() }),
     });
     revalidateAdminViews();
     return { success: true };
@@ -489,7 +504,7 @@ export async function corregirEstadoDeViaje(
       error:
         error instanceof Error
           ? error.message
-          : "No se pudo corregir el estado del viaje",
+          : "No se pudo corregir el viaje",
     };
   }
 }

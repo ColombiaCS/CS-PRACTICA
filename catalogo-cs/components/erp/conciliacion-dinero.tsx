@@ -1,5 +1,12 @@
 import BotonResincronizar from "@/components/erp/boton-resincronizar";
-import { Panel, StatusBadge } from "@/components/erp/primitives";
+import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+  Panel,
+  StatusBadge,
+} from "@/components/erp/primitives";
+import Link from "next/link";
 import type { BloqueTablero } from "@/components/erp/tablero-personalizable";
 import { formatCurrency } from "@/lib/calculations";
 import {
@@ -136,8 +143,22 @@ function FilaDeVerificacion({
                 </thead>
                 <tbody className="divide-y divide-zinc-800/80">
                   {verificacion.muestra.map((caso) => (
-                    <tr key={`${caso.referencia}-${caso.detalle}`}>
-                      <td className="px-3 py-2 text-zinc-300">{caso.referencia}</td>
+                    <tr
+                      key={`${caso.referencia}-${caso.detalle}`}
+                      className={caso.servicioId ? FILA_CLICABLE : undefined}
+                    >
+                      <td className="px-3 py-2 text-zinc-300">
+                        {caso.servicioId ? (
+                          <Link
+                            href={`/admin/services/${caso.servicioId}`}
+                            className={ENLACE_ESTIRADO}
+                          >
+                            {caso.referencia}
+                          </Link>
+                        ) : (
+                          caso.referencia
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(caso.esperado)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(caso.real)}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-red-400">
@@ -146,7 +167,9 @@ function FilaDeVerificacion({
                       <td className="px-3 py-2 text-zinc-500">{caso.detalle}</td>
                       <td className="px-3 py-2 text-right">
                         {resincronizable && caso.servicioId ? (
-                          <BotonResincronizar servicioId={caso.servicioId} />
+                          <span className={CONTROL_INTERNO}>
+                            <BotonResincronizar servicioId={caso.servicioId} />
+                          </span>
                         ) : null}
                       </td>
                     </tr>

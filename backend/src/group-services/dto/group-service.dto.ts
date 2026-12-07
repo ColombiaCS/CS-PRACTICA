@@ -14,6 +14,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -144,6 +145,14 @@ export class ReviewReceiptDto {
   @IsString()
   @MaxLength(300)
   reason?: string;
+}
+
+/** Anulacion de un pago grupal aplicado: el motivo queda en la auditoria. */
+export class VoidGroupPaymentDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(2000)
+  reason: string;
 }
 
 export class AddGroupParticipantDto {

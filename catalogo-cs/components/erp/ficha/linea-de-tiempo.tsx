@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { Panel, codigoServicio } from "@/components/erp/primitives";
+import { ENLACE_ESTIRADO, FILA_CLICABLE, Panel, codigoServicio } from "@/components/erp/primitives";
 import { cn } from "@/lib/cn";
 import { formatCurrency } from "@/lib/calculations";
 import type { CategoriaDelEvento, EventoDelHistorial, TonoDelEvento } from "@/lib/types";
@@ -163,7 +163,7 @@ export default function LineaDeTiempo({
                 {dia.eventos.map((e, indice) => (
                   <li
                     key={`${e.at}-${e.titulo}-${indice}`}
-                    className="flex gap-3 px-4 py-2.5 sm:px-5"
+                    className={cn("flex gap-3 px-4 py-2.5 sm:px-5", e.servicioId && FILA_CLICABLE)}
                   >
                     <span className="w-[4.25rem] shrink-0 whitespace-nowrap pt-0.5 text-[11px] tabular-nums text-zinc-500">
                       {hora(e.at)}
@@ -194,7 +194,7 @@ export default function LineaDeTiempo({
                       {e.servicioId ? (
                         <Link
                           href={`/admin/services/${e.servicioId}`}
-                          className="w-fit font-mono text-[11px] text-[#C5A55A]/80 hover:text-[#C5A55A] hover:underline"
+                          className={`w-fit font-mono text-[11px] text-[#C5A55A]/80 hover:text-[#C5A55A] hover:underline ${ENLACE_ESTIRADO}`}
                         >
                           {codigoServicio(e.servicioId)}
                         </Link>

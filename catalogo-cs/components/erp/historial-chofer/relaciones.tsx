@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Panel, StatusBadge } from "@/components/erp/primitives";
+import { ENLACE_ESTIRADO, FILA_CLICABLE, Panel, StatusBadge } from "@/components/erp/primitives";
 import type { DriverHistory } from "@/lib/types";
 
 import { estrellas, fechaCorta } from "@/components/erp/ficha/formato";
@@ -16,9 +16,9 @@ export function ModelosDelChofer({ modelos }: { modelos: DriverHistory["modelos"
       ) : (
         <ul className="flex flex-col">
           {modelos.map((m) => (
-            <li key={m.empleadaId} className="flex flex-col gap-0.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5">
+            <li key={m.empleadaId} className={`flex flex-col gap-0.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5 ${FILA_CLICABLE}`}>
               <div className="flex items-baseline justify-between gap-3">
-                <Link href={`/admin/modelos/${m.empleadaId}`} className="font-semibold text-white hover:text-[#C5A55A]">
+                <Link href={`/admin/modelos/${m.empleadaId}`} className={`font-semibold text-white hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}>
                   {m.nombre}
                 </Link>
                 <span className="text-[13px] tabular-nums text-zinc-300">

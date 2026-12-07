@@ -57,6 +57,7 @@ export default async function ServicioDetallePage({
       expediente={expediente}
       modelos={modelos}
       choferes={choferes}
+      puedeCorregir={user.rol === "admin"}
     />
   );
 }

@@ -23,6 +23,8 @@ import type {
   EmployeeReportSummary,
   EmployeeTolerance,
 } from "@/lib/types";
+import Link from "next/link";
+import { ENLACE_ESTIRADO, FILA_CLICABLE } from "@/components/erp/primitives";
 import PageHeader from "@/components/ui/page-header";
 import { desdeHoraDelNegocio } from "@/lib/locale";
 import ReportDetailSheet from "./report-detail-sheet";
@@ -202,7 +204,7 @@ export default function ReportsDashboard({
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[650px] text-left">
                   <thead className="border-b border-zinc-800 text-[10px] uppercase tracking-wider text-zinc-600"><tr><th className="px-5 py-3">Empleada</th><th className="px-5 py-3">Reportes 90d</th><th className="px-5 py-3">Prórrogas 30d</th><th className="px-5 py-3">Histórico</th><th className="px-5 py-3">Nivel</th></tr></thead>
-                  <tbody>{tolerance.map((item) => { const alerted = item.reportsOverTolerance || item.extensionsOverTolerance; return <tr key={item.employeeId} className="border-b border-zinc-900 text-sm last:border-0"><td className="px-5 py-4 font-medium text-zinc-200">{item.employeeName}</td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.reports90Days)} max={item.reportTolerance} alerted={item.reportsOverTolerance} /></td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.extensions30Days)} max={item.extensionTolerance} alerted={item.extensionsOverTolerance} /></td><td className="px-5 py-4 text-xs text-zinc-500">{item.reportsHistorical} reportes · {item.extensionsHistorical} prórrogas</td><td className="px-5 py-4"><span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${alerted ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"}`}>{alerted ? "Revisar" : "Normal"}</span></td></tr>; })}</tbody>
+                  <tbody>{tolerance.map((item) => { const alerted = item.reportsOverTolerance || item.extensionsOverTolerance; return <tr key={item.employeeId} className={`border-b border-zinc-900 text-sm last:border-0 ${FILA_CLICABLE}`}><td className="px-5 py-4 font-medium text-zinc-200"><Link href={`/admin/modelos/${item.employeeId}`} className={`hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}>{item.employeeName}</Link></td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.reports90Days)} max={item.reportTolerance} alerted={item.reportsOverTolerance} /></td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.extensions30Days)} max={item.extensionTolerance} alerted={item.extensionsOverTolerance} /></td><td className="px-5 py-4 text-xs text-zinc-500">{item.reportsHistorical} reportes · {item.extensionsHistorical} prórrogas</td><td className="px-5 py-4"><span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${alerted ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"}`}>{alerted ? "Revisar" : "Normal"}</span></td></tr>; })}</tbody>
                 </table>
               </div>
             ) : <div className="p-8 text-center text-sm text-zinc-600">No hay métricas de empleadas disponibles.</div>}

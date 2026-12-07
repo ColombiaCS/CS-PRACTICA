@@ -109,4 +109,12 @@ export const ADVISORY_LOCKS = {
   serviceExtensionCheck: 811_023,
   returnTransportReminders: 811_024,
   tripDispatchRetry: 811_025,
+  // Lock de transaccion (`pg_advisory_xact_lock`), no de ciclo: serializa el
+  // reclamo de una oferta de viaje para que dos repartos simultaneos no le
+  // ofrezcan a la vez a dos viajes el mismo chofer.
+  tripOfferClaim: 811_026,
+  // Aviso a la modelo en jornada cuya ubicacion dejo de llegar, y el sondeo de
+  // Telegram del modo local (un getUpdates a la vez entre replicas).
+  telegramUbicacionAviso: 811_027,
+  telegramPolling: 811_028,
 } as const;

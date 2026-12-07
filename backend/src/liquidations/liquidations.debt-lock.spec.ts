@@ -97,6 +97,7 @@ describe('Deudas de liquidacion: bloqueo sin outer join', () => {
       EMPLEADA,
       'deuda-1',
       'a1',
+      'Se borra por una prueba del flujo',
       ADMIN,
     );
 
@@ -112,7 +113,7 @@ describe('Deudas de liquidacion: bloqueo sin outer join', () => {
     deudas.findOne.mockResolvedValue(null);
 
     await expect(
-      servicio.deleteDebt(EMPLEADA, 'nada', ADMIN),
+      servicio.deleteDebt(EMPLEADA, 'nada', 'Se borra por una prueba', ADMIN),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(opcionesDelBloqueo(deudas.findOne)).not.toHaveProperty('relations');
   });

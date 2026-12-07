@@ -986,6 +986,7 @@ function AdminTripCard({
   );
   const [savingExternal, setSavingExternal] = useState(false);
   const [savingFare, setSavingFare] = useState(false);
+  const [fareMotivo, setFareMotivo] = useState("");
   const [changingTransport, setChangingTransport] = useState(false);
 
   const handleSaveFare = async () => {
@@ -998,14 +999,24 @@ function AdminTripCard({
       toast.error("Ingresa una tarifa válida");
       return;
     }
+    const esCorreccion = Number(trip.tarifa) > 0 && amount !== Number(trip.tarifa);
+    if (esCorreccion && fareMotivo.trim().length < 10) {
+      toast.error("Indica el motivo del cambio (mínimo 10 caracteres)");
+      return;
+    }
     setSavingFare(true);
-    const res = await confirmUberFareAction(trip.id, amount);
+    const res = await confirmUberFareAction(
+      trip.id,
+      amount,
+      esCorreccion ? fareMotivo.trim() : undefined,
+    );
     setSavingFare(false);
     if (!res.success) {
       toast.error(res.error || "No se pudo guardar la tarifa");
       return;
     }
     setEditingFare(false);
+    setFareMotivo("");
     toast.success("Tarifa confirmada");
     onRefresh();
   };
@@ -1113,6 +1124,7 @@ function AdminTripCard({
           </div>
           {/* Sección de Tarifa Uber */}
           {editingFare ? (
+            <div className="space-y-2">
             <div className="flex gap-2">
               <input aria-label="Monto Uber"
                 type="number"
@@ -1137,6 +1149,17 @@ function AdminTripCard({
               >
                 ✕
               </button>
+            </div>
+            {Number(trip.tarifa) > 0 && (
+              <input
+                aria-label="Motivo del cambio de tarifa"
+                value={fareMotivo}
+                onChange={(e) => setFareMotivo(e.target.value)}
+                maxLength={500}
+                placeholder="Motivo del cambio (mínimo 10 caracteres)"
+                className="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#C5A55A]"
+              />
+            )}
             </div>
           ) : (
             <div className="flex items-center justify-between text-xs pt-1 border-t border-zinc-900">

@@ -125,4 +125,22 @@ describe('ServicesService rechazarOfertaManual', () => {
     expect(rechazado).toBe(false);
     expect(contar).not.toHaveBeenCalled();
   });
+
+  it('no apaga el temporizador de la oferta de otro chofer', async () => {
+    const apagar = jest.spyOn(service, 'clearDispatchTimeout');
+    viajesRepository.findOne.mockResolvedValue(ofertaDe('chofer-2'));
+
+    await service.rechazarOfertaManual('viaje-1', 'chofer-1');
+
+    expect(apagar).not.toHaveBeenCalled();
+  });
+
+  it('apaga el temporizador cuando la oferta si era suya', async () => {
+    const apagar = jest.spyOn(service, 'clearDispatchTimeout');
+    viajesRepository.findOne.mockResolvedValue(ofertaDe('chofer-1'));
+
+    await service.rechazarOfertaManual('viaje-1', 'chofer-1');
+
+    expect(apagar).toHaveBeenCalledWith('viaje-1');
+  });
 });

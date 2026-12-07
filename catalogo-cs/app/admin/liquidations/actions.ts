@@ -123,20 +123,25 @@ export async function createLiquidationRecord(data: LiquidationRecordInput) {
 export async function updateRecord(
   recordId: string,
   data: Partial<LiquidationRecordInput>,
+  reason: string,
 ) {
   const record = await apiFetch<LiquidationRecord>(`/liquidations/records/${recordId}`, {
     method: "PATCH",
-    body: JSON.stringify(data),
+    body: JSON.stringify({ ...data, reason }),
   });
   revalidatePath("/admin/liquidations");
   revalidarFicha();
   return record;
 }
 
-export async function setCompanyPercentageForRecords(recordIds: string[], companyPercentage: number) {
+export async function setCompanyPercentageForRecords(
+  recordIds: string[],
+  companyPercentage: number,
+  reason: string,
+) {
   await Promise.all(recordIds.map(id => apiFetch(`/liquidations/records/${id}`, {
     method: "PATCH",
-    body: JSON.stringify({ companyPercentage })
+    body: JSON.stringify({ companyPercentage, reason })
   })));
   revalidatePath("/admin/liquidations");
   revalidarFicha();
@@ -162,10 +167,14 @@ export async function createDebt(employeeId: string, data: CreateDebtInput) {
   return debt;
 }
 
-export async function deleteDebt(employeeId: string, debtId: string) {
+export async function deleteDebt(
+  employeeId: string,
+  debtId: string,
+  reason: string,
+) {
   await apiFetch<void>(
     `/liquidations/employees/${employeeId}/debts/${debtId}`,
-    { method: "DELETE" },
+    { method: "DELETE", body: JSON.stringify({ reason }) },
   );
   revalidatePath("/admin/liquidations");
 }
@@ -187,10 +196,11 @@ export async function deleteDebtPayment(
   employeeId: string,
   debtId: string,
   paymentId: string,
+  reason: string,
 ) {
   await apiFetch<void>(
     `/liquidations/employees/${employeeId}/debts/${debtId}/payments/${paymentId}`,
-    { method: "DELETE" },
+    { method: "DELETE", body: JSON.stringify({ reason }) },
   );
   revalidatePath("/admin/liquidations");
 }

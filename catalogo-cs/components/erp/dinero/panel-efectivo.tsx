@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { esFallo } from "@/lib/fallo-de-accion";
 
+import ConfirmarConMotivo from "@/components/erp/confirmar-con-motivo";
 import {
   Empty,
   ErpTable,
@@ -105,10 +106,10 @@ export default function PanelEfectivo({
     });
   }
 
-  function deshacer(paymentId: string) {
+  function deshacer(paymentId: string, motivo: string) {
     iniciar(async () => {
       try {
-        const resultado = await deshacerEfectivo(paymentId, employeeId);
+        const resultado = await deshacerEfectivo(paymentId, employeeId, motivo);
         if (esFallo(resultado)) {
           toast.error(resultado.falloDeAccion);
           return;
@@ -314,24 +315,13 @@ export default function PanelEfectivo({
                         Se deshace con la liquidación
                       </span>
                     ) : confirmando === abono.id ? (
-                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <button
-                          type="button"
-                          onClick={() => deshacer(abono.id)}
-                          disabled={pendiente}
-                          aria-busy={pendiente}
-                          className="text-[12px] font-semibold text-red-400 disabled:opacity-40"
-                        >
-                          Confirmar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmando(null)}
-                          className="text-[12px] text-zinc-500 hover:text-zinc-300"
-                        >
-                          Cancelar
-                        </button>
-                      </span>
+                      <ConfirmarConMotivo
+                        pregunta="¿Por qué se deshace esta entrega?"
+                        etiquetaConfirmar="Deshacer entrega"
+                        pendiente={pendiente}
+                        onConfirmar={(motivo) => deshacer(abono.id, motivo)}
+                        onCancelar={() => setConfirmando(null)}
+                      />
                     ) : (
                       <button
                         type="button"

@@ -439,7 +439,7 @@ export default function DepartamentosDashboard({
                           {modelos.map((m) => (
                             <Link
                               key={m.id}
-                              href="/admin/modelos"
+                              href={`/admin/modelos/${m.id}`}
                               className="inline-flex items-center gap-1 rounded-lg bg-purple-950/40 border border-purple-500/30 px-2 py-0.5 text-[10px] font-semibold text-purple-300 hover:bg-purple-900/60 transition-colors"
                             >
                               <span className="h-1.5 w-1.5 rounded-full bg-purple-400" />

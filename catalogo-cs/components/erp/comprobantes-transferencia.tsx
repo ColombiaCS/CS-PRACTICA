@@ -9,6 +9,8 @@ import { ExternalLink, X } from "lucide-react";
 
 import {
   codigoServicio,
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
   Panel,
   StatusBadge,
   type BadgeTone,
@@ -119,11 +121,11 @@ export default function ComprobantesTransferencia({
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
           {comprobantes.map((comprobante) => (
-            <div key={comprobante.id} className="flex flex-col gap-2">
+            <div key={comprobante.id} className="relative flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => setAmpliado(comprobante)}
-                className="group relative aspect-3/4 overflow-hidden rounded-xl border border-zinc-800 bg-black transition-colors hover:border-[#C5A55A]/50"
+                className={`${CONTROL_INTERNO} group aspect-3/4 overflow-hidden rounded-xl border border-zinc-800 bg-black transition-colors hover:border-[#C5A55A]/50`}
                 title="Ver el comprobante en grande"
               >
                 <Image
@@ -159,7 +161,7 @@ export default function ComprobantesTransferencia({
                 {mostrarServicio && comprobante.servicioId ? (
                   <Link
                     href={`/admin/services/${comprobante.servicioId}`}
-                    className="w-fit text-[11px] font-semibold text-[#C5A55A] hover:underline"
+                    className={`w-fit text-[11px] font-semibold text-[#C5A55A] hover:underline ${ENLACE_ESTIRADO}`}
                   >
                     {codigoServicio(comprobante.servicioId)}
                   </Link>

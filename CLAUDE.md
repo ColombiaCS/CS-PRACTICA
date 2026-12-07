@@ -129,6 +129,17 @@ Toda aritmética de importes pasa por `backend/src/common/money.ts` (`toCents`,
 `fromCents`, `sumMoney`, `multiplyMoney`): se opera en centavos enteros y solo
 se vuelve a unidades al presentar o guardar.
 
+### Telegram solo para ubicacion
+
+Telegram ya no es un canal del sistema: lo unico que queda vive en
+`backend/src/telegram-ubicacion/` y sirve para que las modelos compartan su
+ubicacion en tiempo real (tabla `vinculos_telegram`). Es opcional
+(`TELEGRAM_MODO=desactivado` por defecto) y ningun otro modulo puede depender de
+el. La posicion entra por `LocationsService.registrarEmpleadaPorTelegram`, la
+misma ruta que la del portal, y `empleadas.ultima_ubicacion_at` sigue siendo la
+unica marca que lee el reparto. Un `UPDATE ... RETURNING` lanzado con
+`dataSource.query` devuelve `[filas, cantidad]`: usa `filasDeEscritura`.
+
 ### Autenticación
 
 Reglas completas y no negociables en `catalogo-cs/rules.md`. Lo esencial:

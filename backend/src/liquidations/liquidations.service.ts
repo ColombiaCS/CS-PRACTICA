@@ -16,7 +16,12 @@ import {
 } from 'typeorm';
 import { Usuarios } from '../users/entities/user.entity';
 import { CreateLiquidationRecordDto } from './dto/create-liquidation-record.dto';
-import { CreateDebtDto, CreateDebtPaymentDto } from './dto/debt.dto';
+import {
+  CreateDebtDto,
+  CreateDebtPaymentDto,
+  UpdateDebtDto,
+} from './dto/debt.dto';
+import { CreateAdjustmentDto } from './dto/adjustment.dto';
 import {
   ConfirmWeeklySettlementDto,
   LiquidationPeriodQueryDto,
@@ -31,6 +36,7 @@ import {
   registrosDeOficina,
   calculateOfficialCut,
   DEFAULT_CARD_EXTRA_COMMISSION,
+  esAjuste,
   type CardExtraCommissionPolicy,
 } from './liquidation-calculator';
 import { efectivoPorEntregar } from './cuenta-de-dinero';
@@ -52,6 +58,9 @@ import {
   veTodoElDinero,
 } from './alcance';
 import { SettlementsService } from '../transport-operations/settlements.service';
+import { asentar } from './asiento';
+import { calcularAjuste, lugarDeAjuste, registroEfectivo } from './ajustes';
+import { primerMomentoAbierto, semanaCerrada } from './semana-abierta';
 
 @Injectable()
 export class LiquidationsService {
@@ -566,7 +575,7 @@ export class LiquidationsService {
   async undoWeeklySettlement(
     query: LiquidationPeriodQueryDto,
     actor: Usuarios,
-    reason?: string,
+    reason: string,
   ) {
     if (!query.employeeId)
       throw new BadRequestException('employeeId es obligatorio');
@@ -613,7 +622,7 @@ export class LiquidationsService {
             manager,
             compensacion.id,
             actor,
-            reason ?? `Se deshizo la liquidación de la semana ${weekStart}`,
+            reason,
             true,
           );
         }
@@ -666,6 +675,7 @@ export class LiquidationsService {
         actor.id,
         settlement,
         null,
+        reason,
       );
     });
 
@@ -684,19 +694,185 @@ export class LiquidationsService {
     return record;
   }
 
+  /**
+   * Corrige un registro del corte.
+   *
+   * Si su semana todavia esta abierta se edita en su sitio. Si ya esta
+   * liquidada no se reescribe --lo pagado no cambia--: el registro se queda y
+   * la diferencia entra como un ajuste en la primera semana abierta, con su
+   * asiento y su motivo.
+   */
   async updateRecord(
     id: string,
     dto: UpdateLiquidationRecordDto,
     actor: Usuarios,
   ) {
+    const { reason, ...cambios } = dto;
     const record = await this.repository.findRecord(id);
     if (!record) throw new NotFoundException('Registro no encontrado');
     await this.assertEmployeeAccess(record.employeeId, actor, true);
+    if (esAjuste(record)) {
+      throw new ConflictException(
+        'Un ajuste no se edita: crea otro en sentido contrario con su motivo',
+      );
+    }
+
+    if (
+      await semanaCerrada(
+        this.dataSource.manager,
+        record.employeeId,
+        new Date(record.occurredAt),
+      )
+    ) {
+      return this.corregirRegistroCerrado(record, cambios, reason, actor);
+    }
+
     const before = { ...record };
-    Object.assign(record, dto, { updatedAt: new Date() });
+    Object.assign(record, cambios, { updatedAt: new Date() });
+    // Un porcentaje fijado a mano sobrevive a la resincronizacion del servicio.
+    if (cambios.companyPercentage !== undefined) {
+      record.companyPercentageOverride = cambios.companyPercentage;
+    }
     const updated = await this.repository.saveRecord(record);
-    await this.audit('record', id, 'updated', actor.id, before, updated);
+    await this.audit(
+      'record',
+      id,
+      'updated',
+      actor.id,
+      before,
+      updated,
+      reason,
+    );
     return updated;
+  }
+
+  /**
+   * La semana del registro ya esta liquidada: la diferencia se anota como un
+   * ajuste en la primera semana abierta.
+   *
+   * Se calcula contra lo que ya contaban el registro y sus ajustes anteriores,
+   * asi que corregir dos veces el mismo campo no apila diferencias.
+   */
+  private async corregirRegistroCerrado(
+    base: LiquidationRecord,
+    cambios: Omit<UpdateLiquidationRecordDto, 'reason'>,
+    reason: string,
+    actor: Usuarios,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      await manager.query(
+        `SELECT 1 FROM liquidation_records WHERE id = $1 FOR UPDATE`,
+        [base.id],
+      );
+      const repositorio = manager.getRepository(LiquidationRecord);
+      const previos = await repositorio.find({
+        where: { adjustsRecordId: base.id },
+      });
+      const objetivo = {
+        ...registroEfectivo(base, previos),
+        ...cambios,
+        occurredAt: base.occurredAt,
+      } as LiquidationRecord;
+      const ajuste = calcularAjuste(base, previos, objetivo);
+      if (!ajuste) {
+        throw new BadRequestException(
+          'Esos cambios no modifican lo que ya se liquido',
+        );
+      }
+
+      // El porcentaje fijado se guarda en el base --es un dato, no un importe
+      // liquidado-- para que la resincronizacion del servicio lo respete.
+      if (cambios.companyPercentage !== undefined) {
+        await repositorio.update(
+          { id: base.id },
+          { companyPercentageOverride: cambios.companyPercentage },
+        );
+      }
+
+      const creado = await repositorio.save(
+        repositorio.create({
+          employeeId: base.employeeId,
+          registeredByUserId: actor.id,
+          sourceRole: 'admin',
+          occurredAt: await primerMomentoAbierto(
+            manager,
+            base.employeeId,
+            new Date(),
+          ),
+          paymentMethod: base.paymentMethod,
+          companyPercentage: base.companyPercentage,
+          cardAmounts: [],
+          historicalServiceId: base.historicalServiceId ?? base.serviceId,
+          adjustsRecordId: base.id,
+          adjustmentAmount: ajuste.adjustmentAmount,
+          place: lugarDeAjuste(reason),
+          ...ajuste.diferencias,
+        }),
+      );
+      await asentar(manager, {
+        entityType: 'adjustment',
+        entityId: creado.id,
+        action: 'created',
+        actorUserId: actor.id,
+        antes: base,
+        despues: creado,
+        motivo: reason,
+      });
+      return creado;
+    });
+  }
+
+  /**
+   * Ajuste manual con signo sobre el corte de una modelo: positivo a su favor,
+   * negativo en su contra. Cubre los bonos y los pagos hechos por fuera. Queda
+   * en la primera semana abierta, nunca en una ya liquidada.
+   */
+  async createAdjustment(
+    employeeId: string,
+    dto: CreateAdjustmentDto,
+    actor: Usuarios,
+  ) {
+    if (actor.rol !== 'admin') {
+      throw new ForbiddenException(
+        'Solo un administrador puede ajustar el corte de una modelo',
+      );
+    }
+    await this.assertEmployeeAccess(employeeId, actor, true);
+    if (toCents(dto.amount) === 0) {
+      throw new BadRequestException('El ajuste no puede ser de cero');
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const repositorio = manager.getRepository(LiquidationRecord);
+      const creado = await repositorio.save(
+        repositorio.create({
+          employeeId,
+          registeredByUserId: actor.id,
+          sourceRole: 'admin',
+          occurredAt: await primerMomentoAbierto(
+            manager,
+            employeeId,
+            new Date(),
+          ),
+          // `service_total` es obligatorio: un ajuste manual no vende nada.
+          serviceTotal: 0,
+          paymentMethod: 'efectivo',
+          companyPercentage: 40,
+          cardAmounts: [],
+          adjustmentAmount: fromCents(toCents(dto.amount)),
+          place: lugarDeAjuste(dto.reason),
+        }),
+      );
+      await asentar(manager, {
+        entityType: 'adjustment',
+        entityId: creado.id,
+        action: 'created',
+        actorUserId: actor.id,
+        antes: null,
+        despues: creado,
+        motivo: dto.reason,
+      });
+      return creado;
+    });
   }
 
   async listDebts(employeeId: string, actor: Usuarios) {
@@ -790,12 +966,31 @@ export class LiquidationsService {
     return this.serializeDebt({ ...debt, payments: [] });
   }
 
-  async deleteDebt(employeeId: string, debtId: string, actor: Usuarios) {
+  async deleteDebt(
+    employeeId: string,
+    debtId: string,
+    reason: string,
+    actor: Usuarios,
+  ) {
     await this.assertEmployeeAccess(employeeId, actor, true);
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(LiquidationDebt);
       const debt = await this.bloquearDeuda(manager, debtId, employeeId);
       if (!debt) throw new NotFoundException('Deuda no encontrada');
+      /*
+       * Una deuda con abonos de un corte confirmado no se borra: el corte
+       * guardo "se le descontaron X" y borrar la deuda dejaria ese descuento
+       * sin nada que lo explique. Primero se deshace la liquidacion.
+       */
+      if (
+        debt.payments.some(
+          (payment) => !payment.deletedAt && payment.settlementId,
+        )
+      ) {
+        throw new ConflictException(
+          'La deuda tiene descuentos de una liquidación semanal: deshaz la liquidación de la semana',
+        );
+      }
       debt.deletedAt = new Date();
       debt.updatedAt = new Date();
       await repository.save(debt);
@@ -807,7 +1002,73 @@ export class LiquidationsService {
         actor.id,
         debt,
         null,
+        reason,
       );
+    });
+  }
+
+  /**
+   * Corrige el importe o la descripcion de una deuda.
+   *
+   * El importe nunca baja de lo ya abonado: una deuda "pagada de mas" no tiene
+   * sentido y dejaria dinero entregado sin deuda que lo respalde. El estado se
+   * recalcula con los abonos vivos, asi que subir el importe de una deuda
+   * saldada la reabre y bajarlo hasta lo abonado la salda.
+   */
+  async updateDebt(
+    employeeId: string,
+    debtId: string,
+    dto: UpdateDebtDto,
+    actor: Usuarios,
+  ) {
+    await this.assertEmployeeAccess(employeeId, actor, true);
+    if (dto.amount === undefined && dto.description === undefined) {
+      throw new BadRequestException('No hay nada que corregir en la deuda');
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const debt = await this.bloquearDeuda(manager, debtId, employeeId);
+      if (!debt) throw new NotFoundException('Deuda no encontrada');
+      const paidCents = this.activePaidTotal(debt.payments);
+      if (dto.amount !== undefined && toCents(dto.amount) < paidCents) {
+        throw new ConflictException(
+          'El importe no puede ser menor que lo ya abonado',
+        );
+      }
+      const before = { amount: debt.amount, description: debt.description };
+      const amount =
+        dto.amount === undefined ? debt.amount : fromCents(toCents(dto.amount));
+      const description =
+        dto.description === undefined
+          ? debt.description
+          : dto.description.trim();
+      // Con UPDATE y no con `save`: ver `marcarEstadoDeuda`.
+      await manager
+        .getRepository(LiquidationDebt)
+        .update(
+          { id: debt.id },
+          { amount, description, updatedAt: new Date() },
+        );
+      await this.marcarEstadoDeuda(
+        manager,
+        debt.id,
+        paidCents >= toCents(amount) ? 'paid' : 'pending',
+      );
+      await this.auditWithManager(
+        manager,
+        'debt',
+        debt.id,
+        'updated',
+        actor.id,
+        before,
+        { amount, description },
+        dto.reason,
+      );
+      return this.serializeDebt({
+        ...debt,
+        amount,
+        description,
+        status: paidCents >= toCents(amount) ? 'paid' : 'pending',
+      } as LiquidationDebt);
     });
   }
 
@@ -859,6 +1120,7 @@ export class LiquidationsService {
     employeeId: string,
     debtId: string,
     paymentId: string,
+    reason: string,
     actor: Usuarios,
   ) {
     await this.assertEmployeeAccess(employeeId, actor, true);
@@ -870,6 +1132,17 @@ export class LiquidationsService {
         (item) => item.id === paymentId && !item.deletedAt,
       );
       if (!payment) throw new NotFoundException('Abono no encontrado');
+      /*
+       * El abono que genero una liquidacion semanal no se borra a mano: el corte
+       * confirmado guardo ese descuento y la empleada ya cobro neto de el.
+       * Borrarlo dejaria la deuda reabierta con el corte diciendo que se
+       * descontó. Se corrige deshaciendo la liquidación de la semana.
+       */
+      if (payment.settlementId) {
+        throw new ConflictException(
+          'Este abono lo generó una liquidación semanal: deshaz la liquidación de la semana',
+        );
+      }
       payment.deletedAt = new Date();
       await paymentRepository.save(payment);
       debt.status = 'pending';
@@ -882,6 +1155,7 @@ export class LiquidationsService {
         actor.id,
         payment,
         null,
+        reason,
       );
       return this.serializeDebt(debt);
     });
@@ -962,6 +1236,7 @@ export class LiquidationsService {
     actorUserId: string,
     beforeValue: object | null,
     afterValue: object | null,
+    motivo?: string | null,
   ) {
     return this.auditWithManager(
       this.dataSource.manager,
@@ -971,6 +1246,7 @@ export class LiquidationsService {
       actorUserId,
       beforeValue,
       afterValue,
+      motivo,
     );
   }
 
@@ -982,17 +1258,16 @@ export class LiquidationsService {
     actorUserId: string,
     beforeValue: object | null,
     afterValue: object | null,
+    motivo?: string | null,
   ) {
-    const repository = manager.getRepository(LiquidationAudit);
-    return repository.save(
-      repository.create({
-        entityType,
-        entityId,
-        action,
-        actorUserId,
-        beforeValue: beforeValue as Record<string, unknown> | null,
-        afterValue: afterValue as Record<string, unknown> | null,
-      }),
-    );
+    return asentar(manager, {
+      entityType,
+      entityId,
+      action,
+      actorUserId,
+      antes: beforeValue,
+      despues: afterValue,
+      motivo,
+    });
   }
 }

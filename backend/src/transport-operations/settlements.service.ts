@@ -30,7 +30,8 @@ import { Usuarios } from '../users/entities/user.entity';
 import { desdeHoraDelNegocio, lunesDeLaSemana } from '../common/locale';
 import { fromCents, roundMoney, sumMoney, toCents } from '../common/money';
 import { resumirEfectivoPendiente } from './cash-obligation-balance';
-import { LiquidationAudit } from '../liquidations/entities/liquidation-audit.entity';
+import { asentar } from '../liquidations/asiento';
+import { DriverAdjustment } from './entities/driver-adjustment.entity';
 import { corteDeChoferes } from './driver-overview';
 
 @Injectable()
@@ -271,7 +272,7 @@ export class SettlementsService {
   async revertCashPayment(
     paymentId: string,
     actor: Usuarios,
-    reason?: string,
+    reason: string,
     permitirOffset = false,
   ) {
     return this.dataSource.transaction((manager) =>
@@ -297,7 +298,7 @@ export class SettlementsService {
     manager: DataSource['manager'],
     paymentId: string,
     actor: Usuarios,
-    reason?: string,
+    reason: string,
     permitirOffset = false,
   ) {
     const payments = manager.getRepository(EmployeeCashPayment);
@@ -351,7 +352,7 @@ export class SettlementsService {
     const antes = { ...payment };
     payment.revertedAt = new Date();
     payment.revertedByUserId = actor.id;
-    payment.revertedReason = reason?.trim() || null;
+    payment.revertedReason = reason.trim() || null;
     await payments.save(payment);
 
     /*
@@ -360,17 +361,15 @@ export class SettlementsService {
      * responder "quien movio este saldo y cuando" hace falta un solo sitio
      * donde mirar, no uno por modulo.
      */
-    const auditoria = manager.getRepository(LiquidationAudit);
-    await auditoria.save(
-      auditoria.create({
-        entityType: 'cash_payment',
-        entityId: payment.id,
-        action: 'reverted',
-        actorUserId: actor.id,
-        beforeValue: antes as unknown as Record<string, unknown>,
-        afterValue: payment as unknown as Record<string, unknown>,
-      }),
-    );
+    await asentar(manager, {
+      entityType: 'cash_payment',
+      entityId: payment.id,
+      action: 'reverted',
+      actorUserId: actor.id,
+      antes,
+      despues: payment,
+      motivo: reason,
+    });
 
     return payment;
   }
@@ -440,6 +439,11 @@ export class SettlementsService {
         `UPDATE disciplinary_sanctions SET driver_settlement_id = NULL WHERE driver_settlement_id = $1`,
         [settlement.id],
       );
+      // Los ajustes manuales que ese corte aplico vuelven a quedar por aplicar.
+      await manager.query(
+        `UPDATE driver_adjustments SET driver_settlement_id = NULL WHERE driver_settlement_id = $1`,
+        [settlement.id],
+      );
 
       const reabierta = await manager.getRepository(DriverSettlement).save({
         ...settlement,
@@ -449,6 +453,15 @@ export class SettlementsService {
         updatedAt: new Date(),
       });
 
+      await asentar(manager, {
+        entityType: 'driver_settlement',
+        entityId: settlement.id,
+        action: 'reverted',
+        actorUserId: actor.id,
+        antes: settlement,
+        despues: reabierta,
+        motivo,
+      });
       this.logger.log(
         `Liquidación del chofer ${driverId} de la semana ${startDate} deshecha por ${actor.id}: ${motivo}`,
       );
@@ -498,7 +511,7 @@ export class SettlementsService {
         .findOneBy({ driverId, weekStart: startDate });
       if (existing?.status === 'paid')
         throw new ConflictException('La liquidación ya fue pagada');
-      const { trips, multas, total } = await this.corteDelChofer(
+      const { trips, multas, ajustes, total } = await this.corteDelChofer(
         manager,
         driverId,
         startDate,
@@ -526,6 +539,19 @@ export class SettlementsService {
           `UPDATE disciplinary_sanctions SET driver_settlement_id = $1 WHERE id = ANY($2::uuid[])`,
           [settlement.id, multas.map((multa) => multa.id)],
         );
+      if (ajustes.length)
+        await manager.query(
+          `UPDATE driver_adjustments SET driver_settlement_id = $1 WHERE id = ANY($2::uuid[])`,
+          [settlement.id, ajustes.map((ajuste) => ajuste.id)],
+        );
+      await asentar(manager, {
+        entityType: 'driver_settlement',
+        entityId: settlement.id,
+        action: 'confirmed',
+        actorUserId: actorId,
+        antes: existing ?? null,
+        despues: settlement,
+      });
       return settlement;
     });
 
@@ -608,7 +634,28 @@ export class SettlementsService {
         [driverId, hasta],
       );
 
+    /*
+     * Ajustes manuales por aplicar. Los positivos suman siempre; los negativos
+     * se comportan como las multas --mientras quepan en lo ganado-- para que el
+     * pago nunca quede negativo y lo que no cabe espere al corte siguiente.
+     */
+    const ajustesPorAplicar: Array<{ id: string; amount: string }> =
+      await manager.query(
+        `SELECT id, amount FROM driver_adjustments
+          WHERE driver_id = $1 AND driver_settlement_id IS NULL
+            AND occurred_at <= $2
+          ORDER BY occurred_at, id${bloquear ? ' FOR UPDATE' : ''}`,
+        [driverId, hasta],
+      );
+    const aFavor = ajustesPorAplicar.filter((a) => toCents(a.amount) > 0);
+    const enContra = ajustesPorAplicar.filter((a) => toCents(a.amount) < 0);
+
     let restante = toCents(sumMoney(trips.map((trip) => trip.driverPayout)));
+    const ajustes: Array<{ id: string; amount: number }> = [];
+    for (const ajuste of aFavor) {
+      restante += toCents(ajuste.amount);
+      ajustes.push({ id: ajuste.id, amount: Number(ajuste.amount) });
+    }
     const multas: Array<{ id: string; amount: number }> = [];
     for (const multa of candidatas) {
       const centavos = toCents(Number(multa.fine_amount));
@@ -616,7 +663,13 @@ export class SettlementsService {
       restante -= centavos;
       multas.push({ id: multa.id, amount: Number(multa.fine_amount) });
     }
-    return { trips, multas, total: fromCents(restante) };
+    for (const ajuste of enContra) {
+      const centavos = -toCents(ajuste.amount);
+      if (centavos > restante) break;
+      restante -= centavos;
+      ajustes.push({ id: ajuste.id, amount: Number(ajuste.amount) });
+    }
+    return { trips, multas, ajustes, total: fromCents(restante) };
   }
 
   async syncDriverSettlement(tripId: string): Promise<void> {
@@ -630,11 +683,32 @@ export class SettlementsService {
     ) {
       return;
     }
-    // Si el corte de su semana ya esta pagado, el viaje cuenta en la primera
-    // semana siguiente que siga abierta.
-    let { weekStart, weekEnd } = this.getWeekBounds(trip.horaFinViaje);
+    await this.recalcularCorteAbierto(trip.choferId, trip.horaFinViaje);
+  }
+
+  /**
+   * Recalcula el corte pendiente del chofer sin que haya un viaje que lo
+   * dispare. `syncDriverSettlement` solo mira viajes finalizados, asi que un
+   * viaje que pasa a cancelado antes de entrar a un corte dejaria el total
+   * pendiente con un viaje que ya no existe. `momento` es la fecha con la que
+   * el viaje contaba (su hora de fin); sin ella, hoy.
+   */
+  async recalcularCorteAbiertoDe(driverId: string, momento: Date = new Date()) {
+    await this.recalcularCorteAbierto(driverId, momento);
+  }
+
+  /**
+   * Recalcula el corte pendiente de la primera semana abierta a partir de una
+   * fecha. Si el corte de su semana ya esta pagado, el movimiento cuenta en la
+   * primera semana siguiente que siga abierta.
+   *
+   * Lo comparten el viaje que termina y el ajuste manual: los dos cambian lo
+   * que se pagaria hoy y la fila pendiente tiene que reflejarlo.
+   */
+  private async recalcularCorteAbierto(driverId: string, momento: Date) {
+    let { weekStart, weekEnd } = this.getWeekBounds(momento);
     let existing = await this.driverSettlements.findOneBy({
-      driverId: trip.choferId,
+      driverId,
       weekStart,
     });
     while (existing?.status === 'paid') {
@@ -642,25 +716,135 @@ export class SettlementsService {
       siguiente.setUTCDate(siguiente.getUTCDate() + 7);
       ({ weekStart, weekEnd } = this.getWeekBounds(siguiente));
       existing = await this.driverSettlements.findOneBy({
-        driverId: trip.choferId,
+        driverId,
         weekStart,
       });
     }
     const { total } = await this.corteDelChofer(
       this.dataSource.manager,
-      trip.choferId,
+      driverId,
       weekStart,
       weekEnd,
     );
     await this.driverSettlements.save({
       ...(existing ?? {}),
-      driverId: trip.choferId,
+      driverId,
       weekStart,
       weekEnd,
       total,
       status: 'pending',
       updatedAt: new Date(),
     });
+  }
+
+  /**
+   * Ajuste manual al pago de un chofer: un importe con signo y un motivo.
+   *
+   * Los bonos y los pagos hechos por fuera son simplemente un ajuste a favor o
+   * en contra. La semana ya pagada no se reescribe: el ajuste queda por aplicar
+   * y entra en el primer corte que siga abierto.
+   */
+  async createDriverAdjustment(
+    driverId: string,
+    dto: { amount: number; reason: string },
+    actor: Usuarios,
+  ) {
+    if (actor.rol !== 'admin') {
+      throw new ForbiddenException(
+        'Solo un administrador puede ajustar el pago de un chofer',
+      );
+    }
+    if (toCents(dto.amount) === 0) {
+      throw new BadRequestException('El ajuste no puede ser de cero');
+    }
+    const driver = await this.drivers.findOneBy({ id: driverId });
+    if (!driver) throw new NotFoundException('Chofer no encontrado');
+
+    const ajuste = await this.dataSource.transaction(async (manager) => {
+      const repositorio = manager.getRepository(DriverAdjustment);
+      const creado = await repositorio.save(
+        repositorio.create({
+          driverId,
+          amount: roundMoney(dto.amount),
+          reason: dto.reason.trim(),
+          createdByUserId: actor.id,
+        }),
+      );
+      await asentar(manager, {
+        entityType: 'driver_adjustment',
+        entityId: creado.id,
+        action: 'created',
+        actorUserId: actor.id,
+        antes: null,
+        despues: creado,
+        motivo: dto.reason,
+      });
+      return creado;
+    });
+    await this.recalcularCorteAbierto(driverId, ajuste.occurredAt);
+    return ajuste;
+  }
+
+  /**
+   * Devuelve al chofer lo que se le descontó por una multa que se revoca.
+   *
+   * Si la multa aun no se habia descontado (ningun corte pagado la recogio) no
+   * hay nada que devolver: la revocada deja de ser candidata y el corte pendiente
+   * solo se recalcula. Si un corte pagado ya la descontó, esa semana no se
+   * reescribe: se anota un ajuste a su favor por el mismo importe, enlazado a la
+   * multa para no devolverla dos veces, y entra en el primer corte abierto.
+   */
+  async devolverMultaRevocada(
+    sanctionId: string,
+    actorId: string,
+    motivo: string,
+  ): Promise<void> {
+    const [multa] = (await this.dataSource.query(
+      `SELECT subject_id, fine_amount, driver_settlement_id
+         FROM disciplinary_sanctions
+        WHERE id = $1 AND subject_type = 'driver' AND type = 'fine'`,
+      [sanctionId],
+    )) as Array<{
+      subject_id: string;
+      fine_amount: string | null;
+      driver_settlement_id: string | null;
+    }>;
+    if (!multa) return;
+
+    if (!multa.driver_settlement_id || toCents(multa.fine_amount) <= 0) {
+      const pendiente = await this.driverSettlements.findOneBy({
+        driverId: multa.subject_id,
+        status: 'pending',
+      });
+      if (pendiente) {
+        await this.recalcularCorteAbierto(multa.subject_id, new Date());
+      }
+      return;
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      const repositorio = manager.getRepository(DriverAdjustment);
+      if (await repositorio.findOneBy({ sanctionId })) return;
+      const creado = await repositorio.save(
+        repositorio.create({
+          driverId: multa.subject_id,
+          amount: roundMoney(multa.fine_amount),
+          reason: `Devolución de la multa revocada: ${motivo.trim()}`,
+          sanctionId,
+          createdByUserId: actorId,
+        }),
+      );
+      await asentar(manager, {
+        entityType: 'driver_adjustment',
+        entityId: creado.id,
+        action: 'created',
+        actorUserId: actorId,
+        antes: null,
+        despues: creado,
+        motivo,
+      });
+    });
+    await this.recalcularCorteAbierto(multa.subject_id, new Date());
   }
 
   async getActiveDrivers(startDate: string, endDate: string) {
@@ -741,8 +925,36 @@ export class SettlementsService {
       reason: m.reason,
       amount: Number(m.fine_amount),
     }));
+    const ajustes: Array<{
+      id: string;
+      amount: number;
+      reason: string;
+      occurredAt: Date;
+    }> = (
+      await this.dataSource.query(
+        `SELECT id, amount, reason, occurred_at FROM driver_adjustments
+          WHERE driver_id = $1
+            AND ${pagado ? 'driver_settlement_id = $2' : 'id = ANY($2::uuid[])'}
+          ORDER BY occurred_at, id`,
+        [driverId, pagado ? existing.id : corte!.ajustes.map((a) => a.id)],
+      )
+    ).map(
+      (a: {
+        id: string;
+        amount: string;
+        reason: string;
+        occurred_at: Date;
+      }) => ({
+        id: a.id,
+        amount: Number(a.amount),
+        reason: a.reason,
+        occurredAt: a.occurred_at,
+      }),
+    );
     const totalPay = pagado ? Number(existing.total) : corte!.total;
     return {
+      adjustments: ajustes,
+      adjustmentsTotal: sumMoney(ajustes.map((a) => a.amount)),
       fines: multas,
       finesTotal: sumMoney(multas.map((m) => m.amount)),
       driver: { id: driver.id, name: driver.nombre },

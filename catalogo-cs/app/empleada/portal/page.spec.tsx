@@ -16,6 +16,7 @@ jest.mock("@/lib/actions/employee-portal", () => ({
   getEmployeePortalData: jest.fn(async () => ({ success: false, error: "No se pudo conectar" })),
   getMyWeeklyPhotos: jest.fn(),
 }));
+jest.mock("@/lib/actions/telegram-ubicacion", () => ({ getEstadoTelegram: jest.fn(async () => null) }));
 jest.mock("@/lib/actions/work-shift", () => ({ getMyWorkShift: jest.fn(async () => null) }));
 jest.mock("@/lib/actions/retos-del-personal", () => ({ obtenerMisRetos: jest.fn(async () => []) }));
 jest.mock("@/components/empleada/EmployeePortalView", () => ({ __esModule: true, default: () => null }));

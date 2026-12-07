@@ -8,6 +8,10 @@ import { ArrowLeft } from "lucide-react";
 import { Panel, StatusBadge } from "@/components/erp/primitives";
 import CuentaLineal from "@/components/erp/cuenta-lineal";
 import SelectorDeSemana from "@/components/erp/selector-de-semana";
+import ConfirmarConMotivo from "@/components/erp/confirmar-con-motivo";
+import AjusteManual from "@/components/erp/ajuste-manual";
+import { crearAjusteDeChofer } from "@/app/admin/dinero/actions";
+import { esFallo } from "@/lib/fallo-de-accion";
 import { estadoDeCorteDeChofer } from "@/components/erp/dinero-choferes";
 import {
   payDriverSettlement,
@@ -18,9 +22,6 @@ import { formatearRangoDeFechas } from "@/lib/locale";
 import { rutasDeDinero } from "@/lib/rutas-de-dinero";
 import type { DriverMoneyRow } from "@/components/erp/dinero/types";
 import type { DriverLiquidationReport } from "@/components/liquidations/types";
-
-/** Un motivo corto no explica nada: es lo que hace distinguir un ajuste de un descuadre. */
-const MOTIVO_MINIMO = 10;
 
 /**
  * Dinero de un chofer en una semana: lo que se le paga, de que esta hecho y los
@@ -51,7 +52,6 @@ export default function DineroChofer({
 }) {
   const [pendiente, iniciar] = useTransition();
   const [reabriendo, setReabriendo] = useState(false);
-  const [motivo, setMotivo] = useState("");
   const rutas = rutasDeDinero(rutaBase);
   const driverId = reporte.driver.id;
 
@@ -75,17 +75,11 @@ export default function DineroChofer({
     });
   }
 
-  function reabrir() {
-    const texto = motivo.trim();
-    if (texto.length < MOTIVO_MINIMO) {
-      toast.error("Escribe un motivo un poco más completo.");
-      return;
-    }
+  function reabrir(texto: string) {
     iniciar(async () => {
       try {
         await undoDriverSettlement(driverId, startDate, texto);
         setReabriendo(false);
-        setMotivo("");
         toast.success("Semana reabierta. Los viajes vuelven a estar libres.");
       } catch (error) {
         toast.error(
@@ -96,6 +90,18 @@ export default function DineroChofer({
       }
     });
   }
+
+  async function ajustar(importe: number, motivo: string) {
+    const resultado = await crearAjusteDeChofer(driverId, importe, motivo);
+    if (esFallo(resultado)) {
+      toast.error(resultado.falloDeAccion);
+      return false;
+    }
+    toast.success("Ajuste registrado: entra en el corte abierto del chofer");
+    return true;
+  }
+
+  const ajustes = reporte.adjustments ?? [];
 
   return (
     <section aria-label="Dinero del chofer" className="flex flex-col gap-6">
@@ -123,7 +129,10 @@ export default function DineroChofer({
         />
       </div>
 
-      <Panel title="Se le paga" subtitle="Viajes de la semana menos multas">
+      <Panel
+        title="Se le paga"
+        subtitle="Viajes de la semana, ajustes y multas"
+      >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="font-heading text-[40px] font-semibold leading-none tabular-nums text-[#E8D5A3]">
@@ -161,41 +170,14 @@ export default function DineroChofer({
         </div>
 
         {puedeOperar && pagado && reabriendo ? (
-          <div className="mt-4 flex flex-col gap-2">
-            <label
-              htmlFor="motivo-reapertura"
-              className="text-[12px] text-zinc-400"
-            >
-              ¿Por qué hay que reabrir esta semana?
-            </label>
-            <textarea
-              id="motivo-reapertura"
-              value={motivo}
-              onChange={(evento) => setMotivo(evento.target.value)}
-              rows={2}
-              className="rounded-lg border border-zinc-800 bg-black/60 px-3 py-2 text-[13px] text-zinc-200 outline-none focus:border-[#C5A55A]/50"
+          <div className="mt-4">
+            <ConfirmarConMotivo
+              pregunta="¿Por qué hay que reabrir esta semana?"
+              etiquetaConfirmar="Reabrir semana"
+              pendiente={pendiente}
+              onConfirmar={reabrir}
+              onCancelar={() => setReabriendo(false)}
             />
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={pendiente}
-                aria-busy={pendiente}
-                onClick={reabrir}
-                className="min-h-11 rounded-xl border border-red-400/50 px-4 py-2 text-[12px] font-semibold text-red-400 transition-colors hover:bg-red-400 hover:text-black disabled:opacity-50"
-              >
-                Reabrir semana
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReabriendo(false);
-                  setMotivo("");
-                }}
-                className="min-h-11 rounded-xl border border-zinc-800 px-4 py-2 text-[12px] text-zinc-400 hover:text-zinc-200"
-              >
-                Cancelar
-              </button>
-            </div>
           </div>
         ) : null}
       </Panel>
@@ -215,6 +197,16 @@ export default function DineroChofer({
               signo: "+",
               importe: fila?.returnAmount ?? 0,
             },
+            ...(reporte.adjustmentsTotal
+              ? [
+                  {
+                    clave: "ajustes",
+                    etiqueta: `Ajustes (${ajustes.length})`,
+                    signo: reporte.adjustmentsTotal > 0 ? ("+" as const) : ("-" as const),
+                    importe: Math.abs(reporte.adjustmentsTotal),
+                  },
+                ]
+              : []),
             {
               clave: "multas",
               etiqueta: "Multas",
@@ -225,6 +217,45 @@ export default function DineroChofer({
           total={{ etiqueta: "Se le paga", importe: totalPay }}
         />
       </Panel>
+
+      {ajustes.length ? (
+        <Panel
+          title="Ajustes del corte"
+          subtitle="Importes manuales con su motivo"
+        >
+          <ul>
+            {ajustes.map((ajuste) => (
+              <li
+                key={ajuste.id}
+                className="flex items-baseline justify-between gap-3 border-b border-zinc-800/55 py-2.5 last:border-b-0"
+              >
+                <div className="min-w-0">
+                  <p className="text-[13px] text-zinc-200">{ajuste.reason}</p>
+                  <p className="text-[11px] text-zinc-500">
+                    {formatDateTime(ajuste.occurredAt)}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 text-[13px] font-semibold tabular-nums ${
+                    ajuste.amount < 0 ? "text-red-400" : "text-zinc-100"
+                  }`}
+                >
+                  {formatCurrency(ajuste.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
+
+      {puedeOperar ? (
+        <AjusteManual
+          titulo="Ajustar su pago"
+          subtitulo="Bonos, pagos hechos por fuera o correcciones: entran en el corte abierto, no reescriben una semana pagada"
+          onGuardar={ajustar}
+          pendiente={pendiente}
+        />
+      ) : null}
 
       <Panel
         title="Viajes"

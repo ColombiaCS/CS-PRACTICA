@@ -57,17 +57,38 @@ export interface CutResult {
   /** Ventas por servicios sin promociones: la base sobre la que se reparte. */
   servicesBase: number;
   /**
-   * Multas que superan lo que generaron sus servicios, extras y reembolsos.
+   * Multas y ajustes en contra que superan lo que generaron sus servicios,
+   * extras y reembolsos.
    * `employeeGrossPay` se acota en 0, asi que sin este campo el exceso
    * desaparecia. No se convierte en deuda por si solo: es una cifra visible.
    */
   uncoveredFines: number;
+  /**
+   * Ajustes con signo del periodo: positivo a favor de la modelo. Los crea el
+   * admin o nacen de corregir un servicio de una semana ya liquidada; ver
+   * `esAjuste`.
+   */
+  adjustmentsTotal: number;
   /**
    * Parte de la promocion que no recibe la empleada: (100 - %) de cada una.
    * La comision de la casa ya lleva su porcentaje; este es el resto que el
    * reparto no asigna a nadie y que la cuenta presenta como "de la casa".
    */
   promotionHouseShare: number;
+}
+
+/**
+ * Un registro es un ajuste cuando trae un importe propio o corrige a otro
+ * registro. Un ajuste no es un servicio ni una multa: al corte solo le suma su
+ * `adjustmentAmount`, y el resto de sus campos --la diferencia por campo que
+ * guarda para la conciliacion-- no entra en ninguna cuenta ni en ningun conteo.
+ */
+export function esAjuste(
+  record: Pick<LiquidationRecord, 'adjustmentAmount' | 'adjustsRecordId'>,
+): boolean {
+  return (
+    toCents(record.adjustmentAmount) !== 0 || Boolean(record.adjustsRecordId)
+  );
 }
 
 /*
@@ -106,9 +127,14 @@ export function calculateCut(
   let cardExtrasTotal = 0;
   let cardExtraCommission = 0;
   let promotionHouseShare = 0;
+  let adjustmentsTotal = 0;
 
   for (const record of records) {
     if (record.excludedFromCut) continue;
+    if (esAjuste(record)) {
+      adjustmentsTotal += toCents(record.adjustmentAmount);
+      continue;
+    }
     if (record.isFine) {
       finesTotal += toCents(record.fineAmount);
       continue;
@@ -248,8 +274,12 @@ export function calculateCut(
   }
 
   const resultCents =
-    -(employeeShareTotal + calculatedExtras + employeeUberReimbursements) +
-    finesTotal;
+    -(
+      employeeShareTotal +
+      calculatedExtras +
+      employeeUberReimbursements +
+      adjustmentsTotal
+    ) + finesTotal;
   const result = fromCents(resultCents);
 
   const companyTransportExpenses = Math.max(
@@ -295,7 +325,10 @@ export function calculateCut(
      */
     count: records.filter(
       (record) =>
-        !record.excludedFromCut && !record.isFine && !record.cancelled,
+        !record.excludedFromCut &&
+        !record.isFine &&
+        !record.cancelled &&
+        !esAjuste(record),
     ).length,
     totalCollected: fromCents(totalCollected),
     rawExtrasTotal: fromCents(rawExtrasTotal),
@@ -308,6 +341,7 @@ export function calculateCut(
     employeeServiceShare: fromCents(employeeShareTotal),
     servicesBase: fromCents(salesTotal - promotionTotal),
     uncoveredFines: fromCents(Math.max(0, resultCents)),
+    adjustmentsTotal: fromCents(adjustmentsTotal),
     promotionHouseShare: fromCents(promotionHouseShare),
   };
 }

@@ -18,7 +18,12 @@ import {
 } from "@/lib/actions/clientes";
 import type { ClientDossier } from "@/lib/types";
 import { APP_LOCALE } from "@/lib/locale";
-import { StatusBadge, codigoServicio } from "@/components/erp/primitives";
+import {
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+  StatusBadge,
+  codigoServicio,
+} from "@/components/erp/primitives";
 import Pestanas, { type Pestana } from "@/components/erp/ficha/pestanas";
 import Senales, { type Senal } from "@/components/erp/ficha/senales";
 import SerieMensual, { ORO } from "@/components/erp/ficha/serie-mensual";
@@ -280,13 +285,13 @@ export default function FichaCliente({ ficha }: { ficha: ClientDossier }) {
             return (
               <li
                 key={servicio.id}
-                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-zinc-800/50 py-2.5 last:border-b-0"
+                className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-zinc-800/50 py-2.5 last:border-b-0 ${FILA_CLICABLE}`}
               >
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/admin/services/${servicio.id}`}
-                      className="font-mono text-[12px] text-[#C5A55A] hover:underline"
+                      className={`font-mono text-[12px] text-[#C5A55A] hover:underline ${ENLACE_ESTIRADO}`}
                     >
                       {codigoServicio(servicio.id)}
                     </Link>

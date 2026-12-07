@@ -7,6 +7,7 @@ import {
   IsUUID,
   Length,
   Matches,
+  Max,
   Min,
   MinLength,
   MaxLength,
@@ -20,9 +21,9 @@ export class CashPaymentDto {
   amount: number;
   @IsOptional() @IsString() @Length(1, 240) note?: string;
 }
-/** Motivo opcional del deshacer, para que el historial explique el cambio. */
+/** Motivo del deshacer: obligatorio para que el historial explique el cambio. */
 export class RevertCashPaymentDto {
-  @IsOptional() @IsString() @Length(1, 240) reason?: string;
+  @IsString() @MinLength(10) @MaxLength(2000) reason: string;
 }
 const SOLO_FECHA = {
   message: 'La fecha debe tener el formato AAAA-MM-DD',
@@ -50,4 +51,22 @@ export class DeshacerLiquidacionDto {
   @MinLength(10)
   @MaxLength(2000)
   motivo: string;
+}
+
+/**
+ * Ajuste manual al pago de un chofer: a su favor (positivo) o en contra
+ * (negativo). Cubre los bonos y los pagos hechos por fuera; el motivo es
+ * obligatorio y queda en la bitacora.
+ */
+export class AjusteDeChoferDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(-1_000_000)
+  @Max(1_000_000)
+  amount: number;
+
+  @IsString()
+  @MinLength(10)
+  @MaxLength(2000)
+  reason: string;
 }

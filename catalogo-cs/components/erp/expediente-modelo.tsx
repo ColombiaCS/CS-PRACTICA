@@ -22,6 +22,7 @@ import {
   type BadgeTone,
 } from "@/components/erp/primitives";
 import GaleriaFotos from "@/components/erp/galeria-fotos";
+import DesvincularTelegram from "@/components/empleada/DesvincularTelegram";
 import {
   Relaciones,
   ResumenDeLaModelo,
@@ -129,7 +130,10 @@ export default function ExpedienteModelo({
   historial,
   startDate,
   endDate,
+  esAdmin = false,
 }: {
+  /** Solo el admin puede desvincular el Telegram de una modelo. */
+  esAdmin?: boolean;
   employee: Employee;
   dossier: Dossier | null;
   debts: LiquidationDebt[];
@@ -444,6 +448,17 @@ export default function ExpedienteModelo({
           label="Última ubicación"
           value={fecha(employee.ultimaUbicacionAt) ?? "Sin registro"}
         />
+        <Dato
+          label="Ubicación por Telegram"
+          value={textoTelegram(employee.ubicacionTelegram)}
+        />
+        {esAdmin &&
+        employee.ubicacionTelegram &&
+        employee.ubicacionTelegram.estado !== "sin_vincular" ? (
+          <div className="pt-3">
+            <DesvincularTelegram empleadaId={employee.id} />
+          </div>
+        ) : null}
       </div>
     </Panel>
   );
@@ -671,6 +686,19 @@ export default function ExpedienteModelo({
       <Pestanas pestanas={pestanas} etiqueta="Secciones del expediente" />
     </div>
   );
+}
+
+const ESTADO_TELEGRAM: Record<string, string> = {
+  sin_vincular: "Sin conectar",
+  bloqueado: "Bot bloqueado",
+  compartiendo: "Compartiendo",
+  sin_compartir: "Conectado, sin compartir",
+};
+
+function textoTelegram(t: Employee["ubicacionTelegram"]): string {
+  if (!t) return "Sin dato";
+  if (!t.disponible && t.estado === "sin_vincular") return "No disponible";
+  return ESTADO_TELEGRAM[t.estado] ?? "Sin dato";
 }
 
 function Dato({ label, value }: { label: string; value: string }) {

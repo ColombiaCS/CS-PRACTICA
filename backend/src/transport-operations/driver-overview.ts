@@ -17,7 +17,9 @@ export interface FilaDeChofer {
   tripsCount: number;
   /** Multas del chofer que este corte descuenta. */
   finesTotal: number;
-  /** Lo que se le paga: viajes menos multas, como en su reporte individual. */
+  /** Ajustes manuales con signo que este corte aplica (a su favor, positivo). */
+  adjustmentsTotal: number;
+  /** Lo que se le paga: viajes, ajustes y multas, como en su reporte individual. */
   totalPay: number;
   status: 'preview' | 'pending' | 'paid';
   confirmedAt: Date | null;
@@ -27,6 +29,7 @@ export interface ReporteDeChoferParaAgregar {
   driver: { id: string; name: string };
   trips: Array<{ tipo: 'ida' | 'regreso'; driverPayout: number }>;
   finesTotal: number;
+  adjustmentsTotal?: number;
   weeklySettlement: {
     status: 'preview' | 'pending' | 'paid';
     totalPay: number;
@@ -48,6 +51,7 @@ export function filaDeChofer(
     returnAmount: sumMoney(regreso.map((viaje) => viaje.driverPayout)),
     tripsCount: reporte.trips.length,
     finesTotal: reporte.finesTotal,
+    adjustmentsTotal: reporte.adjustmentsTotal ?? 0,
     totalPay: reporte.weeklySettlement.totalPay,
     status: reporte.weeklySettlement.status,
     confirmedAt: reporte.weeklySettlement.confirmedAt,
@@ -72,6 +76,7 @@ export function corteDeChoferes(reportes: ReporteDeChoferParaAgregar[]) {
       outboundAmount: sumaCentavos((fila) => fila.outboundAmount),
       returnAmount: sumaCentavos((fila) => fila.returnAmount),
       finesTotal: sumaCentavos((fila) => fila.finesTotal),
+      adjustmentsTotal: sumaCentavos((fila) => fila.adjustmentsTotal),
       totalPay: sumaCentavos((fila) => fila.totalPay),
       pendingPay: sumaCentavos((fila) =>
         fila.status === 'paid' ? 0 : fila.totalPay,

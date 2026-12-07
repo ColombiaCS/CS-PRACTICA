@@ -20,6 +20,11 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
 import ReliabilityRating from "../ui/ReliabilityRating";
+import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  TARJETA_CLICABLE,
+} from "@/components/erp/primitives";
 import EvaluationHistorySheet from "./evaluations/evaluation-history-sheet";
 
 interface ModelosDashboardProps {
@@ -105,7 +110,7 @@ export default function ModelosDashboard({
   const renderModelCard = (modelo: Modelo, index: number) => (
     <div
       key={modelo._id}
-      className="bg-zinc-900/30 border border-zinc-800 group hover:border-zinc-700 transition-colors flex flex-col"
+      className={`bg-zinc-900/30 border border-zinc-800 group flex flex-col ${TARJETA_CLICABLE}`}
     >
       <div className="aspect-[3/4] relative bg-black border-b border-zinc-800">
         {modelo.fotoPrincipal ? (
@@ -189,7 +194,7 @@ export default function ModelosDashboard({
           className="mb-3"
         />
         {modelo.usuarioId ? (
-          <div className="mb-1">
+          <div className={`mb-1 w-fit ${CONTROL_INTERNO}`}>
             <RestablecerContrasena
               usuarioId={modelo.usuarioId}
               nombre={modelo.nombre}
@@ -201,7 +206,8 @@ export default function ModelosDashboard({
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-3.5 border-t border-zinc-800/60">
           <Link
             href={`/admin/modelos/${modelo._id}`}
-            className="text-xs font-bold tracking-wider text-[#E8D5A3] uppercase whitespace-nowrap hover:text-white transition-colors"
+            aria-label={`Abrir expediente de ${modelo.nombre}`}
+            className={`text-xs font-bold tracking-wider text-[#E8D5A3] uppercase whitespace-nowrap hover:text-white transition-colors ${ENLACE_ESTIRADO}`}
           >
             Expediente
           </Link>
@@ -210,7 +216,7 @@ export default function ModelosDashboard({
               setEditingModelo(modelo);
               setShowModal(true);
             }}
-            className="text-xs font-bold tracking-wider text-[#C5A55A] uppercase whitespace-nowrap hover:text-white transition-colors"
+            className={`${CONTROL_INTERNO} text-xs font-bold tracking-wider text-[#C5A55A] uppercase whitespace-nowrap hover:text-white transition-colors`}
           >
             Editar
           </button>
@@ -221,13 +227,13 @@ export default function ModelosDashboard({
                 name: modelo.nombre,
               })
             }
-            className="text-xs font-bold tracking-wider text-[#C5A55A] uppercase whitespace-nowrap hover:text-white transition-colors"
+            className={`${CONTROL_INTERNO} text-xs font-bold tracking-wider text-[#C5A55A] uppercase whitespace-nowrap hover:text-white transition-colors`}
           >
             Exámenes
           </button>
           <button
             onClick={() => setConfirmDelete(modelo)}
-            className="ml-auto text-xs font-bold tracking-wider text-zinc-500 uppercase whitespace-nowrap hover:text-red-400 transition-colors"
+            className={`${CONTROL_INTERNO} ml-auto text-xs font-bold tracking-wider text-zinc-500 uppercase whitespace-nowrap hover:text-red-400 transition-colors`}
           >
             Eliminar
           </button>

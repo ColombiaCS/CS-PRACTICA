@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { Panel, StatusBadge, codigoServicio, type BadgeTone } from "@/components/erp/primitives";
+import {
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+  Panel,
+  StatusBadge,
+  codigoServicio,
+  type BadgeTone,
+} from "@/components/erp/primitives";
 import { cn } from "@/lib/cn";
 import { formatCurrency } from "@/lib/calculations";
 import type { DriverHistory } from "@/lib/types";
@@ -76,10 +83,10 @@ export default function ViajesDelChofer({ viajes, total }: { viajes: Viaje[]; to
       ) : (
         <ul className="flex flex-col">
           {lista.slice(0, visibles).map((v) => (
-            <li key={v.id} className="flex flex-col gap-1.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5">
+            <li key={v.id} className={`flex flex-col gap-1.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5 ${FILA_CLICABLE}`}>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <Link href={`/admin/services/${v.servicioId}`} className="font-mono text-[12px] text-[#C5A55A] hover:underline">
+                  <Link href={`/admin/services/${v.servicioId}`} className={`font-mono text-[12px] text-[#C5A55A] hover:underline ${ENLACE_ESTIRADO}`}>
                     {codigoServicio(v.servicioId)}
                   </Link>
                   <StatusBadge tone={v.seLoQuitaron ? "amber" : (TONO[v.estado] ?? "blue")}>

@@ -121,7 +121,7 @@ export async function registrarEfectivo(
 export async function deshacerEfectivo(
   paymentId: string,
   employeeId: string,
-  reason?: string,
+  reason: string,
 ) {
   return capturar(async () => {
     const resultado = await apiFetch(
@@ -189,7 +189,7 @@ export async function deshacerLiquidacion(
   employeeId: string,
   startDate: string,
   endDate: string,
-  reason?: string,
+  reason: string,
 ) {
   return capturar(async () => {
     const resultado = await apiFetch("/liquidations/weekly-settlements/undo", {
@@ -221,11 +221,15 @@ export async function crearDeuda(
 }
 
 /** Deshace el alta de una deuda. El backend la marca, no la borra. */
-export async function deshacerDeuda(employeeId: string, debtId: string) {
+export async function deshacerDeuda(
+  employeeId: string,
+  debtId: string,
+  reason: string,
+) {
   return capturar(async () => {
     await apiFetch<void>(
       `/liquidations/employees/${employeeId}/debts/${debtId}`,
-      { method: "DELETE" },
+      { method: "DELETE", body: JSON.stringify({ reason }) },
     );
     refrescarDinero(employeeId);
   }, "No se pudo deshacer la deuda");
@@ -252,12 +256,74 @@ export async function deshacerAbono(
   employeeId: string,
   debtId: string,
   paymentId: string,
+  reason: string,
 ) {
   return capturar(async () => {
     await apiFetch<void>(
       `/liquidations/employees/${employeeId}/debts/${debtId}/payments/${paymentId}`,
-      { method: "DELETE" },
+      { method: "DELETE", body: JSON.stringify({ reason }) },
     );
     refrescarDinero(employeeId);
   }, "No se pudo deshacer el abono");
+}
+
+/**
+ * Corrige el importe o la descripcion de una deuda, con motivo. El importe no
+ * puede quedar por debajo de lo ya abonado: lo rechaza el servidor.
+ */
+export async function corregirDeuda(
+  employeeId: string,
+  debtId: string,
+  cambios: { amount?: number; description?: string },
+  reason: string,
+) {
+  return capturar(async () => {
+    const deuda = await apiFetch(
+      `/liquidations/employees/${employeeId}/debts/${debtId}`,
+      { method: "PATCH", body: JSON.stringify({ ...cambios, reason }) },
+    );
+    refrescarDinero(employeeId);
+    return deuda;
+  }, "No se pudo corregir la deuda");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Ajustes manuales                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Ajuste con signo sobre el corte de una modelo: positivo a su favor. Los
+ * bonos y los pagos hechos por fuera son simplemente un ajuste. Entra en la
+ * primera semana abierta: una semana ya liquidada no se reescribe.
+ */
+export async function crearAjuste(
+  employeeId: string,
+  amount: number,
+  reason: string,
+) {
+  return capturar(async () => {
+    const ajuste = await apiFetch(
+      `/liquidations/employees/${employeeId}/adjustments`,
+      { method: "POST", body: JSON.stringify({ amount, reason }) },
+    );
+    refrescarDinero(employeeId);
+    return ajuste;
+  }, "No se pudo registrar el ajuste");
+}
+
+/** Ajuste con signo sobre el pago de un chofer; queda en su corte abierto. */
+export async function crearAjusteDeChofer(
+  driverId: string,
+  amount: number,
+  reason: string,
+) {
+  return capturar(async () => {
+    const ajuste = await apiFetch(
+      `/transport-operations/driver-settlements/${driverId}/adjustments`,
+      { method: "POST", body: JSON.stringify({ amount, reason }) },
+    );
+    refrescarDinero();
+    revalidatePath(`/admin/dinero/chofer/${driverId}`);
+    return ajuste;
+  }, "No se pudo registrar el ajuste");
 }

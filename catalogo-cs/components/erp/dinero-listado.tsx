@@ -10,6 +10,7 @@ import {
   KpiCard,
   KpiGrid,
   Panel,
+  ENLACE_ESTIRADO,
   PersonCell,
   StatusBadge,
   type BadgeTone,
@@ -199,6 +200,7 @@ export default function DineroListado({
             name={fila.employeeName}
             meta={metaDePersona(fila)}
             href={rutas.ficha(fila.employeeId, startDate, endDate)}
+            stretched
           />
           <p className="flex flex-wrap gap-x-3 pl-[44px] text-[11px] text-zinc-500">
             {detalleDeLaFila(fila).map((dato) => (
@@ -310,7 +312,7 @@ export default function DineroListado({
               pestana: "empleadas",
               jefe: equipo.jefeId,
             })}
-            className="font-semibold text-white transition-colors hover:text-[#C5A55A]"
+            className={`font-semibold text-white transition-colors hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
           >
             {equipo.rotulo}
           </Link>

@@ -35,6 +35,7 @@ import { EmployeeOnboarding } from '../employee-onboarding/entities/employee-onb
 import { Servicios } from '../services/entities/service.entity';
 import { WeeklyContentService } from '../weekly-content/weekly-content.service';
 import { TeamChannelService } from '../team-channel/team-channel.service';
+import { TelegramVinculoService } from '../telegram-ubicacion/telegram-vinculo.service';
 import { resumirEfectivoPendiente } from '../transport-operations/cash-obligation-balance';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
 import {
@@ -134,6 +135,8 @@ export class EmployeesService {
     // Por el contador de mensajes sin leer del portal: es parte de lo que ella
     // ve al entrar, asi que se resuelve aqui y no en una peticion aparte.
     private readonly teamChannel: TeamChannelService,
+    // Solo para la ficha del admin: dice si la modelo comparte por Telegram.
+    private readonly telegramVinculos: TelegramVinculoService,
   ) {}
 
   async create(createEmployeeDto: CreateEmployeeDto): Promise<Empleadas> {
@@ -214,6 +217,9 @@ export class EmployeesService {
         catalogoActivo: catalogoActivo ?? true,
         ubicacionLat: ubicacionLat ? Number(ubicacionLat) : null,
         ubicacionLng: ubicacionLng ? Number(ubicacionLng) : null,
+        // Misma razon que en la edicion: sin marca, el reparto la tomaria por
+        // vieja y esperaria a que la modelo abra su portal.
+        ultimaUbicacionAt: ubicacionLat && ubicacionLng ? new Date() : null,
         jefeId: jefeId || null,
         jefeSecundarioId: jefeSecundarioId || null,
         apartmentId: apartmentId || null,
@@ -435,7 +441,25 @@ export class EmployeesService {
     const [finalEmployee] = await this.attachWeeklyContentMetrics([
       employeeWithAvailability,
     ]);
+    finalEmployee.ubicacionTelegram = await this.leerUbicacionTelegram(
+      finalEmployee.id,
+    );
     return finalEmployee;
+  }
+
+  /**
+   * El estado de Telegram es un dato de apoyo de la ficha: si la consulta
+   * falla, la ficha se abre igual sin el.
+   */
+  private async leerUbicacionTelegram(empleadaId: string) {
+    try {
+      return await this.telegramVinculos.estadoDeEmpleada(empleadaId);
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo leer el estado de Telegram de ${empleadaId}: ${describeError(error)}`,
+      );
+      return null;
+    }
   }
 
   private async attachWeeklyContentMetrics(
@@ -692,6 +716,22 @@ export class EmployeesService {
           camposAActualizar.ubicacionLng !== null
             ? Number(camposAActualizar.ubicacionLng)
             : null;
+      }
+      /*
+       * Una ubicacion tecleada a mano tambien lleva marca de tiempo. El reparto
+       * de viajes espera la ubicacion de la modelo y descarta la que tiene mas
+       * de quince minutos o ninguna marca: sin esto, editarla aqui dejaba la
+       * marca nula y el viaje bloqueado hasta que ella abriera su portal.
+       * Borrar las coordenadas borra tambien la marca.
+       */
+      if (
+        updateData.ubicacionLat !== undefined ||
+        updateData.ubicacionLng !== undefined
+      ) {
+        updateData.ultimaUbicacionAt =
+          updateData.ubicacionLat === null || updateData.ubicacionLng === null
+            ? null
+            : new Date();
       }
       // Con solo `fotosExtra` o `extras` no queda ningun campo de la fila, y
       // TypeORM rechaza un UPDATE sin valores: el PATCH terminaba en 500.

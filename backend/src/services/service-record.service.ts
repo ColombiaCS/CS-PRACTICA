@@ -87,6 +87,8 @@ export interface ServiceRecord {
     pasajeras: string[];
   }>;
   extras: Array<{
+    /** Para que el admin pueda corregir o quitar el extra desde el expediente. */
+    id: string;
     at: Date;
     nombre: string;
     precio: number;
@@ -94,6 +96,7 @@ export interface ServiceRecord {
     modelo: string | null;
   }>;
   extensiones: Array<{
+    id: string;
     at: Date;
     horas: number;
     monto: number;
@@ -398,7 +401,7 @@ export class ServiceRecordService {
 
   private extras(servicioId: string): Promise<ServiceRecord['extras']> {
     return this.dataSource.query(
-      `SELECT x.registrado_at AS at,
+      `SELECT x.id, x.registrado_at AS at,
               COALESCE(c.nombre, 'Extra') AS nombre,
               x.precio_cobrado::float AS precio,
               x.metodo_pago::text AS "metodoPago",
@@ -417,7 +420,7 @@ export class ServiceRecordService {
     servicioId: string,
   ): Promise<ServiceRecord['extensiones']> {
     return this.dataSource.query(
-      `SELECT x.registrada_at AS at, x.horas_agregadas::float AS horas,
+      `SELECT x.id, x.registrada_at AS at, x.horas_agregadas::float AS horas,
               x.monto_agregado::float AS monto,
               CASE x.aceptada_por::text WHEN 'cliente' THEN 'el cliente'
                    WHEN 'empleada' THEN 'la modelo' ELSE x.aceptada_por::text END AS "aceptadaPor"

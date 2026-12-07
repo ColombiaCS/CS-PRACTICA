@@ -2,10 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, Eye, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import NotaTruncada from "@/components/ui/NotaTruncada";
+import ConfirmarConMotivo from "@/components/erp/confirmar-con-motivo";
+import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+  TARJETA_CLICABLE,
+} from "@/components/erp/primitives";
 import {
   cancelOrVoidServiceAction,
   getServiceObservations,
@@ -52,40 +59,60 @@ export default function WeeklyServiceHistory({
       router.refresh();
     });
 
-  const cancelOrVoid = (row: WeeklyHistoryRow) => {
-    const reason = window.prompt(
-      row.status === "finalizado"
-        ? "Motivo de la anulación administrativa"
-        : "Motivo de la cancelación administrativa",
-    );
-    if (!reason || reason.trim().length < 10) {
-      if (reason !== null)
-        toast.error("Escribe un motivo de al menos 10 caracteres");
-      return;
-    }
-    run(() => cancelOrVoidServiceAction(row.id, reason.trim()));
-  };
+  /*
+   * La accion que espera su motivo: se pide en un formulario propio de la
+   * pantalla y no en un `window.prompt`, que no se puede estilizar, no es
+   * accesible y se bloquea en las apps instaladas.
+   */
+  const [esperandoMotivo, setEsperandoMotivo] = useState<{
+    row: WeeklyHistoryRow;
+    tipo: "cancelar" | "papelera";
+  } | null>(null);
 
-  const moveToTrash = (row: WeeklyHistoryRow) => {
-    const reason = window.prompt(
-      "Motivo para enviar el servicio a la papelera",
+  const cancelOrVoid = (row: WeeklyHistoryRow) =>
+    setEsperandoMotivo({ row, tipo: "cancelar" });
+
+  const moveToTrash = (row: WeeklyHistoryRow) =>
+    setEsperandoMotivo({ row, tipo: "papelera" });
+
+  const confirmarMotivo = (reason: string) => {
+    if (!esperandoMotivo) return;
+    const { row, tipo } = esperandoMotivo;
+    setEsperandoMotivo(null);
+    run(() =>
+      tipo === "cancelar"
+        ? cancelOrVoidServiceAction(row.id, reason)
+        : softDeleteServiceAction(row.id, reason),
     );
-    if (!reason || reason.trim().length < 10) {
-      if (reason !== null)
-        toast.error("Escribe un motivo de al menos 10 caracteres");
-      return;
-    }
-    if (
-      !window.confirm(
-        "El servicio se ocultará de operación, historial y cortes. ¿Continuar?",
-      )
-    )
-      return;
-    run(() => softDeleteServiceAction(row.id, reason.trim()));
   };
 
   return (
     <section className="space-y-5">
+      {esperandoMotivo ? (
+        <div
+          role="group"
+          aria-label="Motivo de la acción administrativa"
+          className="rounded-2xl border border-[#C5A55A]/30 bg-zinc-950 p-4 sm:p-6"
+        >
+          <ConfirmarConMotivo
+            pregunta={
+              esperandoMotivo.tipo === "papelera"
+                ? `Motivo para enviar a la papelera el servicio ${esperandoMotivo.row.folio}. Se ocultará de operación, historial y cortes.`
+                : esperandoMotivo.row.status === "finalizado"
+                  ? `Motivo de la anulación administrativa del servicio ${esperandoMotivo.row.folio}`
+                  : `Motivo de la cancelación administrativa del servicio ${esperandoMotivo.row.folio}`
+            }
+            etiquetaConfirmar={
+              esperandoMotivo.tipo === "papelera"
+                ? "Enviar a la papelera"
+                : "Confirmar"
+            }
+            pendiente={pending}
+            onConfirmar={confirmarMotivo}
+            onCancelar={() => setEsperandoMotivo(null)}
+          />
+        </div>
+      ) : null}
       <header className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -201,10 +228,23 @@ export default function WeeklyServiceHistory({
               </thead>
               <tbody className="divide-y divide-zinc-900">
                 {data.rows.map((row, index) => (
-                  <tr key={row.id} className="align-top text-zinc-300">
+                  <tr
+                    key={row.id}
+                    className={`align-top text-zinc-300 ${role === "admin" ? FILA_CLICABLE : ""}`}
+                  >
                     <td className="px-3 py-3 tabular-nums">{index + 1}</td>
                     <td className="px-3 py-3 font-semibold text-white">
-                      {row.folio}
+                      {/* Solo el admin tiene la ficha del servicio; los demas roles no. */}
+                      {role === "admin" ? (
+                        <Link
+                          href={`/admin/services/${row.id}`}
+                          className={ENLACE_ESTIRADO}
+                        >
+                          {row.folio}
+                        </Link>
+                      ) : (
+                        row.folio
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       {formatDateTime(row.date)}
@@ -237,7 +277,9 @@ export default function WeeklyServiceHistory({
                     </td>
                     <td className="px-3 py-3">{row.rating ?? "—"}</td>
                     <td className="max-w-56 px-3 py-3 text-zinc-500">
-                      <Observaciones row={row} vacio="—" />
+                      <div className={`${CONTROL_INTERNO} w-fit`}>
+                        <Observaciones row={row} vacio="—" />
+                      </div>
                     </td>
                     <td className="px-3 py-3">
                       <RowActions
@@ -258,7 +300,7 @@ export default function WeeklyServiceHistory({
             {data.rows.map((row) => (
               <article
                 key={row.id}
-                className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4"
+                className={`rounded-2xl border border-zinc-800 bg-zinc-950 p-4 ${role === "admin" ? TARJETA_CLICABLE : ""}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -266,7 +308,16 @@ export default function WeeklyServiceHistory({
                       Folio {row.folio}
                     </p>
                     <h2 className="mt-1 font-semibold text-white">
-                      {row.employeeName}
+                      {role === "admin" ? (
+                        <Link
+                          href={`/admin/services/${row.id}`}
+                          className={ENLACE_ESTIRADO}
+                        >
+                          {row.employeeName}
+                        </Link>
+                      ) : (
+                        row.employeeName
+                      )}
                     </h2>
                     <p className="mt-1 text-xs text-zinc-500">
                       {formatDateTime(row.date)} · {row.place}
@@ -404,7 +455,7 @@ function RowActions({
   onDelete: (row: WeeklyHistoryRow) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className={`${CONTROL_INTERNO} flex flex-wrap gap-1.5`}>
       {role === "admin" ? (
         <>
           {!["cancelado", "anulado", "revision_administrativa"].includes(

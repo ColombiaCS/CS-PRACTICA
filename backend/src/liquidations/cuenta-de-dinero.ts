@@ -112,7 +112,10 @@ export interface DatosDeCuenta {
     | 'companyCommission'
     | 'netTransportBalance'
     | 'count'
-  >;
+  > & {
+    /** Ajustes con signo del periodo; ausente en cuentas anteriores a los ajustes. */
+    adjustmentsTotal?: number;
+  };
   /** Lo que de verdad se uso para pagar: el corte guardado o la simulacion. */
   corte: {
     grossEmployeePay: number;
@@ -195,6 +198,16 @@ export function armarCuenta(datos: DatosDeCuenta): CuentaDeDinero {
       cut.cardExtraCommission,
     ),
     fila('uber', 'Reembolso de Uber', '+', cut.employeeUberReimbursements),
+    ...(toCents(cut.adjustmentsTotal) === 0
+      ? []
+      : [
+          fila(
+            'ajustes',
+            'Ajustes',
+            toCents(cut.adjustmentsTotal) > 0 ? '+' : '-',
+            Math.abs(cut.adjustmentsTotal ?? 0),
+          ),
+        ]),
     fila('multas', 'Multas', '-', multasCubiertas),
   ];
 

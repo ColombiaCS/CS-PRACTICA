@@ -4,7 +4,13 @@ import { useState, useTransition } from "react";
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
-import { Panel, RecordLink, StatusBadge } from "@/components/erp/primitives";
+import {
+  CONTROL_INTERNO,
+  Panel,
+  RecordLink,
+  StatusBadge,
+  TARJETA_CLICABLE,
+} from "@/components/erp/primitives";
 import {
   settleCancellationCost,
   updateCancellationDetails,
@@ -165,10 +171,12 @@ function ViajeCard({
   };
 
   return (
-    <article className="rounded-xl border border-zinc-800 bg-black p-4">
+    <article
+      className={`rounded-xl border border-zinc-800 bg-black p-4 ${TARJETA_CLICABLE}`}
+    >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <RecordLink href={`/admin/services/${trip.servicioId}`}>
+          <RecordLink href={`/admin/services/${trip.servicioId}`} stretched>
             {trip.empleadaNombre ?? "Servicio cancelado"}
           </RecordLink>
           <p className="mt-1 text-[11px] text-zinc-500">
@@ -181,7 +189,7 @@ function ViajeCard({
             href={trip.uberScreenshotUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#C5A55A] hover:text-[#E8D5A3]"
+            className={`${CONTROL_INTERNO} inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#C5A55A] hover:text-[#E8D5A3]`}
           >
             Ver captura
             <ExternalLink className="h-3 w-3" />
@@ -191,6 +199,8 @@ function ViajeCard({
         )}
       </header>
 
+      {/* El formulario queda por encima del enlace estirado de la tarjeta. */}
+      <div className="relative z-10 cursor-auto">
       {/* Motivo editable: los servicios cancelados antes de que existiera el
           campo llegan sin motivo, y en una cancelacion apurada se elige mal. */}
       <div className="mt-4 flex flex-wrap items-end gap-2">
@@ -282,6 +292,7 @@ function ViajeCard({
           ? "El monto entra al corte como transporte cobrado al cliente."
           : "El monto entra al corte como gasto de transporte de la casa."}
       </p>
+      </div>
     </article>
   );
 }

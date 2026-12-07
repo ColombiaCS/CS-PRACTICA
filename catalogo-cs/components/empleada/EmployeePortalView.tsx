@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import type { EmployeePortalData } from "@/lib/types";
+import type { EmployeePortalData, UbicacionTelegram } from "@/lib/types";
 import { formatCurrency as formatCurrencyMXN } from "@/lib/calculations";
 import { APP_LOCALE, APP_TIME_ZONE } from "@/lib/locale";
 import WorkShiftToggle from "@/components/ui/WorkShiftToggle";
@@ -31,6 +31,7 @@ import CalificarChofer from "@/components/empleada/CalificarChofer";
 import MisRetos from "@/components/ui/MisRetos";
 import type { RetoDelPersonal } from "@/lib/retos-del-personal";
 import ServicioAhora from "@/components/empleada/ServicioAhora";
+import UbicacionPorTelegram from "@/components/empleada/UbicacionPorTelegram";
 import SolicitarServicio from "@/components/empleada/SolicitarServicio";
 import Link from "next/link";
 import {
@@ -65,6 +66,8 @@ interface EmployeePortalViewProps {
   seccionInicial?: SeccionInicial;
   /** Retos de la sesion. */
   retos?: RetoDelPersonal[];
+  /** Estado de la ubicacion por Telegram; nulo si no hay bot o no se pudo leer. */
+  ubicacionTelegram?: UbicacionTelegram | null;
 }
 
 /**
@@ -81,6 +84,7 @@ export default function EmployeePortalView({
   weeklyPhotos = [],
   seccionInicial = "resumen",
   retos = [],
+  ubicacionTelegram = null,
 }: EmployeePortalViewProps) {
   const [activeTab, setActiveTab] = useState<TabType>(
     seccionInicial === "canal" ? "resumen" : seccionInicial,
@@ -286,6 +290,8 @@ export default function EmployeePortalView({
         {/* Sin esto la pantalla se queda con los datos del primer
             render: lo que autoriza el jefe no llegaba nunca. */}
         <ActualizarEnVivo canal="empleada" />
+        {/* Lo primero para recibir viajes: compartir la ubicacion. */}
+        <UbicacionPorTelegram estado={ubicacionTelegram} />
         {/*
           El servicio sigue asomando aqui --es lo primero que hay que ver al
           abrir-- pero su sitio de trabajo es `/empleada/servicio`, donde no
@@ -295,7 +301,7 @@ export default function EmployeePortalView({
           servicio={data.activeService}
           enlaceAPantallaPropia
         />
-        {/* Mientras esta pantalla siga abierta, el panel la ve en el mapa. */}
+        {/* Alternativa a Telegram: mientras esta pantalla siga abierta, el panel la ve en el mapa. */}
         <CompartirUbicacion registrar={registrarMiUbicacion} />
         {/*
           Va aqui arriba, fuera de las pestañas, por el mismo motivo que el

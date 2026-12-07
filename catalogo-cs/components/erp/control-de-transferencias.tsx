@@ -7,7 +7,9 @@ import { toast } from "sonner";
 import {
   codigoServicio,
   Empty,
+  ENLACE_ESTIRADO,
   ErpTable,
+  FILA_CLICABLE,
   KpiCard,
   KpiGrid,
   Panel,
@@ -120,12 +122,12 @@ export default function ControlDeTransferencias({ control }: { control: Control 
             </thead>
             <tbody>
               {control.marcados.map((fila) => (
-                <tr key={fila.id}>
+                <tr key={fila.id} className={fila.servicioId ? FILA_CLICABLE : undefined}>
                   <Td>
                     {fila.servicioId ? (
                       <Link
                         href={`/admin/services/${fila.servicioId}`}
-                        className="font-medium text-[#C5A55A] hover:text-[#E8D5A3]"
+                        className={`font-medium text-[#C5A55A] hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
                       >
                         {codigoServicio(fila.servicioId)}
                       </Link>
@@ -160,7 +162,7 @@ export default function ControlDeTransferencias({ control }: { control: Control 
                             type="button"
                             disabled={pendiente && enCurso === fila.id}
                             onClick={() => marcar(fila, estado)}
-                            className={botonMarca}
+                            className={`${botonMarca} relative z-10`}
                           >
                             {etiquetaDeEstado(estado).replace(/s$/, "")}
                           </button>
@@ -196,13 +198,13 @@ export default function ControlDeTransferencias({ control }: { control: Control 
             </thead>
             <tbody>
               {control.eventos.map((evento) => (
-                <tr key={evento.id}>
+                <tr key={evento.id} className={evento.servicioId ? FILA_CLICABLE : undefined}>
                   <Td>{fechaHora(evento.creadoAt)}</Td>
                   <Td>
                     {evento.servicioId ? (
                       <Link
                         href={`/admin/services/${evento.servicioId}`}
-                        className="font-medium text-[#C5A55A] hover:text-[#E8D5A3]"
+                        className={`font-medium text-[#C5A55A] hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
                       >
                         {codigoServicio(evento.servicioId)}
                       </Link>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Panel, StatusBadge } from "@/components/erp/primitives";
+import { ENLACE_ESTIRADO, FILA_CLICABLE, Panel, StatusBadge } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
 import type { StaffHistory } from "@/lib/types";
 
@@ -90,10 +90,10 @@ export function EquipoDelJefe({ equipo }: { equipo: StaffHistory["equipo"] }) {
       ) : (
         <ul className="flex flex-col">
           {equipo.map((m) => (
-            <li key={m.empleadaId} className="flex flex-col gap-1 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5">
+            <li key={m.empleadaId} className={`flex flex-col gap-1 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5 ${FILA_CLICABLE}`}>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link href={`/admin/modelos/${m.empleadaId}`} className="font-semibold text-white hover:text-[#C5A55A]">
+                  <Link href={`/admin/modelos/${m.empleadaId}`} className={`font-semibold text-white hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}>
                     {m.nombre}
                   </Link>
                   {!m.principal ? <StatusBadge tone="zinc">Secundario</StatusBadge> : null}

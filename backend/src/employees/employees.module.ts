@@ -17,6 +17,7 @@ import { WeeklyContentModule } from '../weekly-content/weekly-content.module';
 import { AuthModule } from '../auth/auth.module';
 import { ServicesModule } from '../services/services.module';
 import { TeamChannelModule } from '../team-channel/team-channel.module';
+import { TelegramUbicacionModule } from '../telegram-ubicacion/telegram-ubicacion.module';
 
 @Module({
   imports: [
@@ -42,6 +43,8 @@ import { TeamChannelModule } from '../team-channel/team-channel.module';
     // El canal con coordinacion tiene su puerta de ella en este controlador: entra
     // con el pase del portal, no con la sesion del panel.
     TeamChannelModule,
+    // El estado de la ubicacion por Telegram que muestra la ficha del admin.
+    TelegramUbicacionModule,
   ],
   controllers: [EmployeesController, EmployeePortalController],
   providers: [EmployeesService, EmployeeHistoryService],

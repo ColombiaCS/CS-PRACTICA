@@ -23,7 +23,7 @@ export default function EmployeeCard({
 }: Props) {
   return (
     <Link
-      href={`/employees/${id}`}
+      href={`/admin/employees/${id}`}
       className="
       block
       bg-zinc-950

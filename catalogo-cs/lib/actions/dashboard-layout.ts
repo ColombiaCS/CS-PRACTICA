@@ -24,6 +24,11 @@ export type DashboardLayout = {
   tamanos?: Record<string, number>;
   /** Bloques que solo muestran su resumen. Sin entrada, muestran todo. */
   resumen?: string[];
+  /**
+   * Zona a la que se movio un bloque, por id de bloque. Solo guarda los que
+   * salieron de su zona original: sin entrada, el bloque sigue donde nacio.
+   */
+  zonas?: Record<string, string>;
 };
 
 const CLAVE = "dashboard_layout";
@@ -39,7 +44,13 @@ export async function getDashboardLayout(): Promise<DashboardLayout | null> {
     if (typeof valor === "number" && [3, 4, 6, 8, 12].includes(valor)) tamanos[id] = valor;
   }
 
+  const zonas: Record<string, string> = {};
+  for (const [id, zona] of Object.entries(guardado.zonas ?? {})) {
+    if (typeof zona === "string") zonas[id] = zona;
+  }
+
   return {
+    zonas,
     orden: guardado.orden.filter((id) => typeof id === "string"),
     ocultos: Array.isArray(guardado.ocultos)
       ? guardado.ocultos.filter((id) => typeof id === "string")

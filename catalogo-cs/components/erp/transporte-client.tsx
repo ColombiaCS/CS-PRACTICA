@@ -8,6 +8,7 @@ import {
   Empty,
   ErpPageHeader,
   ErpTable,
+  FILA_CLICABLE,
   KpiCard,
   KpiGrid,
   Panel,
@@ -498,7 +499,7 @@ export default function TransporteClient({
                 const esUber = trip.proveedorTransporte === "uber";
 
                 return (
-                  <tr key={trip.id}>
+                  <tr key={trip.id} className={FILA_CLICABLE}>
                     <Td>
                       <span className="font-semibold text-white">
                         {codigoViaje(trip.id)}
@@ -512,7 +513,7 @@ export default function TransporteClient({
                     </Td>
 
                     <Td>
-                      <RecordLink href={`/admin/services/${service.id}`}>
+                      <RecordLink href={`/admin/services/${service.id}`} stretched>
                         {codigoServicio(service.id)}
                       </RecordLink>
                     </Td>

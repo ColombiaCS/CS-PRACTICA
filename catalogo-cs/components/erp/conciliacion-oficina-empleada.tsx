@@ -7,6 +7,7 @@ import {
   StatusBadge,
   codigoServicio,
   RecordLink,
+  FILA_CLICABLE,
 } from "@/components/erp/primitives";
 import { formatCurrency } from "@/lib/calculations";
 import type { LiquidationReport } from "@/components/liquidations/types";
@@ -44,9 +45,9 @@ export default function ConciliacionOficinaEmpleada({
         </thead>
         <tbody>
           {filas.map((fila) => (
-            <tr key={fila.serviceId}>
+            <tr key={fila.serviceId} className={FILA_CLICABLE}>
               <Td>
-                <RecordLink href={`/admin/services?serviceId=${fila.serviceId}`}>
+                <RecordLink href={`/admin/services/${fila.serviceId}`} stretched>
                   {codigoServicio(fila.serviceId)}
                 </RecordLink>
               </Td>

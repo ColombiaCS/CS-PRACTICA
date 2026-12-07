@@ -19,6 +19,11 @@ import InputField from "../ui/InputField";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
 import ReliabilityRating from "../ui/ReliabilityRating";
+import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+} from "@/components/erp/primitives";
 
 interface Jefe {
   id: string;
@@ -374,11 +379,11 @@ export default function JefesDashboard({
             </thead>
             <tbody>
               {filtered.map((jefe) => (
-                <tr key={jefe.id} className="border-b border-zinc-800/40 hover:bg-zinc-900/10 transition-colors">
+                <tr key={jefe.id} className={`border-b border-zinc-800/40 ${FILA_CLICABLE}`}>
                   <td className="px-6 py-4 text-sm font-medium text-white">
                     <Link
                       href={`/admin/jefes/${jefe.id}`}
-                      className="underline decoration-zinc-700 underline-offset-4 hover:text-[#C5A55A]"
+                      className={`underline decoration-zinc-700 underline-offset-4 hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
                     >
                       {jefe.nombre || "-"} {jefe.apellido || ""}
                     </Link>
@@ -408,17 +413,19 @@ export default function JefesDashboard({
                   <td className="px-6 py-4 text-right space-x-4">
                     <button
                       onClick={() => openEditModal(jefe)}
-                      className="text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors"
+                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors`}
                     >
                       Editar
                     </button>
+                    <span className={CONTROL_INTERNO}>
                     <RestablecerContrasena
                       usuarioId={jefe.id}
                       nombre={[jefe.nombre, jefe.apellido].filter(Boolean).join(" ") || jefe.email}
                     />
+                    </span>
                     <button
                       onClick={() => setConfirmDelete(jefe)}
-                      className="text-[10px] font-bold tracking-widest text-zinc-500 uppercase hover:text-red-400 transition-colors"
+                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-500 uppercase hover:text-red-400 transition-colors`}
                     >
                       Eliminar
                     </button>

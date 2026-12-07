@@ -18,6 +18,9 @@ jest.mock("@/app/admin/transport/actions", () => ({
   payDriverSettlement: jest.fn(),
   undoDriverSettlement: jest.fn(),
 }));
+jest.mock("@/app/admin/dinero/actions", () => ({
+  crearAjusteDeChofer: jest.fn(),
+}));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 
 const reporte: DriverLiquidationReport = {

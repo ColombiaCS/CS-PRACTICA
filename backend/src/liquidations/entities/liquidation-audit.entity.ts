@@ -9,7 +9,14 @@ export class LiquidationAudit {
 
   @Column('varchar', { name: 'entity_type', length: 30 })
   entityType:
-    'record' | 'debt' | 'payment' | 'weekly_settlement' | 'cash_payment';
+    | 'record'
+    | 'debt'
+    | 'payment'
+    | 'weekly_settlement'
+    | 'cash_payment'
+    | 'adjustment'
+    | 'driver_settlement'
+    | 'driver_adjustment';
 
   @Column('uuid', { name: 'entity_id' })
   entityId: string;
@@ -31,6 +38,10 @@ export class LiquidationAudit {
 
   @Column('jsonb', { name: 'after_value', nullable: true })
   afterValue: Record<string, unknown> | null;
+
+  /** Por que se hizo la correccion; obligatorio en todo lo que mueve dinero. */
+  @Column('text', { nullable: true })
+  motivo: string | null;
 
   @Column('timestamp with time zone', {
     name: 'created_at',

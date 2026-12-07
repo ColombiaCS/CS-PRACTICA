@@ -7,6 +7,7 @@ import {
   IsUrl,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -25,6 +26,16 @@ export class UberFareDto {
   @IsNumber()
   @Min(0.01)
   amount: number;
+
+  /**
+   * Obligatorio al corregir una tarifa ya confirmada (lo valida el servicio,
+   * que es quien sabe si es una correccion). Queda en el historial del servicio.
+   */
+  @IsOptional()
+  @IsString()
+  @MinLength(10)
+  @MaxLength(500)
+  motivo?: string;
 }
 
 export class ExternalTransportDetailsDto {

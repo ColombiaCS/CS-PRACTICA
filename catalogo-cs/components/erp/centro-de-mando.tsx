@@ -3,6 +3,7 @@ import { CalendarRange, CreditCard, UserMinus, Wallet } from "lucide-react";
 
 import {
   Down,
+  FILA_CLICABLE,
   KpiCard,
   Panel,
   RecordLink,
@@ -145,6 +146,14 @@ export function bloquesDeCentroDeMando({
    * reciente. Antes apuntaba siempre a choferes, asi que al cerrar una modelo
    * su dia el admin acababa en una lista donde ella no aparece.
    */
+  const destinoDePersona = (persona: OffDutyPerson) =>
+    // Solo los jefes y admins comparten id con su ficha; el id de una modelo o
+    // un chofer es el del usuario, no el de su expediente, asi que esos van a
+    // su listado.
+    persona.rol === "jefe" || persona.rol === "admin"
+      ? `/admin/jefes/${persona.id}`
+      : (PAGINA_POR_ROL[persona.rol] ?? "/admin/jefes");
+
   const PAGINA_POR_ROL: Record<OffDutyPerson["rol"], string> = {
     empleada: "/admin/modelos",
     chofer: "/admin/choferes",
@@ -247,12 +256,13 @@ export function bloquesDeCentroDeMando({
                 return (
                   <div
                     key={servicio.id}
-                    className="flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0"
+                    className={`flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0 ${FILA_CLICABLE}`}
                   >
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <RecordLink
-                        href={`/admin/services`}
+                        href={`/admin/services/${servicio.id}`}
                         className="w-fit text-[13px]"
+                        stretched
                       >
                         {servicio.empleadaNombre}
                       </RecordLink>
@@ -313,7 +323,7 @@ export function bloquesDeCentroDeMando({
                   {offDuty.slice(0, 6).map((persona) => (
                     <Link
                       key={persona.id}
-                      href={PAGINA_POR_ROL[persona.rol] ?? "/admin/jefes"}
+                      href={destinoDePersona(persona)}
                       className="flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] transition-colors last:border-b-0 hover:bg-zinc-900/40"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">

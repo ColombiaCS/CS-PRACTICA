@@ -1,11 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Servicios } from '../services/entities/service.entity';
 import { LiquidationRecord } from './entities/liquidation-record.entity';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
 import { fromCents, sumMoney, toCents } from '../common/money';
-import { desdeHoraDelNegocio, lunesDeLaSemana } from '../common/locale';
+import { asentar } from './asiento';
+import { CAMPOS_DE_DIFERENCIA, calcularAjuste, lugarDeAjuste } from './ajustes';
+import { primerMomentoAbierto, semanaCerrada } from './semana-abierta';
+
+/** Marca de los ajustes que devuelven a la empleada efectivo entregado de mas. */
+export const LUGAR_DEVOLUCION_DE_EFECTIVO =
+  'Devolucion de efectivo cobrado de mas';
 
 @Injectable()
 export class OfficeLiquidationSyncService {
@@ -33,30 +39,14 @@ export class OfficeLiquidationSyncService {
     termino: Date,
     actual: Date | null,
   ): Promise<Date> {
-    const cerrada = async (momento: Date) => {
-      const filas: unknown[] = await this.records.manager.query(
-        `SELECT 1 FROM employee_weekly_settlements w
-          WHERE w.employee_id = $1
-            AND ($2::timestamptz AT TIME ZONE 'America/Mexico_City')::date
-                BETWEEN w.week_start AND w.week_end
-          LIMIT 1`,
-        [employeeId, momento],
-      );
-      return filas.length > 0;
-    };
-
-    if (actual && (await cerrada(new Date(actual)))) return new Date(actual);
-
-    let fecha = new Date(termino);
-    // Tope de seguridad: ninguna empleada tiene un ano de cortes confirmados por delante.
-    for (let i = 0; i < 60 && (await cerrada(fecha)); i++) {
-      const lunes = new Date(`${lunesDeLaSemana(fecha)}T12:00:00.000Z`);
-      lunes.setUTCDate(lunes.getUTCDate() + 7);
-      fecha =
-        desdeHoraDelNegocio(`${lunes.toISOString().slice(0, 10)}T00:00:00`) ??
-        fecha;
+    const manager = this.records.manager;
+    if (
+      actual &&
+      (await semanaCerrada(manager, employeeId, new Date(actual)))
+    ) {
+      return new Date(actual);
     }
-    return fecha;
+    return primerMomentoAbierto(manager, employeeId, termino);
   }
 
   /**
@@ -303,68 +293,329 @@ export class OfficeLiquidationSyncService {
           employeeId: value.employeeId,
         },
       });
+      // El porcentaje que el admin fijo a mano gana al 40 por defecto.
+      value.companyPercentage =
+        existingRecord?.companyPercentageOverride ?? value.companyPercentage;
+
+      /*
+       * Una semana ya liquidada no se reescribe: el registro se queda como se
+       * pago y la diferencia entra como un ajuste en la primera semana abierta.
+       */
+      if (
+        existingRecord &&
+        (await semanaCerrada(
+          this.records.manager,
+          existingRecord.employeeId,
+          new Date(existingRecord.occurredAt),
+        ))
+      ) {
+        await this.ajustarRegistroCerrado(existingRecord, value, service);
+        continue;
+      }
+
       value.occurredAt = await this.fechaDeCorteAbierto(
         value.employeeId!,
         value.occurredAt as Date,
         existingRecord?.occurredAt ?? null,
       );
-      await this.records.save(
+      const guardado = await this.records.save(
         existingRecord
           ? this.records.merge(existingRecord, value)
           : this.records.create(value),
       );
+      if (existingRecord)
+        await this.reabsorberAjustesLigados(guardado, service);
     }
-    if (service.metodoPago === 'efectivo') {
-      const existing = await this.cashObligations.findOneBy({
-        serviceId: service.id,
-      });
-      if (existing?.status === 'paid') {
-        return this.records.findOneOrFail({
-          where: { serviceId: service.id, employeeId: service.empleadaId },
-        });
-      }
-      const paidAmount = Number(existing?.paidAmount ?? 0);
-      const returnTrip = service.viajes?.find(
-        (trip) => trip.tipo === 'regreso',
-      );
-      const pendingUber = service.viajes?.find(
-        (trip) =>
-          trip.proveedorTransporte === 'uber' &&
-          !['cancelado', 'rechazado'].includes(trip.estado) &&
-          (trip.estado !== 'finalizado' || !trip.fareConfirmedAt),
-      );
-      const ready = Boolean(returnTrip) && !pendingUber;
-      const pendingReason = !returnTrip
-        ? 'Falta definir el viaje de regreso'
-        : pendingUber
-          ? `Falta confirmar el Uber de ${pendingUber.tipo}`
-          : null;
-      const obligationStatus =
-        paidAmount >= employeeCashDue ? 'paid' : 'pending';
-      await this.cashObligations.upsert(
-        {
-          serviceId: service.id,
-          employeeId: service.empleadaId,
-          amount: employeeCashDue,
-          paidAmount,
-          status: obligationStatus,
-          calculationStatus:
-            obligationStatus === 'paid'
-              ? 'paid'
-              : ready
-                ? 'ready'
-                : 'provisional',
-          pendingReason,
-          customerTotal: Number(service.totalFinal),
-          uberDeduction: uberCost,
-          serviceDate: service.horaFinServicio,
-          updatedAt: new Date(),
-        },
-        ['serviceId'],
-      );
-    }
+    await this.sincronizarEfectivo(service, employeeCashDue, uberCost);
     return this.records.findOneOrFail({
       where: { serviceId: service.id, employeeId: service.empleadaId },
+    });
+  }
+
+  /**
+   * Neutraliza los ajustes que quedaron ligados a un registro cuya semana ya
+   * volvio a estar abierta.
+   *
+   * Un ajuste ligado nace porque la semana del registro estaba liquidada y el
+   * registro base se quedo como se pago. Si el admin deshace esa semana, la
+   * sincronizacion reescribe el base con el valor completo del servicio y el
+   * ajuste, que sigue vivo en otra semana, contaria la misma diferencia por
+   * segunda vez. No se borra: puede estar ya pagado y el asiento tiene que
+   * seguir contando que paso. Se anota su inverso, con lo que el base mas sus
+   * ajustes suman exactamente lo que vale el servicio, y repetirlo no apila
+   * nada porque la segunda vez el neto ya es cero.
+   */
+  private async reabsorberAjustesLigados(
+    base: LiquidationRecord,
+    service: Servicios,
+  ): Promise<void> {
+    await this.records.manager.transaction(async (manager) => {
+      await manager.query(
+        `SELECT 1 FROM liquidation_records WHERE id = $1 FOR UPDATE`,
+        [base.id],
+      );
+      const repositorio = manager.getRepository(LiquidationRecord);
+      const previos = await repositorio.find({
+        where: { adjustsRecordId: base.id },
+      });
+      if (previos.length === 0) return;
+
+      const netoDinero = previos.reduce(
+        (suma, ajuste) => suma + toCents(ajuste.adjustmentAmount),
+        0,
+      );
+      const inversas = {} as Record<
+        (typeof CAMPOS_DE_DIFERENCIA)[number],
+        number
+      >;
+      let hayNeto = netoDinero !== 0;
+      for (const campo of CAMPOS_DE_DIFERENCIA) {
+        const neto = previos.reduce(
+          (suma, ajuste) => suma + toCents(ajuste[campo]),
+          0,
+        );
+        inversas[campo] = fromCents(-neto);
+        if (neto !== 0) hayNeto = true;
+      }
+      if (!hayNeto) return;
+
+      const motivo =
+        'Ajuste automatico: la semana liquidada se deshizo y el registro ya recoge esa diferencia';
+      const creado = await repositorio.save(
+        repositorio.create({
+          employeeId: base.employeeId,
+          registeredByUserId: service.jefeId!,
+          sourceRole: service.jefe.rol as 'admin' | 'jefe',
+          occurredAt: await primerMomentoAbierto(
+            manager,
+            base.employeeId,
+            new Date(),
+          ),
+          paymentMethod: base.paymentMethod,
+          companyPercentage: base.companyPercentage,
+          cardAmounts: [],
+          historicalServiceId: base.historicalServiceId ?? base.serviceId,
+          adjustsRecordId: base.id,
+          adjustmentAmount: fromCents(-netoDinero),
+          place: lugarDeAjuste(motivo),
+          ...inversas,
+        }),
+      );
+      await asentar(manager, {
+        entityType: 'adjustment',
+        entityId: creado.id,
+        action: 'created',
+        actorUserId: service.jefeId!,
+        antes: null,
+        despues: creado,
+        motivo,
+      });
+    });
+  }
+
+  /**
+   * Anota como ajuste la diferencia entre lo que ya pago una semana cerrada y
+   * lo que el servicio vale ahora.
+   *
+   * Corre bajo bloqueo del registro base: dos resincronizaciones seguidas
+   * calcularian la misma diferencia y apilarian dos ajustes iguales. Con el
+   * bloqueo la segunda ya ve el primero y encuentra la diferencia en cero.
+   */
+  private async ajustarRegistroCerrado(
+    base: LiquidationRecord,
+    value: Partial<LiquidationRecord>,
+    service: Servicios,
+  ): Promise<void> {
+    await this.records.manager.transaction(async (manager) => {
+      await manager.query(
+        `SELECT 1 FROM liquidation_records WHERE id = $1 FOR UPDATE`,
+        [base.id],
+      );
+      const repositorio = manager.getRepository(LiquidationRecord);
+      const previos = await repositorio.find({
+        where: { adjustsRecordId: base.id },
+      });
+      const objetivo = {
+        ...base,
+        ...value,
+        occurredAt: base.occurredAt,
+      } as LiquidationRecord;
+      const ajuste = calcularAjuste(base, previos, objetivo);
+      if (!ajuste) return;
+
+      const motivo =
+        'Ajuste automatico: el servicio cambio despues de liquidar la semana';
+      const creado = await repositorio.save(
+        repositorio.create({
+          employeeId: base.employeeId,
+          registeredByUserId: service.jefeId!,
+          sourceRole: service.jefe.rol as 'admin' | 'jefe',
+          occurredAt: await primerMomentoAbierto(
+            manager,
+            base.employeeId,
+            new Date(),
+          ),
+          paymentMethod: base.paymentMethod,
+          companyPercentage: base.companyPercentage,
+          cardAmounts: [],
+          historicalServiceId: base.historicalServiceId ?? base.serviceId,
+          adjustsRecordId: base.id,
+          adjustmentAmount: ajuste.adjustmentAmount,
+          place: lugarDeAjuste(motivo),
+          ...ajuste.diferencias,
+        }),
+      );
+      await asentar(manager, {
+        entityType: 'adjustment',
+        entityId: creado.id,
+        action: 'created',
+        actorUserId: service.jefeId!,
+        antes: null,
+        despues: creado,
+        motivo,
+      });
+    });
+  }
+
+  /**
+   * Mantiene la obligacion de efectivo coherente con el servicio.
+   *
+   * - Efectivo: crea o actualiza la obligacion. Si ya estaba pagada y el importe
+   *   sube, la obligacion se reabre por la diferencia; si baja, el sobrante
+   *   entregado vuelve a la empleada como ajuste a su favor.
+   * - Dejo de ser efectivo: la obligacion deja de contar y lo que ya habia
+   *   entregado se le devuelve como ajuste a su favor.
+   */
+  private async sincronizarEfectivo(
+    service: Servicios,
+    employeeCashDue: number,
+    uberCost: number,
+  ): Promise<void> {
+    const existing = await this.cashObligations.findOneBy({
+      serviceId: service.id,
+    });
+    const esEfectivo = service.metodoPago === 'efectivo';
+
+    if (!esEfectivo) {
+      if (!existing) return;
+      if (!existing.administrativelyExcluded) {
+        existing.administrativelyExcluded = true;
+        existing.updatedAt = new Date();
+        await this.cashObligations.save(existing);
+      }
+      if (toCents(existing.paidAmount) > 0) {
+        await this.devolverEfectivo(service, existing.paidAmount, 0);
+      }
+      return;
+    }
+
+    const paidAmount = Number(existing?.paidAmount ?? 0);
+    const returnTrip = service.viajes?.find((trip) => trip.tipo === 'regreso');
+    const pendingUber = service.viajes?.find(
+      (trip) =>
+        trip.proveedorTransporte === 'uber' &&
+        !['cancelado', 'rechazado'].includes(trip.estado) &&
+        (trip.estado !== 'finalizado' || !trip.fareConfirmedAt),
+    );
+    const ready = Boolean(returnTrip) && !pendingUber;
+    const pendingReason = !returnTrip
+      ? 'Falta definir el viaje de regreso'
+      : pendingUber
+        ? `Falta confirmar el Uber de ${pendingUber.tipo}`
+        : null;
+    const obligationStatus =
+      toCents(paidAmount) >= toCents(employeeCashDue) ? 'paid' : 'pending';
+    // Volvio a efectivo una obligacion que se dio de baja por cambio de metodo.
+    const reactivar =
+      Boolean(existing?.administrativelyExcluded) &&
+      !service.deletedAt &&
+      !service.administrativeVoidAt;
+    await this.cashObligations.upsert(
+      {
+        serviceId: service.id,
+        employeeId: service.empleadaId!,
+        amount: employeeCashDue,
+        paidAmount,
+        status: obligationStatus,
+        calculationStatus:
+          obligationStatus === 'paid'
+            ? 'paid'
+            : ready
+              ? 'ready'
+              : 'provisional',
+        pendingReason,
+        customerTotal: Number(service.totalFinal),
+        uberDeduction: uberCost,
+        serviceDate: service.horaFinServicio!,
+        ...(reactivar ? { administrativelyExcluded: false } : {}),
+        updatedAt: new Date(),
+      },
+      ['serviceId'],
+    );
+    if (existing && paidAmount > 0) {
+      await this.devolverEfectivo(
+        service,
+        paidAmount,
+        existing.administrativelyExcluded && !reactivar ? 0 : employeeCashDue,
+      );
+    }
+  }
+
+  /**
+   * Devuelve a la empleada el efectivo entregado por encima de lo que debe.
+   *
+   * El importe ya devuelto se lee de los ajustes de esta misma marca, asi que
+   * el calculo es idempotente y, si el servicio vuelve a subir, el siguiente
+   * pase anota la devolucion en sentido contrario.
+   */
+  private async devolverEfectivo(
+    service: Servicios,
+    pagado: number,
+    debido: number,
+  ): Promise<void> {
+    const sobrepago = Math.max(0, toCents(pagado) - toCents(debido));
+    const manager: EntityManager = this.records.manager;
+    const [{ total }] = (await manager.query(
+      `SELECT COALESCE(SUM(adjustment_amount), 0) AS total
+         FROM liquidation_records
+        WHERE historical_service_id = $1 AND adjusts_record_id IS NULL
+          AND place = $2`,
+      [service.id, LUGAR_DEVOLUCION_DE_EFECTIVO],
+    )) as Array<{ total: string }>;
+    const pendiente = sobrepago - toCents(total);
+    if (pendiente === 0) return;
+
+    await manager.transaction(async (transaccion) => {
+      const repositorio = transaccion.getRepository(LiquidationRecord);
+      const creado = await repositorio.save(
+        repositorio.create({
+          employeeId: service.empleadaId!,
+          registeredByUserId: service.jefeId!,
+          sourceRole: service.jefe.rol as 'admin' | 'jefe',
+          occurredAt: await primerMomentoAbierto(
+            transaccion,
+            service.empleadaId!,
+            new Date(),
+          ),
+          serviceTotal: 0,
+          paymentMethod: 'efectivo',
+          companyPercentage: 40,
+          cardAmounts: [],
+          historicalServiceId: service.id,
+          adjustmentAmount: fromCents(pendiente),
+          place: LUGAR_DEVOLUCION_DE_EFECTIVO,
+        }),
+      );
+      await asentar(transaccion, {
+        entityType: 'adjustment',
+        entityId: creado.id,
+        action: 'created',
+        actorUserId: service.jefeId!,
+        antes: null,
+        despues: creado,
+        motivo:
+          'Ajuste automatico: el efectivo entregado no coincide con lo que el servicio debe',
+      });
     });
   }
 }

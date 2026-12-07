@@ -1,9 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsDateString,
   IsIn,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   IsUUID,
 } from 'class-validator';
@@ -74,14 +78,41 @@ export class ReasignarChoferDto {
 }
 
 /**
- * Correccion a mano del estado de un viaje.
+ * Correccion a mano de un viaje.
  *
- * No admite `finalizado` ni `cancelado`: los dos tienen su propio camino, con
- * su costo y su liquidacion. Esto solo arregla un dedazo.
+ * Sirve para deshacer un dedazo del chofer y, ahora, para corregir un viaje ya
+ * cerrado: pasarlo entre finalizado y cancelado y arreglar lo que se le
+ * pago o la hora en que termino. Un viaje cerrado nunca vuelve a un estado
+ * abierto; lo comprueba el servicio contra el viaje guardado.
  */
 export class CorregirEstadoViajeDto {
-  @IsIn(['aceptado', 'en_camino', 'llegado', 'en_curso'])
-  estado: 'aceptado' | 'en_camino' | 'llegado' | 'en_curso';
+  @IsOptional()
+  @IsIn([
+    'aceptado',
+    'en_camino',
+    'llegado',
+    'en_curso',
+    'finalizado',
+    'cancelado',
+  ])
+  estado?:
+    | 'aceptado'
+    | 'en_camino'
+    | 'llegado'
+    | 'en_curso'
+    | 'finalizado'
+    | 'cancelado';
+
+  /** Lo que se le paga al chofer por este viaje; solo en uno finalizado. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(1_000_000)
+  driverPayout?: number;
+
+  @IsOptional()
+  @IsDateString()
+  horaFinViaje?: string;
 
   @IsString()
   @MinLength(10)

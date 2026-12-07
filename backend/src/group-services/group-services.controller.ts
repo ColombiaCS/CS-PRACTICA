@@ -32,6 +32,7 @@ import {
   GroupRequestMessageDto,
   RegisterGroupPaymentDto,
   RemoveGroupParticipantDto,
+  VoidGroupPaymentDto,
   ReserveGroupSelectionDto,
   ReviewReceiptDto,
   UpdateGroupRequestDto,
@@ -167,6 +168,23 @@ export class GroupServicesController {
     @Req() req: any,
   ) {
     return this.groupServices.registerPayment(serviceId, dto, req.user);
+  }
+
+  @Post('services/:serviceId/payments/:paymentId/void')
+  @Roles('admin')
+  @HttpCode(HttpStatus.OK)
+  voidPayment(
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+    @Body() dto: VoidGroupPaymentDto,
+    @Req() req: any,
+  ) {
+    return this.groupServices.voidPayment(
+      serviceId,
+      paymentId,
+      req.user,
+      dto.reason,
+    );
   }
 
   @Patch('receipts/:validationId/review')

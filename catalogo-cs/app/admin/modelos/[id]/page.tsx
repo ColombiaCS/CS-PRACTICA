@@ -54,6 +54,7 @@ export default async function ExpedienteModeloPage({
       historial={historial}
       startDate={startDate}
       endDate={endDate}
+      esAdmin={user.rol === "admin"}
     />
   );
 }

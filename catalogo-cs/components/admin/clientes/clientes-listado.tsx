@@ -6,6 +6,10 @@ import { useEffect, useState, useTransition } from "react";
 import { getClientes } from "@/lib/actions/clientes";
 import type { ClienteResumen } from "@/lib/types";
 import { APP_LOCALE } from "@/lib/locale";
+import {
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+} from "@/components/erp/primitives";
 
 /**
  * Listado de clientes con buscador.
@@ -95,7 +99,7 @@ export default function ClientesListado({
               clientes.map((cliente) => (
                 <tr
                   key={cliente.id}
-                  className="border-b border-zinc-800/50 transition-colors last:border-b-0 hover:bg-zinc-900/50"
+                  className={`border-b border-zinc-800/50 last:border-b-0 ${FILA_CLICABLE}`}
                 >
                   <td className="px-5 py-3.5 text-white">
                     {cliente.nombre || (
@@ -108,7 +112,7 @@ export default function ClientesListado({
                   <td className="px-5 py-3.5 text-right">
                     <Link
                       href={`/admin/clientes/${cliente.id}`}
-                      className="text-xs font-bold uppercase tracking-[0.14em] text-[#C5A55A] transition-colors hover:text-[#E8D5A3]"
+                      className={`text-xs font-bold uppercase tracking-[0.14em] text-[#C5A55A] transition-colors hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
                     >
                       Ver ficha
                     </Link>

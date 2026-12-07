@@ -1,6 +1,7 @@
 import {
   MINUTOS_DE_UBICACION_FRESCA,
   sqlUbicacionFresca,
+  ubicacionEsFresca,
 } from './ubicacion-fresca';
 
 /**
@@ -31,5 +32,22 @@ describe('La condicion de ubicacion fresca', () => {
     expect(sqlUbicacionFresca('chofer')).toContain(
       'chofer.ultima_ubicacion_at >=',
     );
+  });
+});
+
+describe('ubicacionEsFresca', () => {
+  const ahora = Date.parse('2026-12-06T12:00:00Z');
+
+  it('acepta una ubicacion de hace menos de quince minutos', () => {
+    expect(ubicacionEsFresca(new Date(ahora - 14 * 60_000), ahora)).toBe(true);
+  });
+
+  it('rechaza una de hace veinte minutos', () => {
+    expect(ubicacionEsFresca(new Date(ahora - 20 * 60_000), ahora)).toBe(false);
+  });
+
+  it('una marca nula cuenta como vieja', () => {
+    expect(ubicacionEsFresca(null, ahora)).toBe(false);
+    expect(ubicacionEsFresca(undefined, ahora)).toBe(false);
   });
 });

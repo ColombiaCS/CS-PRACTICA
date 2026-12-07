@@ -55,6 +55,18 @@ const REGISTRA_CORTE = `
 const TOLERANCIA = '0.004';
 
 /**
+ * Lo que los ajustes de un registro de liquidacion (alias `r`) suman a un campo.
+ *
+ * Una semana liquidada no se reescribe: si el servicio cambia despues, el
+ * registro se queda como se pago y la diferencia vive en un ajuste enlazado
+ * (`adjusts_record_id`). Lo que el corte cuenta de un servicio es el registro
+ * mas sus ajustes, y eso es lo que se compara contra el servicio.
+ */
+const AJUSTES_DE = (columna: string) => `
+  COALESCE((SELECT SUM(a.${columna}) FROM liquidation_records a
+            WHERE a.adjusts_record_id = r.id), 0)`;
+
+/**
  * Nombra por posicion las cinco columnas que devuelve cada verificacion, para que
  * ninguna tenga que repetir los alias. La usan el servicio y la prueba contra la
  * base real, de modo que prueban exactamente la misma consulta.
@@ -228,24 +240,26 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
     descripcion:
       'El importe del servicio en el corte tiene que ser el del servicio.',
     sql: `
-      SELECT 'servicio ' || left(s.id::text, 8), s.id, s.total_base, r.service_total,
+      SELECT 'servicio ' || left(s.id::text, 8), s.id, s.total_base,
+             r.service_total + ${AJUSTES_DE('service_total')},
              'el registro quedo con otro importe que el servicio'
       FROM servicios s
       JOIN liquidation_records r ON r.service_id = s.id AND r.employee_id = s.empleada_id AND NOT r.is_fine AND NOT r.cancelled
       WHERE ${SERVICIOS_DEL_PERIODO} AND ${REGISTRA_CORTE}
-        AND abs(r.service_total - s.total_base) > ${TOLERANCIA}`,
+        AND abs(r.service_total + ${AJUSTES_DE('service_total')} - s.total_base) > ${TOLERANCIA}`,
   },
   {
     id: 'registro-extras',
     titulo: 'Registro de liquidacion: extras',
     descripcion: 'Los extras del corte tienen que ser los extras del servicio.',
     sql: `
-      SELECT 'servicio ' || left(s.id::text, 8), s.id, COALESCE(s.total_extras, 0), r.extra_amount,
+      SELECT 'servicio ' || left(s.id::text, 8), s.id, COALESCE(s.total_extras, 0),
+             r.extra_amount + ${AJUSTES_DE('extra_amount')},
              'el registro quedo con otros extras que el servicio'
       FROM servicios s
       JOIN liquidation_records r ON r.service_id = s.id AND r.employee_id = s.empleada_id AND NOT r.is_fine AND NOT r.cancelled
       WHERE ${SERVICIOS_DEL_PERIODO} AND ${REGISTRA_CORTE}
-        AND abs(r.extra_amount - COALESCE(s.total_extras, 0)) > ${TOLERANCIA}`,
+        AND abs(r.extra_amount + ${AJUSTES_DE('extra_amount')} - COALESCE(s.total_extras, 0)) > ${TOLERANCIA}`,
   },
   {
     id: 'registro-transporte-cliente',
@@ -254,12 +268,14 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
       'Lo que se cobro al cliente por transporte tiene que coincidir con el servicio.',
     sql: `
       SELECT 'servicio ' || left(s.id::text, 8), s.id,
-             COALESCE(s.customer_transport_charge, s.total_transporte, 0), r.customer_transport_charge,
+             COALESCE(s.customer_transport_charge, s.total_transporte, 0),
+             r.customer_transport_charge + ${AJUSTES_DE('customer_transport_charge')},
              'el registro quedo con otro cargo de transporte que el servicio'
       FROM servicios s
       JOIN liquidation_records r ON r.service_id = s.id AND r.employee_id = s.empleada_id AND NOT r.is_fine AND NOT r.cancelled
       WHERE ${SERVICIOS_DEL_PERIODO} AND ${REGISTRA_CORTE}
-        AND abs(r.customer_transport_charge - COALESCE(s.customer_transport_charge, s.total_transporte, 0)) > ${TOLERANCIA}`,
+        AND abs(r.customer_transport_charge + ${AJUSTES_DE('customer_transport_charge')}
+              - COALESCE(s.customer_transport_charge, s.total_transporte, 0)) > ${TOLERANCIA}`,
   },
   {
     id: 'registro-efectivo-debido',
@@ -267,12 +283,13 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
     descripcion:
       'El efectivo que la empleada tiene que entregar es el total cobrado en efectivo menos los Uber que ella adelanto.',
     sql: `
-      SELECT 'servicio ' || left(s.id::text, 8), s.id, ${EFECTIVO_DEBIDO}, r.employee_cash_due,
+      SELECT 'servicio ' || left(s.id::text, 8), s.id, ${EFECTIVO_DEBIDO},
+             r.employee_cash_due + ${AJUSTES_DE('employee_cash_due')},
              s.metodo_pago::text || ', total ' || s.total_final
       FROM servicios s
       JOIN liquidation_records r ON r.service_id = s.id AND r.employee_id = s.empleada_id AND NOT r.is_fine AND NOT r.cancelled
       WHERE ${SERVICIOS_DEL_PERIODO} AND ${REGISTRA_CORTE}
-        AND abs(r.employee_cash_due - (${EFECTIVO_DEBIDO})) > ${TOLERANCIA}`,
+        AND abs(r.employee_cash_due + ${AJUSTES_DE('employee_cash_due')} - (${EFECTIVO_DEBIDO})) > ${TOLERANCIA}`,
   },
   {
     id: 'reparto-servicio',
@@ -287,6 +304,8 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
              'empresa ' || r.company_percentage || ' % / empleada ' || (100 - r.company_percentage) || ' %'
       FROM liquidation_records r
       WHERE NOT r.is_fine AND NOT r.cancelled AND NOT r.excluded_from_cut
+        -- Un ajuste guarda una diferencia por campo, no un servicio que repartir.
+        AND r.adjustment_amount = 0 AND r.adjusts_record_id IS NULL
         AND r.occurred_at >= $1 AND r.occurred_at < $2
         AND abs((r.service_total + CASE WHEN r.promotion THEN 300 ELSE 0 END)
               - (round((r.service_total + CASE WHEN r.promotion THEN 300 ELSE 0 END) * r.company_percentage / 100, 2)
@@ -344,7 +363,13 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
              'estado ' || o.status || ', pagado ' || o.paid_amount || ' de ' || o.amount
       FROM employee_cash_obligations o
       WHERE o.service_date >= $1 AND o.service_date < $2
-        AND (o.paid_amount > o.amount + ${TOLERANCIA}
+        AND ((o.paid_amount > o.amount + ${TOLERANCIA}
+              -- Entregado de mas y devuelto a la empleada como ajuste a su favor.
+              AND COALESCE((SELECT SUM(a.adjustment_amount) FROM liquidation_records a
+                            WHERE a.historical_service_id = o.service_id
+                              AND a.adjusts_record_id IS NULL
+                              AND a.place = 'Devolucion de efectivo cobrado de mas'), 0)
+                  < o.paid_amount - o.amount - ${TOLERANCIA})
           OR (o.paid_amount >= o.amount AND o.status <> 'paid')
           OR (o.paid_amount < o.amount AND o.status = 'paid'))`,
   },
@@ -365,13 +390,21 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
     id: 'corte-chofer',
     titulo: 'Cortes de choferes: total igual a la suma de sus viajes',
     descripcion:
-      'Un corte pagado suma los viajes que liquido menos las multas que descontó; uno pendiente suma los viajes terminados que todavia no estan en ningun corte menos las multas por descontar.',
+      'Un corte pagado suma los viajes que liquido y sus ajustes menos las multas que descontó; uno pendiente suma los viajes terminados que todavia no estan en ningun corte y los ajustes por aplicar menos las multas por descontar.',
     sql: `
-      SELECT 'corte ' || left(d.id::text, 8), NULL::uuid, d.total, x.suma - x.multas,
+      SELECT 'corte ' || left(d.id::text, 8), NULL::uuid, d.total, x.suma + x.ajustes - x.multas,
              d.status || ', semana ' || d.week_start || ' del chofer ' || left(d.driver_id::text, 8)
       FROM driver_settlements d
       CROSS JOIN LATERAL (
         SELECT COALESCE(SUM(v.driver_payout), 0) AS suma,
+               CASE WHEN d.status = 'paid'
+                 THEN COALESCE((SELECT SUM(j.amount) FROM driver_adjustments j
+                                 WHERE j.driver_settlement_id = d.id), 0)
+                 ELSE COALESCE((SELECT SUM(j.amount) FROM driver_adjustments j
+                                 WHERE j.driver_id = d.driver_id
+                                   AND j.driver_settlement_id IS NULL
+                                   AND j.occurred_at < ((d.week_end + 1)::timestamp AT TIME ZONE 'America/Mexico_City')), 0)
+               END AS ajustes,
                CASE WHEN d.status = 'paid'
                  THEN COALESCE((SELECT SUM(s.fine_amount) FROM disciplinary_sanctions s
                                  WHERE s.driver_settlement_id = d.id), 0)
@@ -400,8 +433,8 @@ export const VERIFICACIONES: DefinicionDeVerificacion[] = [
         AND d.week_start < ($2 AT TIME ZONE 'America/Mexico_City')::date
         -- Un corte pendiente con mas multas que viajes descuenta solo las que caben:
         -- no se puede recalcular sin repetir esa eleccion, asi que no se verifica.
-        AND (d.status = 'paid' OR x.suma >= x.multas)
-        AND abs(d.total - (x.suma - x.multas)) > ${TOLERANCIA}`,
+        AND (d.status = 'paid' OR x.suma + x.ajustes >= x.multas)
+        AND abs(d.total - (x.suma + x.ajustes - x.multas)) > ${TOLERANCIA}`,
   },
   {
     id: 'viaje-fuera-de-corte',

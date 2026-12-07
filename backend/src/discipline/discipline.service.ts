@@ -26,6 +26,7 @@ import { DisciplinarySanction } from './entities/disciplinary-sanction.entity';
 import { describeError } from '../common/errors/error-message';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AVISO_SANCION } from '../notifications/avisos-catalogo';
+import { SettlementsService } from '../transport-operations/settlements.service';
 import {
   InteractionRating,
   RatingDirection,
@@ -95,6 +96,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeEventsService,
     private readonly configService: ConfigService,
+    private readonly settlements: SettlementsService,
   ) {}
 
   onModuleInit() {
@@ -996,6 +998,13 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
     }
     if (sanction.type === 'fine' && sanction.subjectType === 'employee') {
       await this.deshacerDescuentoDeMulta(sanction, admin.id);
+    }
+    if (sanction.type === 'fine' && sanction.subjectType === 'driver') {
+      await this.settlements.devolverMultaRevocada(
+        sanction.id,
+        admin.id,
+        dto.reason,
+      );
     }
     this.realtime.emitToJefes({
       type: 'discipline.sanction.revoked',

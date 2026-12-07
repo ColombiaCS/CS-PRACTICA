@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { updateRecord } from "@/app/admin/liquidations/actions";
+import ConfirmarConMotivo from "@/components/erp/confirmar-con-motivo";
 import type { LiquidationRecord } from "./types";
 
 const PAYMENT_METHODS: Array<{
@@ -34,11 +35,16 @@ export default function LiquidationRecordEditor({
   const [paymentMethod, setPaymentMethod] = useState(record.paymentMethod);
   const [savingPercentage, startPercentageSave] = useTransition();
   const [savingMethod, startMethodSave] = useTransition();
+  // Todo cambio de un registro pide su motivo antes de guardarse.
+  const [confirmando, setConfirmando] = useState<
+    "porcentaje" | "metodo" | null
+  >(null);
 
-  const handleSavePercentage = () => {
+  const handleSavePercentage = (reason: string) => {
     startPercentageSave(async () => {
       try {
-        await updateRecord(record.id, { companyPercentage: percentage });
+        await updateRecord(record.id, { companyPercentage: percentage }, reason);
+        setConfirmando(null);
         toast.success("Porcentaje actualizado");
         router.refresh();
         onUpdated?.();
@@ -52,10 +58,11 @@ export default function LiquidationRecordEditor({
     });
   };
 
-  const handleSaveMethod = () => {
+  const handleSaveMethod = (reason: string) => {
     startMethodSave(async () => {
       try {
-        await updateRecord(record.id, { paymentMethod });
+        await updateRecord(record.id, { paymentMethod }, reason);
+        setConfirmando(null);
         toast.success("Método de pago actualizado");
         router.refresh();
         onUpdated?.();
@@ -80,7 +87,7 @@ export default function LiquidationRecordEditor({
             <button
               type="button"
               disabled={locked || savingPercentage}
-              onClick={handleSavePercentage}
+              onClick={() => setConfirmando("porcentaje")}
               className="rounded-full border border-brand-gold px-3 py-0.5 text-[10px] font-bold uppercase text-brand-gold disabled:border-zinc-800 disabled:text-zinc-600"
             >
               {savingPercentage ? "Guardando..." : "Guardar"}
@@ -122,13 +129,31 @@ export default function LiquidationRecordEditor({
           <button
             type="button"
             disabled={locked || savingMethod}
-            onClick={handleSaveMethod}
+            onClick={() => setConfirmando("metodo")}
             className="whitespace-nowrap rounded-full border border-brand-gold px-3 py-1.5 text-[10px] font-bold uppercase text-brand-gold disabled:border-zinc-800 disabled:text-zinc-600"
           >
             {savingMethod ? "Guardando..." : "Confirmar método"}
           </button>
         )}
       </div>
+      {confirmando ? (
+        <ConfirmarConMotivo
+          pregunta={
+            confirmando === "porcentaje"
+              ? "¿Por qué cambia el porcentaje?"
+              : "¿Por qué cambia el método de pago?"
+          }
+          etiquetaConfirmar="Guardar cambio"
+          tono="dorado"
+          pendiente={savingPercentage || savingMethod}
+          onConfirmar={
+            confirmando === "porcentaje"
+              ? handleSavePercentage
+              : handleSaveMethod
+          }
+          onCancelar={() => setConfirmando(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { LiquidationDebt } from './entities/liquidation-debt.entity';
 import { LiquidationRecord } from './entities/liquidation-record.entity';
 import {
   calculateOfficialCut,
+  esAjuste,
   registrosDeOficina,
 } from './liquidation-calculator';
 import {
@@ -162,7 +163,7 @@ export class EmployeeMoneyService {
     }
     const ventasAnteriores = new Map<string, number>();
     for (const registro of anteriores) {
-      if (registro.cancelled || registro.isFine) continue;
+      if (registro.cancelled || registro.isFine || esAjuste(registro)) continue;
       ventasAnteriores.set(
         registro.employeeId,
         (ventasAnteriores.get(registro.employeeId) ?? 0) +
@@ -310,7 +311,8 @@ export class EmployeeMoneyService {
   /** Metricas derivadas del periodo: lo que el corte no dice por si solo. */
   private rendimiento(registros: LiquidationRecord[]) {
     const servicios = registros.filter(
-      (registro) => !registro.isFine && !registro.cancelled,
+      (registro) =>
+        !registro.isFine && !registro.cancelled && !esAjuste(registro),
     );
     const cancelados = registros.filter(
       (registro) => !registro.isFine && registro.cancelled,

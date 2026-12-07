@@ -17,6 +17,7 @@ describe('El diagnostico de falta de choferes', () => {
     sin_sancion: '3',
     en_turno: '3',
     sin_ofertar: '0',
+    sin_otra_oferta: '0',
   };
 
   function preparar(conteo: Record<string, string>) {
@@ -54,6 +55,23 @@ describe('El diagnostico de falta de choferes', () => {
 
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('de hace mas de 15 minutos'),
+    );
+  });
+
+  it('cuenta aparte a los que tienen otra oferta viva y lo senala cuando es ahi donde cae a cero', async () => {
+    const { db, logger, warn } = preparar({
+      ...conteoBase,
+      sin_ofertar: '2',
+      sin_otra_oferta: '0',
+    });
+
+    await explicarFaltaDeChoferes(db, logger);
+
+    const [sql] = db.query.mock.calls[0];
+    expect(sql).toContain('AS sin_otra_oferta');
+    expect(sql).toContain("v.estado = 'notificado' AND v.chofer_id = c.id");
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('otra oferta de viaje viva'),
     );
   });
 

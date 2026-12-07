@@ -126,6 +126,7 @@ describe('liquidaciones: deshacer el corte con deudas (PostgreSQL)', () => {
     await liquidations.undoWeeklySettlement(
       { ...periodo, employeeId: IDS.employee },
       admin,
+      'Se deshace por una prueba del flujo',
     );
 
     const [despues] = await dataSource.query(
@@ -168,6 +169,7 @@ describe('liquidaciones: deshacer el corte con deudas (PostgreSQL)', () => {
     await liquidations.undoWeeklySettlement(
       { ...periodo, employeeId: IDS.employee },
       admin,
+      'Se deshace por una prueba del flujo',
     );
 
     const [despues] = await dataSource.query(

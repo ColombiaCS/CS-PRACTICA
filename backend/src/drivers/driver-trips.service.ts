@@ -156,11 +156,13 @@ export class DriverTripsService {
   /**
    * El chofer toma una oferta de viaje.
    *
-   * La oferta se manda a varios a la vez, asi que esto es una carrera: gana
-   * quien escriba primero. La condicion va dentro del propio UPDATE --id, su
-   * chofer y estado `notificado`-- de modo que la base decide, no el codigo.
-   * Comprobar antes y escribir despues dejaria una ventana en la que dos
-   * choferes se llevan el mismo viaje.
+   * La oferta se hace a un solo chofer a la vez (`ServicesService.dispatchViaje`
+   * la reclama en una transaccion), asi que la carrera real no es entre
+   * choferes sino entre este chofer y el vencimiento de su oferta, el rechazo
+   * del jefe o una reasignacion. La condicion va dentro del propio UPDATE --id,
+   * su chofer, estado `notificado` y plazo vigente-- de modo que la base decide,
+   * no el codigo. Comprobar antes y escribir despues dejaria una ventana en la
+   * que la oferta vence o cambia de dueno justo mientras se acepta.
    *
    * Si no gana, no es un error: alguien fue mas rapido, y quien llama debe
    * decirlo con esas palabras.
@@ -298,12 +300,13 @@ export class DriverTripsService {
       choferId,
     );
     /*
-     * Solo se le devuelve la disponibilidad si de verdad era su oferta. Un
-     * toque repetido sobre una tarjeta que ya no vale no puede marcarlo como
-     * libre en medio de otro viaje.
+     * Solo se reconcilia si de verdad era su oferta. Un toque repetido sobre
+     * una tarjeta que ya no vale no puede marcarlo como libre en medio de otro
+     * viaje, y por la misma razon tampoco se pone `true` a secas: si ya tiene
+     * otro viaje abierto, sigue ocupado.
      */
     if (rechazado) {
-      await this.choferes.update(choferId, { disponible: true });
+      await this.reconciliarDisponibilidad(choferId);
     }
     return rechazado;
   }

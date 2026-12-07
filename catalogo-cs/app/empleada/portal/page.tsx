@@ -11,6 +11,7 @@ import { inicioParaRol } from "@/lib/roles";
 import { getMyWorkShift } from "@/lib/actions/work-shift";
 import { obtenerMisRetos } from "@/lib/actions/retos-del-personal";
 import { optionalSource } from "@/lib/optional-source";
+import { getEstadoTelegram } from "@/lib/actions/telegram-ubicacion";
 import { sesionVigenteSinRespuesta } from "@/lib/session-probe";
 import PortalNoDisponible from "@/components/ui/portal-no-disponible";
 
@@ -52,10 +53,12 @@ export default async function EmployeePortalPage({ searchParams }: PageProps) {
   if (sesion.rol !== "empleada") redirect(inicioParaRol(sesion.rol));
 
   // La jornada y los retos no dependen del portal: van en paralelo con el.
-  const [result, workShift, retos] = await Promise.all([
+  const [result, workShift, retos, ubicacionTelegram] = await Promise.all([
     getEmployeePortalData(),
     getMyWorkShift(),
     optionalSource(obtenerMisRetos(), [], "portal de la empleada"),
+    // Sin el estado no se ofrece Telegram; el portal y la ubicacion del navegador siguen.
+    optionalSource(getEstadoTelegram(), null, "portal de la empleada"),
   ]);
 
   if (!result.success || !result.data) {
@@ -82,6 +85,7 @@ export default async function EmployeePortalPage({ searchParams }: PageProps) {
         weeklyPhotos={fotosSemanales.envios ?? []}
         seccionInicial={seccionInicial}
         retos={retos}
+        ubicacionTelegram={ubicacionTelegram}
       />
       {/* Sin un Toaster montado, apelar, dar version, reportar y la encuesta
           no avisan ni del exito ni del fallo: sonner no pinta nada solo. */}

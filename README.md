@@ -41,6 +41,26 @@ local sin Docker debe ser `http://localhost:4000`.
 
 Los archivos reales `.env` no se confirman en Git.
 
+### Telegram (solo ubicacion de las modelos)
+
+Telegram es opcional y se usa unicamente para que las modelos compartan su
+ubicacion en tiempo real. Con `TELEGRAM_MODO=desactivado` (el valor por defecto)
+no hay bot y el reparto usa la ubicacion del navegador.
+
+| Variable | Para que sirve |
+|---|---|
+| `TELEGRAM_MODO` | `desactivado`, `webhook` (produccion) o `polling` (local, sin URL publica). |
+| `TELEGRAM_BOT_TOKEN` | Token que da @BotFather. Obligatoria si el modo no es `desactivado`. |
+| `TELEGRAM_BOT_USERNAME` | Usuario del bot, sin `@`. Obligatoria si el modo no es `desactivado`. |
+| `TELEGRAM_WEBHOOK_SECRET` | Cadena propia de 16 a 256 caracteres `A-Za-z0-9_-`. Obligatoria en `webhook`. |
+| `TELEGRAM_UBICACION_SILENCIO_MIN` | Minutos sin ubicacion antes de avisar a la modelo en jornada (3 a 14, por defecto 10). |
+| `TELEGRAM_UBICACION_REAVISO_MIN` | Minutos entre avisos del mismo episodio (por defecto 10, maximo 3 avisos). |
+
+En modo `webhook` el backend registra solo la URL `WEB_URL/api/telegram/webhook`
+al arrancar (el frontend la reenvia al backend, y debe ser HTTPS y publica). No
+hay que llamar a `setWebhook` a mano. Para comprobarlo:
+`https://api.telegram.org/bot<TOKEN>/getWebhookInfo`.
+
 ## Desarrollo y validación
 
 ```bash

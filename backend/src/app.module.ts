@@ -47,6 +47,7 @@ import { ConversationsModule } from './conversations/conversations.module';
 import { PostsModule } from './posts/posts.module';
 import { FeedModule } from './feed/feed.module';
 import { ServiceFeedbackModule } from './service-feedback/service-feedback.module';
+import { TelegramUbicacionModule } from './telegram-ubicacion/telegram-ubicacion.module';
 
 @Module({
   imports: [
@@ -114,7 +115,14 @@ import { ServiceFeedbackModule } from './service-feedback/service-feedback.modul
         DATABASE_POOL_MAX: Joi.number().integer().min(5).max(200).default(30),
         SCHEDULE_TRAVEL_SPEED_KMH: Joi.number().positive().default(25),
         SCHEDULE_PREPARATION_MINUTES: Joi.number().min(0).default(10),
-        DRIVER_DISPATCH_RANKING_BAND_KM: Joi.number().positive().default(1.5),
+        // Segundos que vive una oferta de viaje ante un chofer antes de pasar al
+        // siguiente. Acotado: con menos de 15 el chofer no alcanza a leerla y con
+        // mas de 600 un viaje se queda parado esperando a quien no contesta.
+        DRIVER_OFFER_TTL_SECONDS: Joi.number()
+          .integer()
+          .min(15)
+          .max(600)
+          .default(90),
         DISCIPLINE_LOW_SCORE_SUSPENSION_THRESHOLD: Joi.number()
           .min(0)
           .max(100)
@@ -152,6 +160,46 @@ import { ServiceFeedbackModule } from './service-feedback/service-feedback.modul
         TWILIO_ACCOUNT_SID: Joi.string().allow('').optional(),
         TWILIO_AUTH_TOKEN: Joi.string().allow('').optional(),
         TWILIO_FROM: Joi.string().allow('').optional(),
+        /*
+         * Telegram, solo para recibir la ubicacion de las modelos. Todo es
+         * opcional mientras el modo sea `desactivado`: el backend arranca igual y
+         * el reparto usa la ubicacion del navegador. Con un bot activo faltan
+         * datos --token, usuario y, en webhook, el secreto-- y no arranca, para no
+         * descubrirlo cuando una modelo toque "Conectar Telegram".
+         */
+        TELEGRAM_MODO: Joi.string()
+          .valid('desactivado', 'webhook', 'polling')
+          .default('desactivado'),
+        TELEGRAM_BOT_TOKEN: Joi.when('TELEGRAM_MODO', {
+          is: Joi.valid('webhook', 'polling'),
+          then: Joi.string().required(),
+          otherwise: Joi.string().allow('').optional(),
+        }),
+        TELEGRAM_BOT_USERNAME: Joi.when('TELEGRAM_MODO', {
+          is: Joi.valid('webhook', 'polling'),
+          then: Joi.string().required(),
+          otherwise: Joi.string().allow('').optional(),
+        }),
+        // Telegram solo admite A-Z, a-z, 0-9, _ y - en el secreto (1 a 256).
+        TELEGRAM_WEBHOOK_SECRET: Joi.when('TELEGRAM_MODO', {
+          is: 'webhook',
+          then: Joi.string()
+            .pattern(/^[A-Za-z0-9_-]{16,256}$/)
+            .required(),
+          otherwise: Joi.string().allow('').optional(),
+        }),
+        // Silencio antes de avisar. Tope 14: el reparto descarta una ubicacion
+        // de mas de 15 minutos, y un aviso que llega despues ya no sirve.
+        TELEGRAM_UBICACION_SILENCIO_MIN: Joi.number()
+          .integer()
+          .min(3)
+          .max(14)
+          .default(10),
+        TELEGRAM_UBICACION_REAVISO_MIN: Joi.number()
+          .integer()
+          .min(1)
+          .max(120)
+          .default(10),
       }),
     }),
     TypeOrmModule.forRootAsync({
@@ -232,6 +280,7 @@ import { ServiceFeedbackModule } from './service-feedback/service-feedback.modul
     PostsModule,
     FeedModule,
     ServiceFeedbackModule,
+    TelegramUbicacionModule,
   ],
   controllers: [AppController],
   providers: [

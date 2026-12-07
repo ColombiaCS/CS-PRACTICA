@@ -367,11 +367,15 @@ export async function updateUberStatus(
   }
 }
 
-export async function confirmUberFare(tripId: string, amount: number) {
+export async function confirmUberFare(
+  tripId: string,
+  amount: number,
+  motivo?: string,
+) {
   try {
     await apiFetch(`/services/trips/${tripId}/uber-fare`, {
       method: "POST",
-      body: JSON.stringify({ amount }),
+      body: JSON.stringify({ amount, motivo }),
     });
     return { success: true };
   } catch (error) {

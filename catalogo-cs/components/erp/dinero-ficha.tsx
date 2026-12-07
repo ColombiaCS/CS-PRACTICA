@@ -22,6 +22,8 @@ import {
 } from "@/components/erp/primitives";
 import CuentaLineal, { type FilaLineal } from "@/components/erp/cuenta-lineal";
 import SelectorDeSemana from "@/components/erp/selector-de-semana";
+import ConfirmarConMotivo from "@/components/erp/confirmar-con-motivo";
+import AjusteManual from "@/components/erp/ajuste-manual";
 import ComprobantesTransferencia from "@/components/erp/comprobantes-transferencia";
 import ConciliacionOficinaEmpleada from "@/components/erp/conciliacion-oficina-empleada";
 import DeudaEnElCorte from "@/components/liquidations/deuda-en-el-corte";
@@ -38,6 +40,7 @@ import {
 import { formatCurrency, formatDate } from "@/lib/calculations";
 import { formatearRangoDeFechas } from "@/lib/locale";
 import {
+  crearAjuste,
   deshacerLiquidacion,
   marcarComoPagada,
 } from "@/app/admin/dinero/actions";
@@ -182,10 +185,25 @@ export default function DineroFicha({
     });
   }
 
-  function deshacer() {
+  async function ajustar(importe: number, motivo: string) {
+    const resultado = await crearAjuste(employee.id, importe, motivo);
+    if (esFallo(resultado)) {
+      toast.error(resultado.falloDeAccion);
+      return false;
+    }
+    toast.success("Ajuste registrado: entra en la primera semana abierta");
+    return true;
+  }
+
+  function deshacer(motivo: string) {
     iniciar(async () => {
       try {
-        const resultado = await deshacerLiquidacion(employee.id, startDate, endDate);
+        const resultado = await deshacerLiquidacion(
+          employee.id,
+          startDate,
+          endDate,
+          motivo,
+        );
         if (esFallo(resultado)) {
           toast.error(resultado.falloDeAccion);
           return;
@@ -352,27 +370,13 @@ export default function DineroFicha({
                     Marcar como pagada
                   </button>
                 ) : confirmandoDeshacer ? (
-                  <>
-                    <span className="text-[12px] text-zinc-400">
-                      ¿Deshacer la liquidación?
-                    </span>
-                    <button
-                      type="button"
-                      onClick={deshacer}
-                      disabled={pendiente}
-                      aria-busy={pendiente}
-                      className="min-h-11 rounded-xl border border-red-400/50 px-3 py-2 text-[12px] font-semibold text-red-400 transition-colors hover:bg-red-400 hover:text-black disabled:opacity-40"
-                    >
-                      Sí, deshacer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmandoDeshacer(false)}
-                      className="min-h-11 rounded-xl border border-zinc-800 px-3 py-2 text-[12px] text-zinc-400 hover:text-zinc-200"
-                    >
-                      Cancelar
-                    </button>
-                  </>
+                  <ConfirmarConMotivo
+                    pregunta="¿Por qué se deshace la liquidación?"
+                    etiquetaConfirmar="Sí, deshacer"
+                    pendiente={pendiente}
+                    onConfirmar={deshacer}
+                    onCancelar={() => setConfirmandoDeshacer(false)}
+                  />
                 ) : (
                   <button
                     type="button"
@@ -513,6 +517,15 @@ export default function DineroFicha({
                   />
                 </div>
               </Panel>
+            ) : null}
+
+            {seccion === "cuenta" && puedeEditar ? (
+              <AjusteManual
+                titulo="Ajustar su corte"
+                subtitulo="Bonos, pagos hechos por fuera o correcciones: entran en la primera semana abierta, no reescriben una semana liquidada"
+                onGuardar={ajustar}
+                pendiente={pendiente}
+              />
             ) : null}
 
             {seccion === "servicios" ? (

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { metrosEntre } from '../common/geo';
 import { Choferes } from '../drivers/entities/driver.entity';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { RealtimeEventsService } from '../realtime/realtime.service';
@@ -84,6 +85,54 @@ export class LocationsService {
   }
 
   /**
+   * Anota la posicion que una modelo comparte por Telegram.
+   *
+   * Pasa por el mismo camino que la del portal --`ultima_ubicacion_at`, la
+   * espera de 60 s o 50 m, el historial y el evento al mapa del jefe-- para que
+   * el reparto y el mapa no distingan por donde llego. La clave de la cache
+   * lleva el chat y no el usuario, para que las dos vias no se pisen entre si.
+   *
+   * No comprueba la jornada: la posicion se guarda siempre y es el aviso el que
+   * decide cuando importa.
+   */
+  async registrarEmpleadaPorTelegram(
+    empleadaId: string,
+    lat: number,
+    lng: number,
+    chatId: string,
+  ): Promise<{ guardada: boolean }> {
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      throw new BadRequestException('Coordenadas fuera de rango');
+    }
+
+    const empleada = await this.empleadas.findOne({
+      where: { id: empleadaId },
+      select: { id: true, nombreArtistico: true },
+    });
+    if (!empleada) return { guardada: false };
+
+    // Si el chat cambio de modelo, el rastro de la anterior no debe decidir a
+    // quien se le escribe la posicion.
+    const clave = `tg:${chatId}`;
+    const previa = this.ultimas.get(clave);
+    if (previa && previa.id !== empleada.id) this.ultimas.delete(clave);
+
+    return this.registrarSujeto(
+      clave,
+      { rol: 'empleada', id: empleada.id, nombre: empleada.nombreArtistico },
+      lat,
+      lng,
+    );
+  }
+
+  /**
    * El registro en si, ya sabiendo de quien es la posicion.
    *
    * La clave de la cache la pone quien llama --el id de usuario, o el chat con
@@ -100,7 +149,7 @@ export class LocationsService {
 
     if (previa) {
       const desdeLaUltima = ahora - previa.guardadoEn;
-      const metros = this.metrosEntre(previa.lat, previa.lng, lat, lng);
+      const metros = metrosEntre(previa.lat, previa.lng, lat, lng);
       /*
        * Un telefono quieto manda su posicion cada pocos segundos. Sin esta
        * espera, cada modelo en jornada seria un UPDATE por segundo sobre una
@@ -193,32 +242,5 @@ export class LocationsService {
         ? { type: 'DRIVER_LOCATION_UPDATE', choferId: id, lat, lng }
         : { type: 'EMPLOYEE_LOCATION_UPDATE', empleadaId: id, lat, lng },
     );
-  }
-
-  /**
-   * Distancia en metros entre dos puntos.
-   *
-   * Aqui si se calcula en memoria, en contra de la costumbre de la casa de
-   * dejar los agregados a la base: solo sirve para decidir si merece la pena
-   * escribir, asi que consultar a PostgreSQL para averiguar si hay que
-   * consultar a PostgreSQL no tendria sentido.
-   */
-  private metrosEntre(
-    lat1: number,
-    lng1: number,
-    lat2: number,
-    lng2: number,
-  ): number {
-    const RADIO_TIERRA_M = 6371000;
-    const aRadianes = (grados: number) => (grados * Math.PI) / 180;
-
-    const dLat = aRadianes(lat2 - lat1);
-    const dLng = aRadianes(lng2 - lng1);
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(aRadianes(lat1)) *
-        Math.cos(aRadianes(lat2)) *
-        Math.sin(dLng / 2) ** 2;
-    return RADIO_TIERRA_M * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 }

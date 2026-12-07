@@ -363,11 +363,10 @@ export class ServicesController {
   }
 
   /**
-   * Corrige a mano el estado de un viaje.
-   *
-   * Los estados solo avanzan y solo los mueve el chofer, asi que un toque
-   * equivocado no tenia arreglo. Reservado al admin: no es para operar el
-   * viaje, es para deshacer un dedazo.
+   * Corrige a mano un viaje: su estado, lo que se le paga al chofer o la hora
+   * en que termino. Admite viajes ya finalizados o cancelados (solo entre
+   * ellos). Reservado al admin: no es para operar el viaje, es para deshacer
+   * un dedazo o un error de captura.
    */
   @Post('trips/:tripId/corregir-estado')
   @Roles('admin')
@@ -378,12 +377,7 @@ export class ServicesController {
     @Body() dto: CorregirEstadoViajeDto,
     @Req() req: any,
   ) {
-    return this.servicesService.corregirEstadoDeViaje(
-      tripId,
-      dto.estado,
-      req.user,
-      dto.motivo,
-    );
+    return this.servicesService.corregirEstadoDeViaje(tripId, dto, req.user);
   }
 
   @Post(':id/aceptar')
@@ -473,6 +467,7 @@ export class ServicesController {
       tripId,
       req.user.id,
       dto.amount,
+      dto.motivo,
     );
   }
 

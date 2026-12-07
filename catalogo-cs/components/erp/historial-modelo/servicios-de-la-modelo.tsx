@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { Panel, StatusBadge, codigoServicio } from "@/components/erp/primitives";
+import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+  Panel,
+  StatusBadge,
+  codigoServicio,
+} from "@/components/erp/primitives";
 import { cn } from "@/lib/cn";
 import { formatCurrency } from "@/lib/calculations";
 import type { EmployeeHistory } from "@/lib/types";
@@ -97,13 +104,13 @@ export default function ServiciosDeLaModelo({
             return (
               <li
                 key={s.id}
-                className="flex flex-col gap-1.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5"
+                className={`flex flex-col gap-1.5 border-b border-zinc-800/60 px-4 py-3 last:border-b-0 sm:px-5 ${FILA_CLICABLE}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                     <Link
                       href={`/admin/services/${s.id}`}
-                      className="font-mono text-[12px] text-[#C5A55A] hover:underline"
+                      className={`font-mono text-[12px] text-[#C5A55A] hover:underline ${ENLACE_ESTIRADO}`}
                     >
                       {codigoServicio(s.id)}
                     </Link>
@@ -126,7 +133,7 @@ export default function ServiciosDeLaModelo({
                   {s.clienteId ? (
                     <Link
                       href={`/admin/clientes/${s.clienteId}`}
-                      className="underline decoration-zinc-700 underline-offset-4 hover:text-[#C5A55A]"
+                      className={`${CONTROL_INTERNO} underline decoration-zinc-700 underline-offset-4 hover:text-[#C5A55A]`}
                     >
                       {s.cliente ?? "Cliente sin nombre"}
                     </Link>

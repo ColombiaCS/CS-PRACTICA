@@ -7,10 +7,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
-import {
-  explicarFaltaDeChoferes,
-  type ContextoDelReparto,
-} from './diagnostico-de-reparto';
 import { sqlUbicacionFresca } from './ubicacion-fresca';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverDto } from './dto/update-driver.dto';
@@ -387,68 +383,6 @@ export class DriversService {
     await this.findOne(id);
     await this.choferesRepository.delete(id);
     return { deleted: true };
-  }
-
-  /**
-   * Explica una lista vacia de choferes disponibles.
-   *
-   * El reparto exige seis condiciones a la vez y basta con que falle una para
-   * que no salga nadie. Sin este desglose el sintoma es siempre el mismo -- "no
-   * hay choferes disponibles" -- da igual si el problema es que nadie comparte
-   * ubicacion, que todos cerraron su jornada o que quedaron marcados como
-   * ocupados por viajes que nunca se cerraron.
-   */
-  async explicarFaltaDeChoferes(contexto?: ContextoDelReparto): Promise<void> {
-    await explicarFaltaDeChoferes(this.dataSource, this.logger, contexto);
-  }
-
-  async findAvailableDriversOrderByDistance(
-    lat: number,
-    lng: number,
-  ): Promise<{ chofer: Choferes; distancia: number }[]> {
-    const result = await this.choferesRepository
-      .createQueryBuilder('chofer')
-      .innerJoinAndSelect('chofer.usuario', 'usuario')
-      .where('chofer.disponible = :disponible', { disponible: true })
-      .andWhere('usuario.activo = :usuarioActivo', { usuarioActivo: true })
-      // Fuera de jornada no entra al reparto, aunque siga marcado disponible.
-      .andWhere('usuario.enJornada = :enJornada', { enJornada: true })
-      // Mismas condiciones que el reparto: la posicion tiene que ser
-      // reciente.
-      .andWhere('chofer.ubicacionLat IS NOT NULL')
-      .andWhere('chofer.ubicacionLng IS NOT NULL')
-      .andWhere(sqlUbicacionFresca('chofer'))
-      .select([
-        'chofer.id',
-        'chofer.nombre',
-        'chofer.telefono',
-        'chofer.ubicacionLat',
-        'chofer.ubicacionLng',
-      ])
-      .addSelect(
-        'calcular_distancia_haversine(:lat, :lng, CAST(chofer.ubicacion_lat AS double precision), CAST(chofer.ubicacion_lng AS double precision))',
-        'distancia',
-      )
-      .setParameter('lat', lat)
-      .setParameter('lng', lng)
-      .orderBy('distancia', 'ASC')
-      .getRawAndEntities();
-
-    if (result.entities.length === 0) {
-      // Un "no hay choferes disponibles" a secas no dice nada: seis condiciones
-      // tienen que cumplirse a la vez y cualquiera de ellas deja la lista
-      // vacia. Se cuenta cuantos choferes falla cada una para poder arreglar la
-      // que toca en vez de adivinar.
-      await this.explicarFaltaDeChoferes();
-    }
-
-    return result.entities.map((entity, index) => {
-      const raw = result.raw[index];
-      return {
-        chofer: entity,
-        distancia: parseFloat(raw.distancia),
-      };
-    });
   }
 
   async getKpis(): Promise<

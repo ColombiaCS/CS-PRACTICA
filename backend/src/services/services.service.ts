@@ -38,7 +38,10 @@ import { ClientBenefitsService } from '../client-benefits/client-benefits.servic
 import { ReferralsService } from '../referrals/referrals.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { OfficeLiquidationSyncService } from '../liquidations/office-liquidation-sync.service';
-import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
+import { fromCents, toCents } from '../common/money';
+import { SettlementsService } from '../transport-operations/settlements.service';
+import { ServiceAdminAudit } from './entities/service-admin-audit.entity';
+import { estadoOperativoParaViaje } from './operations/estado-operativo-de-viaje';
 import { ConfigService } from '@nestjs/config';
 import {
   estimateServiceEnd,
@@ -47,7 +50,13 @@ import {
 import { DisciplineService } from '../discipline/discipline.service';
 import { explicarFaltaDeChoferes } from '../drivers/diagnostico-de-reparto';
 import { momentoDeTurno, sqlTurnoVigente } from '../drivers/turno-vigente';
-import { sqlUbicacionFresca } from '../drivers/ubicacion-fresca';
+import {
+  MINUTOS_DE_UBICACION_FRESCA,
+  sqlUbicacionFresca,
+  ubicacionEsFresca,
+} from '../drivers/ubicacion-fresca';
+import { estadoDeUbicacionTelegram } from '../telegram-ubicacion/estado-ubicacion-telegram';
+import { SILENCIO_MAXIMO_MIN } from '../telegram-ubicacion/telegram.config';
 import { AuthorizedBankAccounts } from './entities/authorized-bank-account.entity';
 import { SaveBankAccountDto } from './dto/bank-account.dto';
 import { ConfirmReceiptCepDto } from './dto/confirm-receipt-cep.dto';
@@ -103,8 +112,17 @@ const DISPATCHED_TRIP_STATES = ['aceptado', 'en_camino', 'llegado', 'en_curso'];
  * existentes sigan funcionando sin cambios, pero acotado: sin limite, la
  * consulta crecia sin freno con el historico.
  */
-/** Cuanto vive una oferta de viaje enviada a un chofer. */
-const DISPATCH_OFFER_TTL_MS = 120_000;
+/**
+ * Cuanto vive una oferta de viaje enviada a un chofer si el entorno no fija
+ * `DRIVER_OFFER_TTL_SECONDS`.
+ */
+const DISPATCH_OFFER_TTL_DEFAULT_SECONDS = 90;
+/**
+ * Dos choferes a menos de esto de diferencia en distancia cuentan como a la
+ * misma distancia: solo entonces la calificacion decide entre ellos. Fuera de
+ * ese margen gana siempre el mas cercano.
+ */
+const DISPATCH_TIE_KM = 0.3;
 /**
  * Intervalo entre los reintentos del reparto sin chofer al alcance; el tope de
  * intentos (`REPARTO_MAX_INTENTOS`) vive junto a la entidad del viaje.
@@ -275,6 +293,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
      */
     @Optional()
     private readonly referrals?: ReferralsService,
+    /*
+     * El pago de los choferes: una correccion de viaje recalcula el corte
+     * pendiente o anota un ajuste si el corte ya se pago. Opcional y al final
+     * por la misma razon que los anteriores.
+     */
+    @Optional()
+    private readonly settlements?: SettlementsService,
   ) {}
 
   private estimatedEnd(service: Servicios): Date | null {
@@ -1251,7 +1276,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    * Un comprobante ya confirmado puede rebotar despues: en ese caso se retira la
    * confirmacion (y se libera la clave SPEI) y el servicio vuelve a figurar con
    * el cobro pendiente, para que el dinero que falta aparezca en vez de
-   * esconderse. Un pago grupal ya aplicado se revierte desde el servicio grupal.
+   * esconderse. Un pago grupal ya aplicado lo anula el admin desde el detalle del
+   * servicio grupal: el comprobante vuelve a aprobado y entonces se puede marcar.
    */
   async markReceipt(
     validationId: string,
@@ -1269,7 +1295,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         if (!receipt) throw new NotFoundException('Comprobante no encontrado');
         if (receipt.estado === 'PAGO_REGISTRADO') {
           throw new ConflictException(
-            'Este pago ya se aplicó al servicio grupal; revierte el pago desde el servicio',
+            'Este pago ya se aplicó al servicio grupal; un administrador debe anular el pago desde el detalle del servicio grupal y luego marcar el comprobante',
           );
         }
         if (receipt.estado === dto.estado) return receipt;
@@ -3413,10 +3439,14 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
 
     const anteriorId = viaje.choferId;
     const anteriorUsuarioId = viaje.chofer?.usuarioId ?? null;
+    const veniaOfertado = viaje.estado === 'notificado';
 
     await this.viajesRepository.update(viajeId, {
       choferId: nuevoChoferId,
       choferAnteriorId: anteriorId,
+      // Ya no hay oferta que venza: el viaje queda aceptado. Sin limpiarlo, el
+      // barrido de ofertas vencidas lo seguia viendo como pendiente.
+      ofertaExpiraEn: null,
       corregidoPorUserId: actor.id,
       corregidoAt: new Date(),
       motivoCorreccion: motivo.trim().slice(0, 2000),
@@ -3424,6 +3454,28 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       // anterior le atribuiria un avance que no hizo.
       estado: 'aceptado',
     });
+
+    /*
+     * Coherencia de `disponible`: el nuevo queda ocupado (acepta por el jefe, no
+     * por la oferta que lo bajaria) y el anterior se libera si no le queda otro
+     * viaje abierto. Sin esto el reparto le seguia ofreciendo viajes al nuevo
+     * mientras atendia este, y el anterior se quedaba ocupado para siempre.
+     */
+    await this.choferesRepository.update(nuevoChoferId, { disponible: false });
+    if (anteriorId) {
+      await this.liberarChoferesDe([viaje]);
+    }
+    if (veniaOfertado) {
+      // La oferta en curso ya no existe: se apaga su temporizador y se quita la
+      // tarjeta del portal de quien la tenia.
+      this.clearDispatchTimeout(viajeId);
+      if (anteriorId) {
+        this.realtimeEventsService.emitToDriver(anteriorId, {
+          type: 'trip_offer_released',
+          data: { tripId: viajeId },
+        });
+      }
+    }
 
     await this.avisar(anteriorUsuarioId, {
       titulo: 'Ya no tienes este viaje',
@@ -3446,23 +3498,47 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Corrige a mano el estado de un viaje.
+   * Corrige a mano un viaje: su estado, lo que se le paga al chofer o la hora
+   * en que termino.
    *
    * Los estados de un viaje solo avanzan, y solo los mueve el chofer. Un toque
    * equivocado --marcar "ya recogi" antes de tiempo-- no se podia deshacer
    * desde ningun sitio, y el resto del flujo sigue adelante con el dato malo.
    *
-   * Deliberadamente estrecha: no sirve para operar el viaje, sino para arreglar
-   * un dedazo. Por eso no admite los dos estados terminales --finalizar y
-   * cancelar tienen sus propios caminos, con su costo y su liquidacion-- ni se
-   * puede usar sobre un viaje ya cerrado.
+   * Un viaje abierto puede ir a cualquier otro estado abierto, o cerrarse
+   * (finalizado o cancelado). Uno ya cerrado solo se mueve entre los dos
+   * estados finales, igual que el servicio: reabrirlo dejaria al chofer y al
+   * dinero en un limbo. Finalizar y cancelar un viaje de transporte externo
+   * tienen su propio camino (tarifa, captura de Uber) y aqui se rechazan.
+   *
+   * Lo que se le paga al chofer no se reescribe si el viaje ya esta en un corte
+   * pagado: la diferencia se anota como ajuste en el primer corte abierto, igual
+   * que con el dinero de la modelo.
    */
   async corregirEstadoDeViaje(
     viajeId: string,
-    estado: 'aceptado' | 'en_camino' | 'llegado' | 'en_curso',
+    cambios: {
+      estado?:
+        | 'aceptado'
+        | 'en_camino'
+        | 'llegado'
+        | 'en_curso'
+        | 'finalizado'
+        | 'cancelado';
+      driverPayout?: number;
+      horaFinViaje?: string;
+      motivo: string;
+    },
     actor: Usuarios,
-    motivo: string,
   ): Promise<Viajes> {
+    const motivo = cambios.motivo.trim();
+    if (
+      cambios.estado === undefined &&
+      cambios.driverPayout === undefined &&
+      cambios.horaFinViaje === undefined
+    ) {
+      throw new BadRequestException('Indica que se corrige del viaje');
+    }
     const viaje = await this.viajesRepository.findOne({
       where: { id: viajeId },
       relations: { servicio: true },
@@ -3472,25 +3548,246 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       this.assertActorCanManageService(viaje.servicio, actor);
     }
 
-    if (['finalizado', 'cancelado'].includes(viaje.estado)) {
-      throw new ConflictException(
-        'Ese viaje ya está cerrado. Finalizar y cancelar tienen su propio camino.',
-      );
-    }
-    if (viaje.estado === estado) {
+    const FINALES = ['finalizado', 'cancelado'];
+    const estaCerrado = FINALES.includes(viaje.estado);
+    const destino = cambios.estado ?? viaje.estado;
+    if (cambios.estado !== undefined && cambios.estado === viaje.estado) {
       throw new ConflictException('El viaje ya está en ese estado');
     }
+    if (viaje.estado === 'rechazado') {
+      throw new ConflictException(
+        'Un viaje rechazado no se corrige: se reasigna a otro chofer',
+      );
+    }
+    if (estaCerrado && !FINALES.includes(destino)) {
+      throw new ConflictException(
+        'Un viaje cerrado solo pasa entre finalizado y cancelado',
+      );
+    }
+    const tocaDinero =
+      cambios.driverPayout !== undefined || cambios.horaFinViaje !== undefined;
+    if (tocaDinero && destino !== 'finalizado') {
+      throw new ConflictException(
+        'Lo que se le paga al chofer y la hora de fin solo se corrigen en un viaje finalizado',
+      );
+    }
+    if (
+      (estaCerrado || FINALES.includes(destino) || tocaDinero) &&
+      viaje.proveedorTransporte !== 'interno'
+    ) {
+      throw new ConflictException(
+        'Un viaje de transporte externo se cierra y se corrige por su propio camino',
+      );
+    }
+    if (destino !== 'cancelado' && !viaje.choferId) {
+      throw new ConflictException(
+        'El viaje no tiene chofer: asignale uno antes de corregir su estado',
+      );
+    }
+    const enCortePagado = Boolean(viaje.driverSettlementId);
+    if (
+      enCortePagado &&
+      cambios.estado !== undefined &&
+      !(viaje.estado === 'finalizado' && destino === 'cancelado') &&
+      !(viaje.estado === 'cancelado' && destino === 'finalizado')
+    ) {
+      throw new ConflictException(
+        'El viaje ya esta en un corte pagado: solo puede pasar entre finalizado y cancelado',
+      );
+    }
 
-    await this.viajesRepository.update(viajeId, {
-      estado,
+    const ahora = new Date();
+    let horaFin: Date | null =
+      cambios.horaFinViaje !== undefined
+        ? new Date(cambios.horaFinViaje)
+        : viaje.horaFinViaje;
+    if (destino === 'finalizado' && !horaFin) horaFin = ahora;
+    if (horaFin && horaFin.getTime() > ahora.getTime() + 5 * 60_000) {
+      throw new BadRequestException('La hora de fin no puede ser futura');
+    }
+    if (
+      horaFin &&
+      viaje.horaInicioViaje &&
+      horaFin.getTime() < new Date(viaje.horaInicioViaje).getTime()
+    ) {
+      throw new BadRequestException(
+        'La hora de fin no puede ser anterior al inicio del viaje',
+      );
+    }
+
+    const cambiosDelViaje: QueryDeepPartialEntity<Viajes> = {
       corregidoPorUserId: actor.id,
-      corregidoAt: new Date(),
-      motivoCorreccion: motivo.trim().slice(0, 2000),
+      corregidoAt: ahora,
+      motivoCorreccion: motivo.slice(0, 2000),
+    };
+    if (cambios.estado !== undefined) {
+      cambiosDelViaje.estado = cambios.estado;
+      if (['aceptado', 'en_camino', 'llegado'].includes(cambios.estado)) {
+        // Un viaje que vuelve atras no recogio todavia: su reloj no puede seguir
+        // contando desde una hora que no fue.
+        cambiosDelViaje.horaInicioViaje = null;
+        cambiosDelViaje.horaFinViaje = null;
+      } else if (cambios.estado === 'en_curso') {
+        cambiosDelViaje.horaInicioViaje = viaje.horaInicioViaje ?? ahora;
+        cambiosDelViaje.horaFinViaje = null;
+      } else if (cambios.estado === 'cancelado') {
+        cambiosDelViaje.ofertaExpiraEn = null;
+      }
+    }
+    if (destino === 'finalizado') {
+      cambiosDelViaje.horaFinViaje = horaFin;
+      cambiosDelViaje.ofertaExpiraEn = null;
+    }
+
+    /*
+     * Un viaje en un corte pagado conserva lo que se pago: el corte se concilia
+     * contra la suma de sus viajes. La diferencia, contra lo que ya se le
+     * reconocio (lo pagado mas los ajustes previos de este viaje), va como ajuste.
+     */
+    let diferenciaDePago = 0;
+    if (enCortePagado) {
+      const [previo] = (await this.viajesRepository.query(
+        `SELECT COALESCE(SUM(amount), 0)::float AS total
+           FROM driver_adjustments
+          WHERE driver_id = $1 AND reason LIKE $2`,
+        [viaje.choferId, `Correccion del viaje (${viaje.id})%`],
+      )) as Array<{ total: number }>;
+      const reconocido = toCents(viaje.driverPayout) + toCents(previo?.total);
+      const nuevoPago =
+        destino === 'finalizado'
+          ? toCents(cambios.driverPayout ?? viaje.driverPayout)
+          : 0;
+      diferenciaDePago = nuevoPago - reconocido;
+      if (diferenciaDePago !== 0 && !this.settlements) {
+        throw new ConflictException(
+          'No se puede ajustar el pago del chofer en este momento',
+        );
+      }
+    } else if (cambios.driverPayout !== undefined) {
+      cambiosDelViaje.driverPayout = cambios.driverPayout;
+    }
+
+    const antes = {
+      estado: viaje.estado,
+      driverPayout: Number(viaje.driverPayout),
+      horaInicioViaje: viaje.horaInicioViaje?.toISOString?.() ?? null,
+      horaFinViaje: viaje.horaFinViaje?.toISOString?.() ?? null,
+    };
+    let estadoOperativo: { antes: string | null; despues: string | null } = {
+      antes: null,
+      despues: null,
+    };
+
+    await this.viajesRepository.manager.transaction(async (manager) => {
+      const servicio = await manager
+        .getRepository(Servicios)
+        .createQueryBuilder('servicio')
+        .setLock('pessimistic_write')
+        .where('servicio.id = :id', { id: viaje.servicioId })
+        .getOne();
+      await manager.getRepository(Viajes).update(viajeId, cambiosDelViaje);
+
+      /*
+       * CHO-13: sin esto el viaje corregido y el servicio quedaban en pasos
+       * distintos y el siguiente toque del chofer chocaba con el estado
+       * operativo. Se mueve solo dentro de la franja del tramo.
+       */
+      if (servicio && !servicio.deletedAt && servicio.estado !== 'cancelado') {
+        const actual = this.serviceOperations.currentState(servicio);
+        const nuevo = estadoOperativoParaViaje({
+          tramo: viaje.tipo,
+          estadoViaje: destino,
+          estadoOperativo: actual,
+        });
+        estadoOperativo = { antes: actual, despues: nuevo ?? actual };
+        if (nuevo) {
+          await manager
+            .getRepository(Servicios)
+            .update(servicio.id, { operationalState: nuevo });
+          await this.serviceOperations.recordEvent(
+            servicio.id,
+            'TRIP_STATE_CORRECTED',
+            { userId: actor.id, type: 'admin' },
+            { tripId: viajeId, tripState: destino, from: actual, to: nuevo },
+            manager,
+          );
+        }
+      }
+
+      await manager.getRepository(ServiceAdminAudit).save(
+        manager.getRepository(ServiceAdminAudit).create({
+          serviceId: viaje.servicioId,
+          action: 'trip_corrected',
+          actorId: actor.id,
+          actorRole: actor.rol,
+          reason: motivo,
+          previousState: servicio?.estado ?? null,
+          previousOperationalState: servicio?.operationalState ?? null,
+          financialSnapshot: antes,
+          affectedDependencies: { tripId: viajeId, tipo: viaje.tipo },
+          result: {
+            estado: destino,
+            driverPayout: cambios.driverPayout ?? Number(viaje.driverPayout),
+            horaFinViaje: horaFin?.toISOString() ?? null,
+            ajusteDeChofer: fromCents(diferenciaDePago),
+            estadoOperativo,
+          },
+        }),
+      );
     });
 
     this.logger.log(
-      `Estado del viaje ${viajeId} corregido a "${estado}" por ${actor.id}: ${motivo}`,
+      `Viaje ${viajeId} corregido por ${actor.id} (${antes.estado} a ${destino}): ${motivo}`,
     );
+
+    // El pago del chofer: un corte pagado recibe el ajuste; uno pendiente se
+    // recalcula con el viaje ya corregido.
+    if (diferenciaDePago !== 0 && viaje.choferId) {
+      await this.settlements!.createDriverAdjustment(
+        viaje.choferId,
+        {
+          amount: fromCents(diferenciaDePago),
+          reason: `Correccion del viaje (${viaje.id}): ${motivo}`,
+        },
+        actor,
+      );
+    } else if (destino === 'finalizado') {
+      await this.settlements?.syncDriverSettlement(viajeId);
+    }
+
+    /*
+     * Un viaje finalizado que aun no estaba en un corte y pasa a cancelado ya
+     * no cuenta, pero `syncDriverSettlement` ignora viajes no finalizados: sin
+     * esto el corte pendiente seguiria sumando su pago. Va fuera de la
+     * transaccion y sin tumbar la correccion: el siguiente movimiento del
+     * chofer lo recalcula igual.
+     */
+    if (
+      viaje.estado === 'finalizado' &&
+      destino === 'cancelado' &&
+      !enCortePagado &&
+      viaje.choferId
+    ) {
+      try {
+        await this.settlements?.recalcularCorteAbiertoDe(
+          viaje.choferId,
+          viaje.horaFinViaje ?? ahora,
+        );
+      } catch (err) {
+        this.logger.error(
+          `No se pudo recalcular el corte pendiente del chofer ${viaje.choferId}:`,
+          err,
+        );
+      }
+    }
+
+    /*
+     * El chofer queda libre si el viaje se cerro y no le queda otro abierto. Va
+     * despues de escribir: la comprobacion mira los viajes ya guardados.
+     */
+    if (cambios.estado && FINALES.includes(cambios.estado)) {
+      await this.liberarChoferesDe([viaje]);
+    }
 
     /*
      * El chofer tiene que enterarse: su portal le va a ensenar otro paso del
@@ -3504,7 +3801,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       : null;
     await this.avisar(chofer?.usuarioId, {
       titulo: 'Corregimos tu viaje',
-      cuerpo: 'La oficina ajustó en qué punto va. Toca para verlo.',
+      cuerpo: 'La oficina ajustó los datos del viaje. Toca para verlo.',
       url: '/chofer/portal',
       tag: `corregido-${viajeId}`,
     });
@@ -4115,24 +4412,56 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     let searchLng: number;
 
     if (viaje.tipo === 'ida') {
-      const passenger = viaje.passengers?.[0]?.employee;
-      const employeeLat =
-        passenger?.ubicacionLat ?? viaje.servicio?.empleada?.ubicacionLat;
-      const employeeLng =
-        passenger?.ubicacionLng ?? viaje.servicio?.empleada?.ubicacionLng;
-      if (employeeLat == null || employeeLng == null) {
+      /*
+       * Quien se recoge: la pasajera del viaje si es grupal, y si no tiene
+       * posicion, la empleada del servicio. Se elige UNA persona (la primera
+       * con coordenadas) para que la marca de tiempo que se evalua sea la de
+       * las mismas coordenadas con las que se busca.
+       */
+      const candidatas = [
+        viaje.passengers?.[0]?.employee,
+        viaje.servicio?.empleada,
+      ];
+      const modelo =
+        candidatas.find(
+          (persona) =>
+            persona?.ubicacionLat != null && persona?.ubicacionLng != null,
+        ) ?? null;
+      if (!modelo) {
         this.logger.error(
           `[dispatchViaje] Ubicación de empleada faltante para viaje ${viajeId}.`,
         );
-        await this.notifyNoDriversAvailable(
+        await this.esperarUbicacionDeLaModelo(
           viaje,
-          'No tenemos registrada la ubicación de la empleada, así que no podemos buscarle chofer.',
+          candidatas.find(Boolean) ?? null,
+          'No tenemos registrada la ubicación de la modelo. Esperamos a que la comparta para buscarle chofer.',
         );
         return;
       }
-      searchLat = employeeLat;
-      searchLng = employeeLng;
+      /*
+       * Una posicion vieja manda el viaje a quien esta cerca de donde estuvo la
+       * modelo, no de donde esta. Se espera a que la comparta en lugar de
+       * repartir a ciegas; el barrido reintenta cada pocos minutos.
+       */
+      if (!ubicacionEsFresca(modelo.ultimaUbicacionAt)) {
+        this.logger.warn(
+          `[dispatchViaje] Ubicación de la modelo vieja para viaje ${viajeId}.`,
+        );
+        await this.esperarUbicacionDeLaModelo(
+          viaje,
+          modelo,
+          `La ubicación de la modelo es de hace más de ${MINUTOS_DE_UBICACION_FRESCA} minutos. Esperamos a que la comparta para buscarle chofer.`,
+        );
+        return;
+      }
+      searchLat = modelo.ubicacionLat as number;
+      searchLng = modelo.ubicacionLng as number;
     } else {
+      /*
+       * La ubicacion del cliente es un dato del servicio, sin marca de tiempo:
+       * solo se puede exigir que exista. La espera por posicion vieja es de la
+       * modelo.
+       */
       if (
         viaje.servicio?.ubicacionClienteLat == null ||
         viaje.servicio?.ubicacionClienteLng == null
@@ -4140,7 +4469,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         this.logger.error(
           `[dispatchViaje] Ubicación de cliente faltante para viaje de regreso ${viajeId}.`,
         );
-        await this.notifyNoDriversAvailable(
+        await this.registrarEsperaDeReparto(
           viaje,
           'No tenemos registrada la ubicación del cliente, así que no podemos buscarle chofer para el regreso.',
         );
@@ -4155,143 +4484,42 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       ? viaje.choferesNotificados
       : [];
 
-    // Buscar el chofer disponible más cercano que no haya sido notificado
-    const query = this.choferesRepository
-      .createQueryBuilder('chofer')
-      .innerJoinAndSelect('chofer.usuario', 'usuario')
-      .where('chofer.disponible = :disponible', { disponible: true })
-      .andWhere('usuario.activo = :usuarioActivo', { usuarioActivo: true })
-      // Quien cerro su jornada no vuelve a estar libre en un rato: no se le
-      // ofrecen viajes hasta que la reabra.
-      .andWhere('usuario.enJornada = :enJornada', { enJornada: true })
-      .andWhere('chofer.ubicacionLat IS NOT NULL')
-      .andWhere('chofer.ubicacionLng IS NOT NULL')
-      // Una posicion vieja ordena mal por cercania: se le ofreceria el viaje
-      // a quien ya no esta ahi. `modo_bot` ya no cuenta: todos los choferes
-      // reciben la oferta en la plataforma.
-      .andWhere(sqlUbicacionFresca('chofer'));
-    query.andWhere(
-      `NOT EXISTS (
-        SELECT 1 FROM disciplinary_sanctions ds
-        WHERE ds.subject_type = 'driver'
-          AND ds.subject_id = chofer.id
-          AND ds.status = 'active'
-          AND ds.starts_at <= now()
-          AND (ds.type = 'permanent_ban' OR ds.ends_at > now())
-      )`,
+    const reclamo = await this.reclamarOferta(
+      viajeId,
+      searchLat,
+      searchLng,
+      notificadosIds,
     );
 
-    /*
-     * Turnos: un chofer sin ningún turno asignado sigue elegible siempre
-     * (compatibilidad con quien no usa el sistema de turnos). Uno que sí tiene
-     * turnos asignados solo es elegible si ahora mismo está dentro de uno de
-     * ellos.
-     *
-     * La condición sale de `turno-vigente.ts` en vez de estar escrita aquí: el
-     * diagnóstico de "no hay choferes disponibles" tiene que aplicar
-     * exactamente la misma, y con dos copias la del diagnóstico acabaría
-     * mintiendo sobre lo que hace esta.
-     */
-    const { currentTime, currentDow, yesterdayDow } = momentoDeTurno();
-    query
-      .andWhere(sqlTurnoVigente('chofer'))
-      .setParameter('currentTime', currentTime)
-      .setParameter('currentDow', currentDow)
-      .setParameter('yesterdayDow', yesterdayDow);
+    // Otro reparto, el jefe o el chofer movieron el viaje mientras tanto: no
+    // hay nada que ofrecer ni nada que contar como intento fallido.
+    if (reclamo.resultado === 'viaje_no_disponible') return;
 
-    if (notificadosIds.length > 0) {
-      query.andWhere('chofer.id NOT IN (:...notificadosIds)', {
-        notificadosIds,
-      });
-    }
-
-    const result = await query
-      .select([
-        'chofer.id',
-        // Sin `usuarioId` el aviso push de la oferta se mandaba a `undefined` y
-        // nunca llegaba al chofer: `.select` sustituye al join con el usuario.
-        'chofer.usuarioId',
-        'chofer.nombre',
-        'chofer.telefono',
-        'chofer.ubicacionLat',
-        'chofer.ubicacionLng',
-      ])
-      .addSelect(
-        'calcular_distancia_haversine(:lat, :lng, CAST(chofer.ubicacion_lat AS double precision), CAST(chofer.ubicacion_lng AS double precision))',
-        'distancia',
-      )
-      .addSelect(
-        `COALESCE((
-           SELECT AVG(stars) FROM interaction_ratings
-           WHERE direction = 'employee_to_driver' AND driver_id = chofer.id
-         ), 2.5) / 5 * 100
-         - COALESCE((
-           SELECT COUNT(*) FROM conduct_reports
-           WHERE subject_type = 'driver' AND subject_id = chofer.id AND outcome = 'confirmado'
-             AND created_at >= now() - interval '90 days'
-         ), 0) * 8`,
-        'score',
-      )
-      .setParameter('lat', searchLat)
-      .setParameter('lng', searchLng)
-      .orderBy('distancia', 'ASC')
-      .getRawAndEntities();
-
-    if (result.entities.length === 0) {
+    if (reclamo.resultado === 'sin_chofer') {
       /*
        * El desglose se pide aqui, que es el camino por el que de verdad se
        * reparte.
        *
-       * Existia desde antes, pero colgaba de `findAvailableDriversOrderByDistance`,
-       * que es otra puerta: cuando el reparto real no encontraba a nadie, en el
-       * registro solo quedaba "No hay choferes disponibles" y habia que ir a la
-       * base a mirar cual de las nueve condiciones fallaba.
+       * Existia desde antes, pero colgaba de una consulta que ya no se usa:
+       * cuando el reparto real no encontraba a nadie, en el registro solo
+       * quedaba "No hay choferes disponibles" y habia que ir a la base a mirar
+       * cual de las condiciones fallaba.
        */
       await explicarFaltaDeChoferes(this.choferesRepository, this.logger, {
         choferesYaNotificados: notificadosIds,
         viajeId,
       });
       await this.avisarChoferesSinUbicacion(viajeId);
-      const intentos = await this.registrarIntentoSinChofer(viajeId);
-      if (intentos >= REPARTO_MAX_INTENTOS) {
-        await this.notifyDispatchRetriesExhausted(viaje, intentos);
-      } else if (intentos <= 1) {
-        // Los reintentos siguientes son silenciosos: el aviso ya salio y
-        // repetirlo en cada ronda llenaba la pantalla del jefe.
-        await this.notifyNoDriversAvailable(viaje);
-      }
+      await this.registrarEsperaDeReparto(viaje);
       return;
     }
 
-    // El ranking de desempeño (score = calificación − reportes confirmados) actúa como
-    // desempate: entre choferes dentro de una banda de proximidad al más cercano, gana
-    // el de mejor score. La distancia sigue siendo el factor dominante fuera de esa banda.
-    const dispatchBandKm = this.configService.get<number>(
-      'DRIVER_DISPATCH_RANKING_BAND_KM',
-      1.5,
-    );
-    const candidates = result.entities.map((entity, index) => ({
-      entity,
-      distancia: parseFloat(result.raw[index].distancia),
-      score: parseFloat(result.raw[index].score),
-    }));
-    const closestDistance = candidates[0].distancia;
-    const shortlist = candidates.filter(
-      (candidate) => candidate.distancia <= closestDistance + dispatchBandKm,
-    );
-    shortlist.sort((a, b) => b.score - a.score || a.distancia - b.distancia);
-    const chosen = shortlist[0];
-
-    const nearestDriver = chosen.entity;
-
-    // Actualizar viaje con el chofer asignado temporalmente, agregar a la lista de notificados
-    viaje.choferId = nearestDriver.id;
-    viaje.choferesNotificados = [...notificadosIds, nearestDriver.id];
-    viaje.horaNotificacion = new Date();
-    // Con chofer ofrecido, la cuenta de reintentos empieza de nuevo.
-    viaje.repartoReintentos = 0;
-    viaje.repartoUltimoIntentoAt = null;
-    await this.viajesRepository.save(viaje);
+    /*
+     * Desde aqui el viaje ya es del chofer en la base. Todo lo que sigue
+     * (evento, push, temporizador) se hace despues del commit: emitir antes
+     * podia avisar de una oferta que la transaccion luego deshacia.
+     */
+    const nearestDriver = reclamo.chofer;
 
     /*
      * Que la oferta aparezca en el portal sin tener que recargar.
@@ -4299,19 +4527,12 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
      * Salia por el chat y por el aviso push, pero al canal del chofer no se
      * emitia nada: quien tenia el portal abierto no veia la tarjeta hasta que
      * recargaba a mano, y en la aplicacion instalada no hay ni ese gesto. La
-     * oferta caduca sola en dos minutos, asi que enterarse tarde es lo mismo
-     * que no enterarse.
+     * oferta caduca sola, y enterarse tarde es lo mismo que no enterarse.
      */
     this.realtimeEventsService.emitToDriver(nearestDriver.id, {
       type: 'trip_offered',
       data: { tripId: viaje.id, servicioId: viaje.servicioId },
     });
-
-    // El vencimiento se guarda en base de datos ademas de programarse en
-    // memoria: el setTimeout es la via rapida, pero si el proceso se reinicia
-    // antes de dispararlo, `sweepExpiredDispatchOffers` recoge la oferta.
-    const ofertaExpiraEn = new Date(Date.now() + DISPATCH_OFFER_TTL_MS);
-    await this.viajesRepository.update(viajeId, { ofertaExpiraEn });
 
     /*
      * Aviso push de la oferta.
@@ -4340,6 +4561,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    // El vencimiento ya esta en la base (lo escribio el reclamo): el
+    // setTimeout es la via rapida, pero si el proceso se reinicia antes de
+    // dispararlo, `sweepExpiredDispatchOffers` recoge la oferta.
     const timeout = setTimeout(() => {
       void (async () => {
         try {
@@ -4363,11 +4587,297 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           );
         }
       })();
-    }, DISPATCH_OFFER_TTL_MS);
+    }, this.ofertaTtlMs());
     this.dispatchTimeouts.set(viajeId, timeout);
     this.logger.log(
       `[dispatchViaje] Timeout establecido para viaje ${viajeId}`,
     );
+  }
+
+  /** Cuanto vive una oferta ante un chofer, configurable por entorno. */
+  private ofertaTtlMs(): number {
+    const segundos = Number(
+      this.configService.get<number>('DRIVER_OFFER_TTL_SECONDS'),
+    );
+    return (
+      (Number.isFinite(segundos) && segundos > 0
+        ? segundos
+        : DISPATCH_OFFER_TTL_DEFAULT_SECONDS) * 1000
+    );
+  }
+
+  /**
+   * Elige al chofer y le deja el viaje, todo en una transaccion.
+   *
+   * Dos repartos a la vez (los viajes de un servicio grupal salen con
+   * `Promise.all`) leian la misma lista, elegian al mismo chofer mas cercano y
+   * le ofrecian los dos viajes. El lock transaccional serializa el tramo
+   * "elegir y escribir": el segundo reparto empieza cuando el primero ya hizo
+   * commit, ve su oferta viva y pasa al siguiente chofer.
+   *
+   * El orden vive en SQL y no en memoria: siempre gana el elegible mas cercano.
+   * La calificacion solo desempata dentro de un mismo tramo de
+   * `DISPATCH_TIE_KM` (una diferencia que en ciudad no justifica saltarse al
+   * mas cercano), y luego el id, para que el orden sea estable entre llamadas.
+   */
+  private async reclamarOferta(
+    viajeId: string,
+    lat: number,
+    lng: number,
+    notificadosIds: string[],
+  ): Promise<
+    | { resultado: 'ofrecida'; chofer: Choferes }
+    | { resultado: 'sin_chofer' }
+    | { resultado: 'viaje_no_disponible' }
+  > {
+    const ttlMs = this.ofertaTtlMs();
+    return this.viajesRepository.manager.transaction(async (manager) => {
+      await manager.query('SELECT pg_advisory_xact_lock($1)', [
+        ADVISORY_LOCKS.tripOfferClaim,
+      ]);
+
+      // Con el lock tomado: el viaje pudo moverse mientras esperabamos turno.
+      const vigentes: unknown[] = await manager.query(
+        `SELECT 1 FROM viajes
+          WHERE id = $1 AND estado = 'notificado' AND chofer_id IS NULL`,
+        [viajeId],
+      );
+      if (vigentes.length === 0) return { resultado: 'viaje_no_disponible' };
+
+      const query = manager
+        .getRepository(Choferes)
+        .createQueryBuilder('chofer')
+        .innerJoinAndSelect('chofer.usuario', 'usuario')
+        .where('chofer.disponible = :disponible', { disponible: true })
+        .andWhere('usuario.activo = :usuarioActivo', { usuarioActivo: true })
+        // Quien cerro su jornada no vuelve a estar libre en un rato: no se le
+        // ofrecen viajes hasta que la reabra.
+        .andWhere('usuario.enJornada = :enJornada', { enJornada: true })
+        .andWhere('chofer.ubicacionLat IS NOT NULL')
+        .andWhere('chofer.ubicacionLng IS NOT NULL')
+        // Una posicion vieja ordena mal por cercania: se le ofreceria el viaje
+        // a quien ya no esta ahi. `modo_bot` ya no cuenta: todos los choferes
+        // reciben la oferta en la plataforma.
+        .andWhere(sqlUbicacionFresca('chofer'));
+      query.andWhere(
+        `NOT EXISTS (
+        SELECT 1 FROM disciplinary_sanctions ds
+        WHERE ds.subject_type = 'driver'
+          AND ds.subject_id = chofer.id
+          AND ds.status = 'active'
+          AND ds.starts_at <= now()
+          AND (ds.type = 'permanent_ban' OR ds.ends_at > now())
+      )`,
+      );
+      // `disponible` solo baja al ACEPTAR, asi que un chofer con una oferta
+      // viva de otro viaje sigue figurando libre. Sin esta exclusion, dos
+      // viajes simultaneos se ofrecian al mismo chofer.
+      query.andWhere(
+        `NOT EXISTS (
+        SELECT 1 FROM viajes vo
+        WHERE vo.estado = 'notificado' AND vo.chofer_id = chofer.id
+      )`,
+      );
+
+      /*
+       * Turnos: un chofer sin ningún turno asignado sigue elegible siempre
+       * (compatibilidad con quien no usa el sistema de turnos). Uno que sí tiene
+       * turnos asignados solo es elegible si ahora mismo está dentro de uno de
+       * ellos.
+       *
+       * La condición sale de `turno-vigente.ts` en vez de estar escrita aquí: el
+       * diagnóstico de "no hay choferes disponibles" tiene que aplicar
+       * exactamente la misma, y con dos copias la del diagnóstico acabaría
+       * mintiendo sobre lo que hace esta.
+       */
+      const { currentTime, currentDow, yesterdayDow } = momentoDeTurno();
+      query
+        .andWhere(sqlTurnoVigente('chofer'))
+        .setParameter('currentTime', currentTime)
+        .setParameter('currentDow', currentDow)
+        .setParameter('yesterdayDow', yesterdayDow);
+
+      if (notificadosIds.length > 0) {
+        query.andWhere('chofer.id NOT IN (:...notificadosIds)', {
+          notificadosIds,
+        });
+      }
+
+      const distanciaSql =
+        'calcular_distancia_haversine(:lat, :lng, CAST(chofer.ubicacion_lat AS double precision), CAST(chofer.ubicacion_lng AS double precision))';
+      const result = await query
+        .select([
+          'chofer.id',
+          // Sin `usuarioId` el aviso push de la oferta se mandaba a `undefined`
+          // y nunca llegaba al chofer: `.select` sustituye al join con el usuario.
+          'chofer.usuarioId',
+          'chofer.nombre',
+          'chofer.telefono',
+          'chofer.ubicacionLat',
+          'chofer.ubicacionLng',
+        ])
+        .addSelect(distanciaSql, 'distancia')
+        .addSelect(`FLOOR(${distanciaSql} / :tieKm)`, 'tramo')
+        .addSelect(
+          `COALESCE((
+             SELECT AVG(stars) FROM interaction_ratings
+             WHERE direction = 'employee_to_driver' AND driver_id = chofer.id
+           ), 2.5) / 5 * 100
+           - COALESCE((
+             SELECT COUNT(*) FROM conduct_reports
+             WHERE subject_type = 'driver' AND subject_id = chofer.id AND outcome = 'confirmado'
+               AND created_at >= now() - interval '90 days'
+           ), 0) * 8`,
+          'score',
+        )
+        .setParameter('lat', lat)
+        .setParameter('lng', lng)
+        .setParameter('tieKm', DISPATCH_TIE_KM)
+        .orderBy('tramo', 'ASC')
+        .addOrderBy('score', 'DESC')
+        .addOrderBy('distancia', 'ASC')
+        .addOrderBy('chofer.id', 'ASC')
+        .limit(1)
+        .getRawAndEntities();
+
+      const elegido = result.entities[0];
+      if (!elegido) return { resultado: 'sin_chofer' };
+
+      // Una sola sentencia: chofer, vencimiento, lista de notificados, hora y
+      // contador de reintentos cambian juntos o no cambian. La condicion del
+      // WHERE es la que decide la carrera, no la lectura de arriba.
+      const escrito = await manager
+        .createQueryBuilder()
+        .update(Viajes)
+        .set({
+          choferId: elegido.id,
+          ofertaExpiraEn: new Date(Date.now() + ttlMs),
+          choferesNotificados: [...notificadosIds, elegido.id],
+          horaNotificacion: new Date(),
+          // Con chofer ofrecido, la cuenta de reintentos empieza de nuevo.
+          repartoReintentos: 0,
+          repartoUltimoIntentoAt: null,
+        })
+        .where('id = :viajeId AND estado = :estado AND chofer_id IS NULL', {
+          viajeId,
+          estado: 'notificado',
+        })
+        .execute();
+      if (escrito.affected !== 1) return { resultado: 'viaje_no_disponible' };
+
+      return { resultado: 'ofrecida', chofer: elegido };
+    });
+  }
+
+  /**
+   * El reparto no puede buscar porque falta (o es vieja) la ubicacion de la
+   * modelo: se le pide por push que la comparta, por Telegram o desde su portal.
+   *
+   * El push va en el primer intento y con llave por viaje: el barrido reintenta
+   * cada pocos minutos y no hay por que insistirle en cada vuelta. El tag es el
+   * mismo del aviso periodico de ubicacion (`ubicacion-modelo`) para que los dos
+   * se reemplacen en su pantalla en vez de apilarse.
+   *
+   * Si la modelo tiene Telegram y dejo de compartir, el motivo que ve el jefe lo
+   * dice: es lo que explica por que el viaje espera.
+   */
+  private async esperarUbicacionDeLaModelo(
+    viaje: Viajes,
+    modelo: Empleadas | null,
+    motivo: string,
+  ): Promise<void> {
+    const intentos = await this.registrarEsperaDeReparto(
+      viaje,
+      motivo + (await this.motivoPorTelegram(modelo?.id)),
+    );
+    if (intentos <= 1) {
+      await this.avisar(modelo?.usuarioId, {
+        titulo: 'Comparte tu ubicación',
+        cuerpo:
+          'Necesitamos tu ubicación para asignarte chofer. Compártela en tiempo real en Telegram o abre tu portal y compártela.',
+        url: '/empleada/portal',
+        tag: 'ubicacion-modelo',
+        requireInteraction: true,
+        relatedEntityId: viaje.id,
+        dedupeKey: `employee:compartir_ubicacion:${viaje.id}`,
+      });
+    }
+  }
+
+  /**
+   * Lo que se añade al motivo de la espera cuando la modelo comparte (o debia
+   * compartir) por Telegram. Cadena vacia si no aplica o si la consulta falla:
+   * es un matiz del motivo, no puede estorbar al reparto.
+   *
+   * Usa el silencio maximo permitido y no el configurado: si el reparto ya
+   * descarto la posicion es porque tiene mas de 15 minutos, y a esas alturas
+   * cualquier umbral configurado ya se cumplio.
+   */
+  private async motivoPorTelegram(
+    empleadaId: string | undefined,
+  ): Promise<string> {
+    if (!empleadaId) return '';
+    try {
+      const [fila]: Array<{
+        chat_id: string | null;
+        bloqueado_at: Date | null;
+        live_mensaje_id: string | null;
+        live_inicio_at: Date | null;
+        live_periodo_s: number | null;
+        detenida_at: Date | null;
+        ultimo_update_at: Date | null;
+      }> = await this.serviciosRepository.manager.query(
+        `SELECT chat_id, bloqueado_at, live_mensaje_id, live_inicio_at,
+                live_periodo_s, detenida_at, ultimo_update_at
+           FROM vinculos_telegram WHERE empleada_id = $1`,
+        [empleadaId],
+      );
+      if (!fila) return '';
+      const fecha = (valor: Date | null) => (valor ? new Date(valor) : null);
+      const { estado, motivo } = estadoDeUbicacionTelegram(
+        {
+          chatId: fila.chat_id,
+          bloqueadoAt: fecha(fila.bloqueado_at),
+          liveMensajeId: fila.live_mensaje_id,
+          liveInicioAt: fecha(fila.live_inicio_at),
+          livePeriodoS: fila.live_periodo_s,
+          detenidaAt: fecha(fila.detenida_at),
+          ultimoUpdateAt: fecha(fila.ultimo_update_at),
+        },
+        SILENCIO_MAXIMO_MIN,
+      );
+      if (estado === 'bloqueado') {
+        return ' La modelo bloqueó el bot de Telegram.';
+      }
+      if (estado === 'sin_compartir' && motivo !== 'nunca') {
+        return ' La modelo dejó de compartir su ubicación en Telegram.';
+      }
+      return '';
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * Cuenta un intento del reparto que no pudo ofrecer el viaje y avisa al jefe:
+   * del motivo en el primero, y de que se agotaron al llegar al tope. Los
+   * reintentos intermedios son silenciosos para no llenar su pantalla.
+   *
+   * Registrar el intento es lo que mantiene vivo al viaje: el barrido solo
+   * recoge los que tienen `reparto_ultimo_intento_at`, y sin el, un viaje que
+   * espera una ubicacion se quedaba parado para siempre.
+   */
+  private async registrarEsperaDeReparto(
+    viaje: Viajes,
+    motivo?: string,
+  ): Promise<number> {
+    const intentos = await this.registrarIntentoSinChofer(viaje.id);
+    if (intentos >= REPARTO_MAX_INTENTOS) {
+      await this.notifyDispatchRetriesExhausted(viaje, intentos);
+    } else if (intentos <= 1) {
+      await this.notifyNoDriversAvailable(viaje, motivo);
+    }
+    return intentos;
   }
 
   /**
@@ -4521,9 +5031,17 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         'El viaje no está detenido: ya tiene chofer o se sigue buscando uno',
       );
     }
+    /*
+     * Tambien se vacia la lista de notificados: con ella llena, "volver a
+     * buscar" solo podia ofrecerle el viaje a quien aun no lo habia visto, y un
+     * viaje agotado es justo el que ya paso por todos. Vaciarla puede ofrecerlo
+     * de nuevo a quien dejo vencer o rechazo la oferta; es lo que el jefe pide
+     * al volver a buscar, y a esas alturas es mejor que dejarlo parado.
+     */
     await this.viajesRepository.update(tripId, {
       repartoReintentos: 0,
       repartoUltimoIntentoAt: null,
+      choferesNotificados: [],
     });
     await this.dispatchViaje(tripId);
     const actualizado = await this.viajesRepository.findOne({
@@ -4649,13 +5167,14 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     viajeId: string,
     choferId: string,
   ): Promise<boolean> {
-    this.clearDispatchTimeout(viajeId);
-
     const viaje = await this.viajesRepository.findOne({
       where: { id: viajeId },
     });
 
     if (viaje && viaje.estado === 'notificado' && viaje.choferId === choferId) {
+      // Solo si la oferta es suya: el temporizador de la oferta de OTRO chofer
+      // no se le puede apagar a quien toca un boton sobre una tarjeta vieja.
+      this.clearDispatchTimeout(viajeId);
       /*
        * Se sueltan las columnas con un `update` y no guardando la entidad.
        *
@@ -6025,8 +6544,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           );
         }
 
+        // El chofer que tenia la oferta viva: hay que quitarsela de la pantalla.
+        const choferConOferta =
+          trip.estado === 'notificado' ? trip.choferId : null;
+
         trip.proveedorTransporte = provider;
         trip.choferId = null;
+        trip.ofertaExpiraEn = null;
         trip.choferesNotificados = [];
         // Un cambio de proveedor empieza el reparto de cero: con el contador
         // agotado, volver a "chofer" dejaria el viaje fuera del barrido.
@@ -6051,11 +6575,17 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           await manager.save(Servicios, servicio);
         }
 
-        return { trip, servicio };
+        return { trip, servicio, choferConOferta };
       },
     );
 
     this.clearDispatchTimeout(tripId);
+    if (result.choferConOferta) {
+      this.realtimeEventsService.emitToDriver(result.choferConOferta, {
+        type: 'trip_offer_released',
+        data: { tripId },
+      });
+    }
 
     const servicio = await this.serviciosRepository.findOne({
       where: { id: result.servicio.id },
@@ -6191,6 +6721,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     tripId: string,
     actorId: string,
     amount: number,
+    motivo?: string,
   ): Promise<Viajes> {
     if (
       !Number.isFinite(amount) ||
@@ -6209,19 +6740,20 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     }
     const actor = await this.usuariosRepository.findOneBy({ id: actorId });
     if (!actor) throw new ConflictException('Usuario no autorizado');
-    const settledCashObligation = this.serviciosRepository.manager
-      ?.getRepository
-      ? await this.serviciosRepository.manager
-          .getRepository(EmployeeCashObligation)
-          .findOneBy({ serviceId: trip.servicioId, status: 'paid' })
-      : null;
-    if (
-      settledCashObligation &&
-      trip.fareConfirmedAt &&
-      Number(trip.tarifa) !== amount
-    ) {
-      throw new ConflictException(
-        'La entrega de efectivo ya fue saldada; la corrección requiere un ajuste administrativo independiente',
+
+    /*
+     * Corregir una tarifa ya confirmada ya no se bloquea cuando la entrega de
+     * efectivo esta saldada: la sincronizacion del corte reabre la obligacion
+     * por la diferencia si sube, devuelve el sobrante como ajuste si baja, y
+     * anota un ajuste en la semana abierta si la semana ya se liquido. A cambio
+     * la correccion exige motivo y deja asiento.
+     */
+    const esCorreccion =
+      Boolean(trip.fareConfirmedAt) && toCents(trip.tarifa) !== toCents(amount);
+    const motivoLimpio = motivo?.trim() ?? '';
+    if (esCorreccion && motivoLimpio.length < 10) {
+      throw new BadRequestException(
+        'Indica el motivo de la corrección (mínimo 10 caracteres)',
       );
     }
     const newEstado = ['aceptado', 'en_camino', 'llegado', 'en_curso'].includes(
@@ -6229,13 +6761,42 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     )
       ? 'finalizado'
       : trip.estado;
-    await this.viajesRepository.update(trip.id, {
+    const cambiosDeTarifa = {
       tarifa: amount,
       fareConfirmedAt: new Date(),
       fareConfirmedByUserId: actorId,
       fareConfirmationOverride: false,
       estado: newEstado,
-    });
+    };
+    if (esCorreccion) {
+      // La tarifa y su asiento van juntos: sin asiento no hay quien explique
+      // por que cambio un importe que ya estaba en un corte.
+      await this.viajesRepository.manager.transaction(async (manager) => {
+        await manager.getRepository(Viajes).update(trip.id, cambiosDeTarifa);
+        await manager.getRepository(ServiceAdminAudit).save(
+          manager.getRepository(ServiceAdminAudit).create({
+            serviceId: trip.servicioId,
+            action: 'uber_fare_corrected',
+            actorId: actor.id,
+            actorRole: actor.rol,
+            reason: motivoLimpio,
+            previousState: trip.servicio?.estado ?? null,
+            previousOperationalState: trip.servicio?.operationalState ?? null,
+            financialSnapshot: {
+              tarifa: Number(trip.tarifa),
+              estado: trip.estado,
+            },
+            affectedDependencies: { tripId: trip.id, tipo: trip.tipo },
+            result: {
+              tarifa: amount,
+              diferencia: fromCents(toCents(amount) - toCents(trip.tarifa)),
+            },
+          }),
+        );
+      });
+    } else {
+      await this.viajesRepository.update(trip.id, cambiosDeTarifa);
+    }
     await this.liquidationSync.syncOfficeRecord(trip.servicioId);
     if (trip.tipo === 'regreso') {
       await this.sendFinalReceiptAndAward(trip.servicioId);

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/calculations";
+import { ENLACE_ESTIRADO, FILA_CLICABLE } from "@/components/erp/primitives";
 
 /**
  * Una fila de la cuenta. El importe es una magnitud sin signo: el signo dice si
@@ -57,7 +58,10 @@ export default function CuentaLineal({
         {visibles.map((fila) => (
           <li
             key={fila.clave}
-            className="flex items-baseline gap-3 border-b border-zinc-800/55 py-2.5"
+            className={cn(
+              "flex items-baseline gap-3 border-b border-zinc-800/55 py-2.5",
+              (fila.href || fila.onAbrir) && FILA_CLICABLE,
+            )}
           >
             <span
               aria-hidden="true"
@@ -69,7 +73,7 @@ export default function CuentaLineal({
               {fila.href ? (
                 <Link
                   href={fila.href}
-                  className="text-[13px] text-zinc-300 transition-colors hover:text-[#C5A55A]"
+                  className={`text-[13px] text-zinc-300 transition-colors hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
                 >
                   {fila.etiqueta}
                 </Link>
@@ -77,7 +81,7 @@ export default function CuentaLineal({
                 <button
                   type="button"
                   onClick={fila.onAbrir}
-                  className="text-left text-[13px] text-zinc-300 underline decoration-zinc-700 underline-offset-4 transition-colors hover:text-[#C5A55A]"
+                  className={`text-left text-[13px] text-zinc-300 underline decoration-zinc-700 underline-offset-4 transition-colors hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
                 >
                   {fila.etiqueta}
                 </button>

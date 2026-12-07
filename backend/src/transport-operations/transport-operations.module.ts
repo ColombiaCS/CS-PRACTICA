@@ -12,6 +12,7 @@ import {
   EmployeeCashPaymentAllocation,
 } from './entities/employee-cash-payment.entity';
 import { DriverSettlement } from './entities/driver-settlement.entity';
+import { DriverAdjustment } from './entities/driver-adjustment.entity';
 import { Viajes } from '../trips/entities/trip.entity';
 import { SettlementsService } from './settlements.service';
 import { Empleadas } from '../employees/entities/employee.entity';
@@ -28,6 +29,7 @@ import { Choferes } from '../drivers/entities/driver.entity';
       EmployeeCashPayment,
       EmployeeCashPaymentAllocation,
       DriverSettlement,
+      DriverAdjustment,
       Viajes,
       Empleadas,
       Choferes,

@@ -184,6 +184,27 @@ const AUDITORIA: Record<string, Descripcion> = {
   soft_deleted: d('servicio', 'Administración archivó el servicio', 'atencion'),
   hard_deleted: d('servicio', 'Administración borró el servicio', 'atencion'),
   restored: d('servicio', 'Administración restauró el servicio'),
+  voided: d(
+    'servicio',
+    'Administración anuló el servicio ya finalizado',
+    'atencion',
+  ),
+  corrected: d('servicio', 'Administración corrigió el servicio', 'atencion'),
+  final_state_changed: d(
+    'servicio',
+    'Administración cambió el estado final del servicio',
+    'atencion',
+  ),
+  extra_updated: d('servicio', 'Administración corrigió un extra'),
+  extra_removed: d('servicio', 'Administración quitó un extra', 'atencion'),
+  extension_updated: d('servicio', 'Administración corrigió una extensión'),
+  extension_removed: d(
+    'servicio',
+    'Administración quitó una extensión',
+    'atencion',
+  ),
+  trip_corrected: d('viaje', 'Administración corrigió un viaje', 'atencion'),
+  uber_fare_corrected: d('viaje', 'Se corrigió la tarifa del Uber', 'atencion'),
 };
 
 const SANCION: Record<string, Descripcion> = {

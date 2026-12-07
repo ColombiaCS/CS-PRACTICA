@@ -6,7 +6,9 @@ import { CheckCircle2, Clock, CreditCard, Star, Wallet } from "lucide-react";
 import {
   codigoServicio,
   ErpPageHeader,
+  CONTROL_INTERNO,
   ErpTable,
+  FILA_CLICABLE,
   KpiCard,
   KpiGrid,
   Panel,
@@ -20,6 +22,8 @@ import {
 } from "@/components/erp/primitives";
 import AccionesDelServicio from "@/components/erp/acciones-del-servicio";
 import CorregirEstadoViaje from "@/components/erp/corregir-estado-viaje";
+import CorregirServicio from "@/components/erp/corregir-servicio";
+import AnularPagoGrupal from "@/components/erp/anular-pago-grupal";
 import ReasignarChofer, {
   type ChoferDisponible,
 } from "@/components/erp/reasignar-chofer";
@@ -97,6 +101,7 @@ export default function ServicioDetalle({
   expediente = null,
   modelos = [],
   choferes = [],
+  puedeCorregir = false,
 }: {
   service: Service;
   /** Solo para el admin. La ficha funciona sin el. */
@@ -105,6 +110,8 @@ export default function ServicioDetalle({
   modelos?: ModeloDisponible[];
   /** Choferes a los que se puede pasar un viaje. Igual: opcional. */
   choferes?: ChoferDisponible[];
+  /** Solo el admin: abre la pestana Corregir y los controles de cada viaje y pago. */
+  puedeCorregir?: boolean;
 }) {
   const viajes = service.viajes ?? [];
   const pagos = service.pagos ?? [];
@@ -238,6 +245,7 @@ export default function ServicioDetalle({
           name={service.empleada?.nombreArtistico ?? service.empleadaId.slice(-6).toUpperCase()}
           meta="Modelo"
           href={`/admin/modelos/${service.empleadaId}`}
+          enmarcada
         />
         <PersonCell
           name={service.cliente?.nombre ?? "Cliente"}
@@ -316,9 +324,9 @@ export default function ServicioDetalle({
           </thead>
           <tbody>
             {participantes.map((participante) => (
-              <tr key={participante.id}>
+              <tr key={participante.id} className={FILA_CLICABLE}>
                 <Td>
-                  <RecordLink href={`/admin/modelos/${participante.employeeId}`}>
+                  <RecordLink href={`/admin/modelos/${participante.employeeId}`} stretched>
                     {nombreDe.get(participante.employeeId) ??
                       participante.employeeId.slice(-6).toUpperCase()}
                   </RecordLink>
@@ -392,7 +400,7 @@ export default function ServicioDetalle({
                 trip.proveedorTransporte === "uber" ? num(trip.tarifa) : num(trip.driverPayout);
               const detalle = delExpediente.get(trip.id);
               return (
-                <tr key={trip.id}>
+                <tr key={trip.id} className={detalle?.chofer ? FILA_CLICABLE : undefined}>
                   <Td>
                     <span className="font-semibold capitalize text-white">{trip.tipo}</span>
                     {detalle?.pasajeras.length ? (
@@ -430,13 +438,24 @@ export default function ServicioDetalle({
                           mueve el chofer: sin esto, un toque equivocado no
                           tenia arreglo por ningun sitio.
                         */}
-                        <CorregirEstadoViaje tripId={trip.id} estadoActual={trip.estado} />
-                        <ReasignarChofer
-                          tripId={trip.id}
-                          estadoActual={trip.estado}
-                          choferActualId={trip.choferId}
-                          choferes={choferes}
-                        />
+                        <div className={`${CONTROL_INTERNO} flex flex-col items-start gap-1.5`}>
+                          {puedeCorregir ? (
+                            <CorregirEstadoViaje
+                              tripId={trip.id}
+                              estadoActual={trip.estado}
+                              proveedor={trip.proveedorTransporte}
+                              driverPayout={num(trip.driverPayout)}
+                              horaFinViaje={trip.horaFinViaje}
+                              enCortePagado={Boolean(trip.driverSettlementId)}
+                            />
+                          ) : null}
+                          <ReasignarChofer
+                            tripId={trip.id}
+                            estadoActual={trip.estado}
+                            choferActualId={trip.choferId}
+                            choferes={choferes}
+                          />
+                        </div>
                       </div>
                     )}
                   </Td>
@@ -525,6 +544,13 @@ export default function ServicioDetalle({
                     titulo={formatCurrency(pago.amount)}
                     meta={`${fechaHora(pago.createdAt) ?? "Sin fecha"}${pago.notes ? ` · ${pago.notes}` : ""}`}
                     estado={pago.status}
+                    accion={
+                      puedeCorregir &&
+                      service.serviceType === "grupal" &&
+                      pago.status === "aprobado" ? (
+                        <AnularPagoGrupal servicioId={service.id} pagoId={pago.id} />
+                      ) : null
+                    }
                   />
                 ))}
                 {comprobantes.map((comprobante) => (
@@ -601,6 +627,30 @@ export default function ServicioDetalle({
               expediente.conducta.reportes.length + expediente.conducta.calificaciones.length,
             alerta: reportes > 0,
             contenido: <ConductaDelServicio servicioId={service.id} expediente={expediente} />,
+          } satisfies Pestana,
+        ]
+      : []),
+    ...(puedeCorregir
+      ? [
+          {
+            id: "corregir",
+            label: "Corregir",
+            contenido: (
+              <CorregirServicio
+                servicio={service}
+                extras={(expediente?.extras ?? []).map((extra) => ({
+                  id: extra.id,
+                  nombre: extra.nombre,
+                  precio: extra.precio,
+                  metodoPago: extra.metodoPago,
+                }))}
+                extensiones={(expediente?.extensiones ?? []).map((extension) => ({
+                  id: extension.id,
+                  horas: extension.horas,
+                  monto: extension.monto,
+                }))}
+              />
+            ),
           } satisfies Pestana,
         ]
       : []),
@@ -695,7 +745,7 @@ function QuienLoHizo({
   return (
     <div className="flex flex-col gap-0.5">
       {detalle.chofer ? (
-        <RecordLink href={`/admin/drivers/${detalle.chofer.id}`} className="w-fit">
+        <RecordLink href={`/admin/drivers/${detalle.chofer.id}`} className="w-fit" stretched>
           {detalle.chofer.nombre}
         </RecordLink>
       ) : (
@@ -708,15 +758,28 @@ function QuienLoHizo({
   );
 }
 
-function FilaDePago({ titulo, meta, estado }: { titulo: string; meta: string; estado: string }) {
+function FilaDePago({
+  titulo,
+  meta,
+  estado,
+  accion = null,
+}: {
+  titulo: string;
+  meta: string;
+  estado: string;
+  accion?: ReactNode;
+}) {
   const visto = PAGO[estado] ?? { label: estado, tone: "zinc" as BadgeTone };
   return (
-    <li className="flex items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0">
+    <li className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/55 px-5 py-[13px] last:border-b-0">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="font-semibold text-white">{titulo}</span>
         <span className="text-[11px] text-zinc-500">{meta}</span>
       </div>
-      <StatusBadge tone={visto.tone}>{visto.label}</StatusBadge>
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge tone={visto.tone}>{visto.label}</StatusBadge>
+        {accion}
+      </div>
     </li>
   );
 }

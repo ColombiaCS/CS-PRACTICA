@@ -49,6 +49,11 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  TARJETA_CLICABLE,
+} from "@/components/erp/primitives";
+import {
   createContext,
   useContext,
   useEffect,
@@ -1411,7 +1416,7 @@ export default function GodEyeDashboard({
                               .map((s: any) => (
                                 <div
                                   key={s.id}
-                                  className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 text-xs sm:text-sm flex flex-col gap-3 transition-all hover:border-zinc-700 shadow-md"
+                                  className={`rounded-2xl border border-zinc-800 bg-zinc-950 p-4 text-xs sm:text-sm flex flex-col gap-3 shadow-md ${TARJETA_CLICABLE}`}
                                 >
                                   {/* Encabezado del servicio con botón de gestionar */}
                                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-900 pb-2.5">
@@ -1426,9 +1431,12 @@ export default function GodEyeDashboard({
                                               : "bg-red-500"
                                           }`}
                                       />
-                                      <span className="font-mono text-zinc-300 font-bold text-sm">
+                                      <Link
+                                        href={`/admin/services/${s.id}`}
+                                        className={`font-mono text-zinc-300 font-bold text-sm hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
+                                      >
                                         #{s.id?.slice(0, 8)}
-                                      </span>
+                                      </Link>
                                       <span
                                         className={`rounded-lg px-2 py-0.5 text-xs font-extrabold uppercase ${s.estado === "en_curso"
                                           ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
@@ -1462,7 +1470,7 @@ export default function GodEyeDashboard({
                                           handleOpenServiceDetail(s.id);
                                         }}
                                         disabled={loadingServiceDetail}
-                                        className="flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-zinc-100 hover:border-[#C5A55A] hover:text-[#E8D5A3] transition-all shadow-sm"
+                                        className={`${CONTROL_INTERNO} flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-zinc-100 hover:border-[#C5A55A] hover:text-[#E8D5A3] transition-all shadow-sm`}
                                       >
                                         <Eye className="h-3.5 w-3.5 text-[#C5A55A]" />
                                         Ver / Gestionar

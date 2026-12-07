@@ -14,6 +14,9 @@ import {
   KpiGrid,
   Panel,
   RecordLink,
+  CONTROL_INTERNO,
+  FILA_CLICABLE,
+  TARJETA_CLICABLE,
   StatusBadge,
   Td,
   Th,
@@ -243,7 +246,10 @@ export default function FotosClient({
         ) : (
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-6">
             {pendientes.map((submission) => (
-              <div key={submission.id} className="flex flex-col gap-2.5">
+              <div
+                key={submission.id}
+                className={`flex flex-col gap-2.5 rounded-xl border border-transparent ${TARJETA_CLICABLE}`}
+              >
                 <div className="relative aspect-3/4 overflow-hidden rounded-xl border border-zinc-800 bg-black">
                   <Image
                     src={submission.url}
@@ -262,6 +268,7 @@ export default function FotosClient({
                   <RecordLink
                     href={`/admin/modelos/${submission.empleadaId}`}
                     className="w-fit text-[13px]"
+                    stretched
                   >
                     {nombreDe(submission)}
                   </RecordLink>
@@ -274,7 +281,7 @@ export default function FotosClient({
                 {/* Rejilla en vez de una sola fila: en la tarjeta de la cola
                     (hasta 6 columnas) las tres acciones no caben a lo ancho y
                     las etiquetas se desbordaban. */}
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className={`${CONTROL_INTERNO} grid grid-cols-2 gap-1.5`}>
                   <button
                     type="button"
                     disabled={pending}
@@ -347,9 +354,12 @@ export default function FotosClient({
               </tr>
             ) : (
               historial.map((submission) => (
-                <tr key={submission.id}>
+                <tr key={submission.id} className={FILA_CLICABLE}>
                   <Td>
-                    <RecordLink href={`/admin/modelos/${submission.empleadaId}`}>
+                    <RecordLink
+                      href={`/admin/modelos/${submission.empleadaId}`}
+                      stretched
+                    >
                       {nombreDe(submission)}
                     </RecordLink>
                   </Td>
@@ -362,10 +372,12 @@ export default function FotosClient({
                     {/* El motivo, junto al resultado: es la respuesta a "por
                         que la rechazaron" cuando la modelo pregunta. */}
                     {submission.motivoRechazo ? (
-                      <NotaTruncada
-                        texto={submission.motivoRechazo}
-                        className="mt-1 max-w-xs text-[11px] leading-relaxed text-zinc-500"
-                      />
+                      <div className={`${CONTROL_INTERNO} w-fit max-w-xs cursor-auto`}>
+                        <NotaTruncada
+                          texto={submission.motivoRechazo}
+                          className="mt-1 text-[11px] leading-relaxed text-zinc-500"
+                        />
+                      </div>
                     ) : null}
                   </Td>
                   <Td className="text-zinc-500">
@@ -379,7 +391,7 @@ export default function FotosClient({
                       disabled={pending}
                       aria-busy={pending}
                       onClick={() => setPorBorrar(submission)}
-                      className="inline-flex items-center gap-1.5 rounded-[9px] border border-red-400/25 bg-red-400/[0.08] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-red-400 transition-colors hover:bg-red-400/20 disabled:opacity-50"
+                      className={`${CONTROL_INTERNO} inline-flex items-center gap-1.5 rounded-[9px] border border-red-400/25 bg-red-400/[0.08] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-red-400 transition-colors hover:bg-red-400/20 disabled:opacity-50`}
                       title="Borrar la foto y retirarla del catálogo"
                     >
                       <Trash2 className="h-3 w-3 shrink-0" />

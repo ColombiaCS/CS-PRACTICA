@@ -2760,17 +2760,26 @@ function UberFareEditor({
     Boolean(trip.uberScreenshotUrl);
   const [editing, setEditing] = useState(!hasFare && canEditFare);
   const [fare, setFare] = useState(hasFare ? String(storedFare) : "");
+  const [motivo, setMotivo] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function saveFare() {
     const amount = Number(fare);
     if (!Number.isFinite(amount) || amount <= 0)
       return toast.error("Ingresa una tarifa válida");
+    // Cambiar una tarifa ya confirmada mueve el corte: el motivo queda en el historial.
+    if (hasFare && amount !== storedFare && motivo.trim().length < 10)
+      return toast.error("Indica el motivo del cambio (mínimo 10 caracteres)");
     setSaving(true);
-    const result = await confirmUberFare(trip.id, amount);
+    const result = await confirmUberFare(
+      trip.id,
+      amount,
+      hasFare ? motivo.trim() : undefined,
+    );
     setSaving(false);
     if (!result.success) return toast.error(result.error);
     setEditing(false);
+    setMotivo("");
     toast.success(hasFare ? "Tarifa actualizada" : "Tarifa registrada");
     await onRefresh();
   }
@@ -2845,6 +2854,16 @@ function UberFareEditor({
           </button>
         )}
       </div>
+      {hasFare && (
+        <input
+          aria-label="Motivo del cambio de tarifa"
+          value={motivo}
+          onChange={(event) => setMotivo(event.target.value)}
+          maxLength={500}
+          placeholder="Motivo del cambio (mínimo 10 caracteres)"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-3 text-sm outline-none focus:border-[#C5A55A]"
+        />
+      )}
     </div>
   );
 }

@@ -69,6 +69,7 @@ export default function DineroChoferes({
           name={fila.driverName}
           meta="Transporte interno"
           href={rutas.chofer(fila.driverId, startDate, endDate)}
+          stretched
         />
       ),
     },

@@ -11,6 +11,11 @@ import type { Service } from "@/lib/types";
 import { formatAvailabilityTime } from "@/lib/availability";
 import { getServices } from "@/lib/data/services";
 import { APP_LOCALE, APP_TIME_ZONE } from "@/lib/locale";
+import {
+  CONTROL_INTERNO,
+  ENLACE_ESTIRADO,
+  FILA_CLICABLE,
+} from "@/components/erp/primitives";
 
 type Props = {
   initialServices?: Service[];
@@ -130,15 +135,13 @@ export default function ServicesTable({ initialServices = [] }: Props) {
                 filteredServices.map((service) => (
                   <tr
                     key={service.id}
-                    onClick={() => setSelectedService(service)}
-                    className="hover:bg-zinc-900/50 cursor-pointer transition-colors group"
+                    className={`group ${FILA_CLICABLE}`}
                   >
-                    {/* El codigo abre la ficha completa; la fila sigue abriendo el dialogo. */}
+                    {/* Toda la fila abre la ficha completa; el ojo abre el dialogo de gestion rapida. */}
                     <td className="p-4 text-xs font-mono font-bold text-[#C5A55A]">
                       <Link
                         href={`/admin/services/${service.id}`}
-                        onClick={(event) => event.stopPropagation()}
-                        className="border-b border-[#C5A55A]/35 transition-colors hover:border-[#C5A55A] hover:text-[#E8D5A3]"
+                        className={`border-b border-[#C5A55A]/35 transition-colors hover:border-[#C5A55A] hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
                       >
                         #{service.id.slice(-6).toUpperCase()}
                       </Link>
@@ -206,12 +209,13 @@ export default function ServicesTable({ initialServices = [] }: Props) {
                     </td>
 
                     <td className="p-4 text-right">
-                      <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setSelectedService(service)}
-                          className="p-2 rounded-xl border border-zinc-800 bg-black/60 text-zinc-300 hover:border-[#C5A55A] hover:text-[#E8D5A3] transition-colors"
-                          title="Ver detalle completo"
+                          className={`${CONTROL_INTERNO} p-2 rounded-xl border border-zinc-800 bg-black/60 text-zinc-300 hover:border-[#C5A55A] hover:text-[#E8D5A3] transition-colors`}
+                          title="Gestión rápida"
+                          aria-label="Abrir gestión rápida del servicio"
                         >
                           <Eye size={14} />
                         </button>

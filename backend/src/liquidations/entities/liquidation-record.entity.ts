@@ -211,6 +211,37 @@ export class LiquidationRecord {
   })
   fineAmount: number;
 
+  /**
+   * Importe con signo de un ajuste: positivo a favor de la modelo. Distinto de
+   * cero --o con `adjustsRecordId`-- el registro es un ajuste y el corte solo
+   * le suma este importe; ver `esAjuste`.
+   */
+  @Column('numeric', {
+    name: 'adjustment_amount',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: new ColumnNumericTransformer(),
+  })
+  adjustmentAmount: number;
+
+  /** Registro de servicio que este ajuste corrige. */
+  @Column('uuid', { name: 'adjusts_record_id', nullable: true })
+  adjustsRecordId: string | null;
+
+  /**
+   * Porcentaje de la casa fijado a mano por el admin. La resincronizacion del
+   * servicio lo conserva en lugar de volver al 40 % por defecto.
+   */
+  @Column('numeric', {
+    name: 'company_percentage_override',
+    precision: 5,
+    scale: 2,
+    nullable: true,
+    transformer: new ColumnNumericTransformer(),
+  })
+  companyPercentageOverride: number | null;
+
   @Column('timestamp with time zone', {
     name: 'created_at',
     default: () => 'now()',

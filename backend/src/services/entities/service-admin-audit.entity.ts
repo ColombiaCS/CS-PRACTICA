@@ -11,7 +11,22 @@ export class ServiceAdminAudit {
   serviceId: string;
 
   @Column('varchar', { length: 40 })
-  action: 'cancelled' | 'voided' | 'soft_deleted' | 'restored' | 'hard_deleted';
+  action:
+    | 'cancelled'
+    | 'voided'
+    | 'soft_deleted'
+    | 'restored'
+    | 'hard_deleted'
+    // Correcciones del admin: el antes viaja en financial_snapshot y el
+    // despues en result.
+    | 'corrected'
+    | 'final_state_changed'
+    | 'extra_updated'
+    | 'extra_removed'
+    | 'extension_updated'
+    | 'extension_removed'
+    | 'trip_corrected'
+    | 'uber_fare_corrected';
 
   @Column('uuid', { name: 'actor_id' })
   actorId: string;

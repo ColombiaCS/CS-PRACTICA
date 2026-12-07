@@ -140,3 +140,21 @@ describe("CutComparison: tipografia del proyecto", () => {
     expect(container.querySelector("h2.font-heading")).toBeTruthy();
   });
 });
+
+describe("CutComparison: ajustes", () => {
+  it("lista cada ajuste con su motivo, su fecha y su importe con signo", () => {
+    render(<CutComparison report={report({
+      officeRecords: [
+        record({ id: "ajuste-1", serviceId: null, adjustmentAmount: -300, adjustsRecordId: "office-1", place: "Ajuste: Peaje no registrado del Uber" }),
+      ],
+      employeeRecords: [],
+      serviceDiscrepancies: [],
+      discrepancy: { exists: false, difference: 0 },
+    })} />);
+    const ajuste = screen.getByRole("article", { name: "Ajuste independiente" });
+    expect(ajuste.textContent).toContain("Peaje no registrado del Uber");
+    expect(ajuste.textContent).toContain("En contra de la modelo");
+    expect(ajuste.textContent).toContain("300");
+    expect(ajuste.textContent).not.toContain("Servicio");
+  });
+});

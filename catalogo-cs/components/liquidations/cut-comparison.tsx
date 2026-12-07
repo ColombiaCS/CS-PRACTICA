@@ -44,6 +44,21 @@ function RecordDetail({
   locked: boolean;
   onUpdated?: () => void;
 }) {
+  // Un ajuste no es un servicio: lo que cuenta es su importe, su motivo y su
+  // fecha. Sus demas campos son la diferencia que guarda la conciliacion.
+  if (Number(record.adjustmentAmount ?? 0) !== 0 || record.adjustsRecordId) {
+    const importe = Number(record.adjustmentAmount ?? 0);
+    return (
+      <div className="min-w-0 space-y-2 rounded-xl border border-brand-gold/40 bg-black/20 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="rounded border border-brand-gold/50 px-2 py-1 text-xs text-brand-gold">Ajuste</span>
+          <span className="text-xs text-zinc-400">{formatDateTime(record.occurredAt)}</span>
+        </div>
+        <p className="break-words text-xs text-zinc-300">{(record.place ?? "").replace(/^Ajuste:\s*/, "") || "Sin motivo registrado"}</p>
+        <Amount label={importe >= 0 ? "A favor de la modelo" : "En contra de la modelo"} value={Math.abs(importe)} />
+      </div>
+    );
+  }
   return (
     <div className="min-w-0 space-y-3 rounded-xl border border-zinc-800 bg-black/20 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -105,7 +120,7 @@ export default function CutComparison({
             <p className="mt-1">Diferencia reportada (oficina menos empleada): {formatCurrency(report.discrepancy.difference)}.</p>
           </>
         ) : <p>Sin diferencias de total reportadas entre registros vinculados.</p>}
-        <p className="mt-2 text-xs text-zinc-400">Los ajustes independientes se muestran por separado. El corte final conserva el cálculo de oficina.</p>
+        <p className="mt-2 text-xs text-zinc-400">Los ajustes se listan con su motivo y su fecha. El corte final conserva el cálculo de oficina.</p>
       </div>
 
       <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 px-4 text-xs font-semibold uppercase tracking-wide text-zinc-400 lg:grid" aria-hidden="true">

@@ -24,12 +24,22 @@ describe('SettlementsService undoDriverSettlement', () => {
     const buscarSettlement = jest.fn().mockResolvedValue(settlement);
     const notificar = jest.fn().mockResolvedValue(1);
 
+    const asientos: unknown[] = [];
     const manager = {
-      getRepository: jest.fn((entidad: { name?: string }) =>
-        entidad?.name === 'Viajes'
-          ? { update: actualizarViajes }
-          : { findOne: buscarSettlement, save: guardar },
-      ),
+      getRepository: jest.fn((entidad: { name?: string }) => {
+        if (entidad?.name === 'Viajes') return { update: actualizarViajes };
+        // El asiento de auditoria: la misma bitacora que el resto del dinero.
+        if (entidad?.name === 'LiquidationAudit') {
+          return {
+            create: (fila: unknown) => fila,
+            save: (fila: unknown) => {
+              asientos.push(fila);
+              return Promise.resolve(fila);
+            },
+          };
+        }
+        return { findOne: buscarSettlement, save: guardar };
+      }),
       query: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -56,7 +66,7 @@ describe('SettlementsService undoDriverSettlement', () => {
       notifications: { notificar },
     });
 
-    return { service, guardar, actualizarViajes, notificar };
+    return { service, guardar, actualizarViajes, notificar, asientos, manager };
   }
 
   const pagada = {
@@ -87,6 +97,30 @@ describe('SettlementsService undoDriverSettlement', () => {
       paidByUserId: null,
     });
     expect(guardar).toHaveBeenCalled();
+  });
+
+  it('asienta el deshacer con su motivo y libera los ajustes manuales', async () => {
+    const { service, asientos, manager } = armar(pagada);
+
+    await service.undoDriverSettlement(
+      'chofer-1',
+      SEMANA,
+      ADMIN,
+      'Faltaba un viaje del sábado',
+    );
+
+    expect(asientos).toEqual([
+      expect.objectContaining({
+        entityType: 'driver_settlement',
+        action: 'reverted',
+        actorUserId: 'user-admin',
+        motivo: 'Faltaba un viaje del sábado',
+      }),
+    ]);
+    const consultas = manager.query.mock.calls.map(([sql]) => String(sql));
+    expect(
+      consultas.some((sql) => sql.includes('UPDATE driver_adjustments')),
+    ).toBe(true);
   });
 
   /*

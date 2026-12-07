@@ -5,6 +5,7 @@ import { formatCurrency } from "@/lib/calculations";
 import { setCompanyPercentageForRecords } from "@/app/admin/liquidations/actions";
 import type { LiquidationReport } from "./types";
 import { toast } from "sonner";
+import ConfirmarConMotivo from "@/components/erp/confirmar-con-motivo";
 
 export default function CorteSimulacion({
   report,
@@ -15,6 +16,7 @@ export default function CorteSimulacion({
 }) {
   const [commissionPercentage, setCommissionPercentage] = useState(40);
   const [isSaving, startTransition] = useTransition();
+  const [pidiendoMotivo, setPidiendoMotivo] = useState(false);
 
   // Initialize from the first office record if available
   useEffect(() => {
@@ -28,7 +30,8 @@ export default function CorteSimulacion({
   const recalculateCut = (cut: LiquidationReport["officeCut"], records: LiquidationReport["officeRecords"]) => {
     let newCompanyCommission = 0;
     records.forEach(r => {
-      if (r.cancelled || r.isFine) return;
+      // Un ajuste no es un servicio: no vende nada que repartir.
+      if (r.cancelled || r.isFine || r.adjustsRecordId || Number(r.adjustmentAmount ?? 0) !== 0) return;
       const serviceTotal = Number(r.serviceTotal || 0);
       const promotion = r.promotion ? 300 : 0;
       newCompanyCommission += Math.round((serviceTotal + promotion) * (commissionPercentage / 100));
@@ -48,14 +51,17 @@ export default function CorteSimulacion({
   const simulatedOfficeCut = recalculateCut(report.officeCut, report.officeRecords);
   const simulatedEmployeeCut = recalculateCut(report.employeeCut, report.employeeRecords);
 
-  const handleSave = () => {
+  const handleSave = (reason: string) => {
     if (!isAdmin) return;
-    if (!confirm(`¿Aplicar y guardar el porcentaje de empresa al ${commissionPercentage}% para los registros de esta semana?`)) return;
 
     startTransition(async () => {
       try {
-        const recordIds = report.officeRecords.map(r => r.id);
-        await setCompanyPercentageForRecords(recordIds, commissionPercentage);
+        // Los ajustes no se editan: se corrigen con otro ajuste.
+        const recordIds = report.officeRecords
+          .filter(r => !r.adjustsRecordId && Number(r.adjustmentAmount ?? 0) === 0)
+          .map(r => r.id);
+        await setCompanyPercentageForRecords(recordIds, commissionPercentage, reason);
+        setPidiendoMotivo(false);
         toast.success("Porcentaje guardado y aplicado a esta semana.");
       } catch (error) {
         toast.error("Error al aplicar porcentaje");
@@ -98,9 +104,20 @@ export default function CorteSimulacion({
           ))}
         </div>
 
-        {isAdmin && (
+        {isAdmin && pidiendoMotivo && (
+          <ConfirmarConMotivo
+            pregunta={`¿Por qué se aplica el ${commissionPercentage}% de empresa a los registros de esta semana?`}
+            etiquetaConfirmar="Aplicar porcentaje"
+            tono="dorado"
+            pendiente={isSaving}
+            onConfirmar={handleSave}
+            onCancelar={() => setPidiendoMotivo(false)}
+          />
+        )}
+
+        {isAdmin && !pidiendoMotivo && (
           <button
-            onClick={handleSave}
+            onClick={() => setPidiendoMotivo(true)}
             disabled={isSaving}
             className="w-full bg-[#d4af37] text-black font-bold px-4 py-2.5 rounded-xl text-xs uppercase tracking-widest hover:bg-[#b08d20] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
