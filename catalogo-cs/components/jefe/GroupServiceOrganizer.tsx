@@ -25,12 +25,15 @@ import {
   sendGroupCatalog,
   sendGroupRequestMessage,
   startGroupService,
+  approveGroupLocation,
   updateGroupRequest,
   useGroupChatLocation as tomarUbicacionDelChat,
   uploadUberScreenshot,
   type GroupTransportUnitInput,
 } from "@/lib/actions/jefe-panel";
 import type { ConversationMessage, Employee, GroupServiceRequest, PedidoGrupalDelChat, Trip } from "@/lib/types";
+import AvisoDeCercania from "@/components/erp/aviso-de-cercania";
+import { advertenciaPorAprobar } from "@/lib/cobro-por-cercania";
 import { formatCurrency } from "@/lib/calculations";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
 import { comprimirCaptura } from "@/lib/comprimir-imagen";
@@ -962,7 +965,7 @@ function GroupRequestChat({ requestId }: { requestId: string }) {
   );
 }
 
-function ActiveGroupEditor({
+export function ActiveGroupEditor({
   request,
   candidates,
   duration,
@@ -986,6 +989,12 @@ function ActiveGroupEditor({
     (item) => !["retirada", "cancelada"].includes(item.status),
   ) ?? [];
   const [newEmployeeId, setNewEmployeeId] = useState("");
+  /*
+   * Un pin junto a un lugar vetado no se inicia de corrido: el jefe confirma la
+   * advertencia, y sin la casilla el boton no avanza. Rechazar es cancelar.
+   */
+  const ubicacionPorAprobar = advertenciaPorAprobar(service);
+  const [apruebaUbicacion, setApruebaUbicacion] = useState(false);
   const [needsTransport, setNeedsTransport] = useState(true);
   const [provider, setProvider] = useState<"chofer" | "uber">("chofer");
   const [charge, setCharge] = useState("");
@@ -1102,22 +1111,70 @@ function ActiveGroupEditor({
       )}
 
       {service.estado === "pendiente" && (
-        <button
-          className="w-full rounded-xl bg-[#C5A55A] px-4 py-4 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-40"
-          disabled={
-            pending ||
-            (service.metodoPago === "transferencia" &&
-              Number(service.pendingBalance) > 0)
-          }
-          onClick={() =>
-            run(
-              () => startGroupService(service.id),
-              "Servicio grupal iniciado",
-            )
-          }
-        >
-          Iniciar servicio grupal
-        </button>
+        <div className="space-y-3">
+          <AvisoDeCercania servicio={service} />
+          {ubicacionPorAprobar && (
+            <>
+              <label className="flex items-start gap-3 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={apruebaUbicacion}
+                  onChange={(event) => setApruebaUbicacion(event.target.checked)}
+                  className="mt-1 h-4 w-4 accent-[#C5A55A]"
+                />
+                <span>
+                  Apruebo esta ubicación. Se cobra la tarifa externa normal por
+                  vehículo, no el cargo del lugar vetado.
+                </span>
+              </label>
+              <p role="status" className="text-xs text-[#E8D5A3]">
+                Ubicación pendiente de aprobación: mientras tanto no se pueden
+                registrar ni aprobar pagos ni comprobantes de este grupo.
+              </p>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  run(
+                    () => approveGroupLocation(service.id),
+                    "Ubicación aprobada",
+                  )
+                }
+                className="w-full rounded-xl border border-[#C5A55A] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#C5A55A] hover:bg-[#C5A55A] hover:text-black disabled:opacity-50"
+              >
+                Aprobar ubicación
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  if (!window.confirm("¿Rechazar este servicio grupal? Se cancelará y se liberará al grupo.")) return;
+                  run(() => cancelGroupService(service.id), "Servicio grupal rechazado");
+                }}
+                className="w-full rounded-xl border border-red-500/50 px-4 py-3 text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-500 hover:text-black disabled:opacity-50"
+              >
+                Rechazar servicio
+              </button>
+            </>
+          )}
+          <button
+            className="w-full rounded-xl bg-[#C5A55A] px-4 py-4 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-40"
+            disabled={
+              pending ||
+              (ubicacionPorAprobar && !apruebaUbicacion) ||
+              (service.metodoPago === "transferencia" &&
+                Number(service.pendingBalance) > 0)
+            }
+            onClick={() =>
+              run(
+                () => startGroupService(service.id, apruebaUbicacion),
+                "Servicio grupal iniciado",
+              )
+            }
+          >
+            Iniciar servicio grupal
+          </button>
+        </div>
       )}
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 sm:p-6">

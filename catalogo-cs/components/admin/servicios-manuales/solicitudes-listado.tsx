@@ -207,6 +207,11 @@ export default function SolicitudesListado({
                   Donde
                 </span>{" "}
                 {solicitud.ubicacion}
+                {solicitud.locationNameSnapshot ? (
+                  <span className="ml-2 rounded-full border border-[#C5A55A]/50 px-2 py-0.5 text-[10px] uppercase tracking-wider text-[#C5A55A]">
+                    Motel de la lista
+                  </span>
+                ) : null}
               </p>
             ) : null}
 

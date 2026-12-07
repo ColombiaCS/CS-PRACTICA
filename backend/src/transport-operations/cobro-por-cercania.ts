@@ -97,6 +97,13 @@ export function camposDeCercania(
   };
 }
 
+/**
+ * Mensaje de 409 cuando se intenta cobrar un grupo cuya ubicacion sigue por
+ * aprobar. Es para el personal: no se reenvia al cliente tal cual.
+ */
+export const UBICACION_POR_APROBAR_BLOQUEA_PAGOS =
+  'La ubicación del servicio está pendiente de aprobación. Apruébala antes de registrar o aprobar pagos y comprobantes.';
+
 /** El servicio esta cerca de un lugar vetado y ningun jefe lo ha aprobado. */
 export function ubicacionVetadaPorAprobar(servicio: {
   cercaDeVetadoId?: string | null;

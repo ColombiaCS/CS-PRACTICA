@@ -89,3 +89,29 @@ it("muestra lo que falta en la foto y exige revisión humana del CEP", async () 
     }),
   );
 });
+
+it("con la ubicacion del grupo por aprobar pausa el cobro y lo explica", () => {
+  render(
+    <ReceiptVerification
+      receipt={{
+        id: "receipt-2",
+        serviceId: "service-2",
+        serviceType: "grupal",
+        status: "APROBADO",
+        paymentConfirmedAt: "2026-10-16T12:00:00.000Z",
+        ubicacionPorAprobar: true,
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByText("Revisar datos"));
+  expect(screen.getByRole("status").textContent).toContain(
+    "Ubicación pendiente de aprobación",
+  );
+  expect(
+    (
+      screen.getByText(
+        "Aplicar pago confirmado al servicio grupal",
+      ) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+});

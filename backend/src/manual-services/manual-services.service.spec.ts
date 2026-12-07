@@ -5,6 +5,15 @@ import {
 } from '@nestjs/common';
 import { ManualServicesService } from './manual-services.service';
 
+const LUNA = {
+  id: 'lugar-luna',
+  name: 'Motel Luna',
+  address: 'Av. Principal 1',
+  latitude: 20.59,
+  longitude: -100.39,
+  transportCharge: 90,
+};
+
 /**
  * El registro de un servicio que ocurrio fuera del sistema.
  *
@@ -128,16 +137,62 @@ describe('ManualServicesService', () => {
       notifications: { notificar: jest.fn().mockResolvedValue(0) },
       liquidationSync,
       transportOperations: {
-        activeLocations: jest
-          .fn()
-          .mockResolvedValue([
-            { name: 'Motel Luna', address: 'Av. Principal 1' },
-          ]),
+        activeLocations: jest.fn().mockResolvedValue([LUNA]),
+        lugarElegible: jest.fn().mockResolvedValue(LUNA),
       },
     });
   });
 
   describe('crear', () => {
+    it('con un lugar de la lista guarda la referencia, el snapshot y su ubicacion', async () => {
+      await service.crear('user-emp', datos({ presetLocationId: LUNA.id }));
+
+      expect(solicitudes.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          presetLocationId: LUNA.id,
+          locationNameSnapshot: 'Motel Luna',
+          locationAddressSnapshot: 'Av. Principal 1',
+          locationLat: 20.59,
+          locationLng: -100.39,
+          ubicacion: 'Motel Luna (Av. Principal 1)',
+        }),
+      );
+    });
+
+    it('el lugar elegido manda sobre el texto libre', async () => {
+      await service.crear(
+        'user-emp',
+        datos({ presetLocationId: LUNA.id, ubicacion: 'Otro sitio' }),
+      );
+
+      expect(solicitudes.create).toHaveBeenCalledWith(
+        expect.objectContaining({ ubicacion: 'Motel Luna (Av. Principal 1)' }),
+      );
+    });
+
+    it('con texto libre no guarda lugar registrado', async () => {
+      await service.crear('user-emp', datos({ ubicacion: ' Hotel Centro ' }));
+
+      expect(solicitudes.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ubicacion: 'Hotel Centro',
+          presetLocationId: null,
+          locationLat: null,
+        }),
+      );
+    });
+
+    it('un lugar vetado o apagado corta la solicitud con el 400 claro', async () => {
+      (service as any).transportOperations.lugarElegible.mockRejectedValue(
+        new BadRequestException('Motel Luna está vetado'),
+      );
+
+      await expect(
+        service.crear('user-emp', datos({ presetLocationId: LUNA.id })),
+      ).rejects.toThrow('vetado');
+      expect(solicitudes.save).not.toHaveBeenCalled();
+    });
+
     it('guarda la solicitud pendiente para el jefe de la empleada', async () => {
       await service.crear('user-emp', datos());
 
@@ -184,6 +239,39 @@ describe('ManualServicesService', () => {
   });
 
   describe('aprobar', () => {
+    it('el servicio nace con el lugar elegido y sus coordenadas, sin cargo de transporte', async () => {
+      solicitudes.findOne.mockResolvedValue({
+        ...solicitudPendiente(),
+        presetLocationId: LUNA.id,
+        locationNameSnapshot: 'Motel Luna',
+        locationAddressSnapshot: 'Av. Principal 1',
+        locationLat: 20.59,
+        locationLng: -100.39,
+      });
+
+      await service.aprobar('sol-1', 'jefe-1');
+
+      expect(servicios.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          presetLocationId: LUNA.id,
+          locationNameSnapshot: 'Motel Luna',
+          locationAddressSnapshot: 'Av. Principal 1',
+          ubicacionClienteLat: 20.59,
+          ubicacionClienteLng: -100.39,
+          customerTransportCharge: 0,
+          totalTransporte: 0,
+        }),
+      );
+    });
+
+    it('sin lugar elegido usa la ultima posicion de la empleada y no anota lugar', async () => {
+      await service.aprobar('sol-1', 'jefe-1');
+
+      const creado = servicios.create.mock.calls[0][0];
+      expect(creado.ubicacionClienteLat).toBe(19.4);
+      expect(creado.presetLocationId == null).toBe(true);
+    });
+
     beforeEach(() => {
       usuarios.findOne.mockResolvedValue({
         id: 'jefe-1',
@@ -381,11 +469,8 @@ describe('ManualServicesService con solicitudes inmediatas', () => {
       notifications: { notificar: jest.fn().mockResolvedValue(0) },
       liquidationSync,
       transportOperations: {
-        activeLocations: jest
-          .fn()
-          .mockResolvedValue([
-            { name: 'Motel Luna', address: 'Av. Principal 1' },
-          ]),
+        activeLocations: jest.fn().mockResolvedValue([LUNA]),
+        lugarElegible: jest.fn().mockResolvedValue(LUNA),
       },
     });
   });
@@ -467,7 +552,14 @@ describe('ManualServicesService con solicitudes inmediatas', () => {
       const opciones = await service.opcionesParaEmpleada('user-emp');
 
       expect(opciones.empleada.precioBaseHora).toBe(1200);
-      expect(opciones.ubicaciones).toEqual(['Motel Luna (Av. Principal 1)']);
+      expect(opciones.lugares).toEqual([
+        {
+          id: 'lugar-luna',
+          name: 'Motel Luna',
+          address: 'Av. Principal 1',
+          transportCharge: 90,
+        },
+      ]);
     });
   });
 });

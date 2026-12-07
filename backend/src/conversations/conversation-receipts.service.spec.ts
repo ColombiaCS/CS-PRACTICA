@@ -355,6 +355,40 @@ describe('ConversationReceiptsService', () => {
         expect(uploadService.uploadEvidence).not.toHaveBeenCalled();
       });
 
+      it('responde 409 sin mencionar el veto si la ubicacion esta por aprobar', async () => {
+        servicioPendiente = {
+          ...servicioPendiente,
+          cercaDeVetadoId: 'lugar-1',
+          cercaDeVetadoAprobadoAt: null,
+        };
+        const intento = crear().subirComprobante(
+          USUARIO,
+          CONVERSACION,
+          ARCHIVO,
+          {},
+        );
+        await expect(intento).rejects.toThrow(ConflictException);
+        await expect(intento).rejects.toThrow(/coordinador/);
+        await expect(intento).rejects.not.toThrow(/vetad/i);
+        expect(uploadService.uploadEvidence).not.toHaveBeenCalled();
+      });
+
+      it('con la ubicacion ya aprobada recibe el comprobante', async () => {
+        servicioPendiente = {
+          ...servicioPendiente,
+          cercaDeVetadoId: 'lugar-1',
+          cercaDeVetadoAprobadoAt: new Date(),
+        };
+        const { creado } = await crear().subirComprobante(
+          USUARIO,
+          CONVERSACION,
+          ARCHIVO,
+          {},
+        );
+        await drenar();
+        expect(creado).toBe(true);
+      });
+
       it('responde 409 si el grupo no se paga por transferencia', async () => {
         servicioPendiente = { ...servicioPendiente, metodoPago: 'mixto' };
         await expect(

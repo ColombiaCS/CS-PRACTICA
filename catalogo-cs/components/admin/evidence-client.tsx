@@ -156,6 +156,7 @@ function EvidenceCard({
               trackingKey: item.trackingKey,
               transferDate: item.transferDate,
               paymentConfirmedAt: item.paymentConfirmedAt,
+              ubicacionPorAprobar: item.ubicacionPorAprobar,
             }}
             onConfirmed={onReviewed}
           />
@@ -169,8 +170,9 @@ function EvidenceCard({
           <>
             <button
               type="button"
-              disabled={pending}
+              disabled={pending || item.ubicacionPorAprobar}
               aria-busy={pending}
+              title={item.ubicacionPorAprobar ? "Ubicación pendiente de aprobación" : undefined}
               onClick={() => void review("aprobado")}
               className="rounded-xl border border-emerald-600 px-4 py-3 text-xs font-bold uppercase tracking-wider text-emerald-500 disabled:opacity-50"
             >

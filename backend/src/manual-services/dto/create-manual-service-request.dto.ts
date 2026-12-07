@@ -71,11 +71,21 @@ export class CreateManualServiceRequestDto {
   @IsNumber()
   readonly montoCobrado: number;
 
-  @ApiPropertyOptional({ description: 'Donde fue' })
+  @ApiPropertyOptional({
+    description:
+      'Donde fue, escrito a mano. Se ignora si se elige un lugar registrado',
+  })
   @IsString()
   @MaxLength(255)
   @IsOptional()
   readonly ubicacion?: string;
+
+  @ApiPropertyOptional({
+    description: 'Lugar registrado activo y no vetado, elegido de la lista',
+  })
+  @IsUUID()
+  @IsOptional()
+  readonly presetLocationId?: string;
 
   @ApiProperty({ description: 'Por que no se registro en su momento' })
   @IsString()

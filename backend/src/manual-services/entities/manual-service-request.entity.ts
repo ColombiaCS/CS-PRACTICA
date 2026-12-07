@@ -108,6 +108,50 @@ export class SolicitudServicioManual {
   @ApiPropertyOptional({ description: 'Donde fue' })
   ubicacion: string | null;
 
+  /**
+   * Lugar registrado elegido de la lista. Es una referencia blanda (pasa a NULL
+   * si el lugar se borra): lo que vale en el expediente es el snapshot.
+   */
+  @Column('uuid', { name: 'preset_location_id', nullable: true })
+  @ApiPropertyOptional({ description: 'Lugar registrado elegido' })
+  presetLocationId: string | null;
+
+  @Column('character varying', {
+    name: 'location_name_snapshot',
+    nullable: true,
+    length: 255,
+  })
+  @ApiPropertyOptional({ description: 'Nombre del lugar al elegirlo' })
+  locationNameSnapshot: string | null;
+
+  @Column('character varying', {
+    name: 'location_address_snapshot',
+    nullable: true,
+    length: 255,
+  })
+  @ApiPropertyOptional({ description: 'Direccion del lugar al elegirlo' })
+  locationAddressSnapshot: string | null;
+
+  @Column('numeric', {
+    name: 'location_lat',
+    precision: 10,
+    scale: 7,
+    nullable: true,
+    transformer: new ColumnNumericTransformer(),
+  })
+  @ApiPropertyOptional({ description: 'Latitud del lugar al elegirlo' })
+  locationLat: number | null;
+
+  @Column('numeric', {
+    name: 'location_lng',
+    precision: 10,
+    scale: 7,
+    nullable: true,
+    transformer: new ColumnNumericTransformer(),
+  })
+  @ApiPropertyOptional({ description: 'Longitud del lugar al elegirlo' })
+  locationLng: number | null;
+
   /** Por que no paso por el sistema. Es lo que el jefe lee para decidir. */
   @Column('text', { name: 'motivo' })
   @ApiProperty({

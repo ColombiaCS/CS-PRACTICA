@@ -36,6 +36,7 @@ import {
   ReserveGroupSelectionDto,
   ReviewReceiptDto,
   UpdateGroupRequestDto,
+  StartGroupServiceDto,
 } from './dto/group-service.dto';
 import { GroupServicesService } from './group-services.service';
 
@@ -202,8 +203,22 @@ export class GroupServicesController {
   }
 
   @Post('services/:serviceId/start')
-  start(@Param('serviceId') serviceId: string, @Req() req: any) {
-    return this.groupServices.start(serviceId, req.user);
+  start(
+    @Param('serviceId') serviceId: string,
+    @Body() dto: StartGroupServiceDto,
+    @Req() req: any,
+  ) {
+    return this.groupServices.start(
+      serviceId,
+      req.user,
+      dto.confirmarUbicacionVetada === true,
+    );
+  }
+
+  @Post('services/:serviceId/aprobar-ubicacion')
+  @HttpCode(HttpStatus.OK)
+  aprobarUbicacion(@Param('serviceId') serviceId: string, @Req() req: any) {
+    return this.groupServices.aprobarUbicacion(serviceId, req.user);
   }
 
   @Post('services/:serviceId/cancel')

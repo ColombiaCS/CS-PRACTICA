@@ -15,6 +15,7 @@ import { toast } from "sonner";
 
 import { pedirConSesion } from "@/lib/client-fetch";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
+import SelectorDeLugar, { type LugarElegible } from "@/components/empleada/selector-de-lugar";
 import { desdeHoraDelNegocio, paraInputDeFechaHora } from "@/lib/locale";
 
 /**
@@ -36,7 +37,7 @@ type Tipo = "inmediato" | "pasado";
 
 type Opciones = {
   empleada: { id: string; nombreArtistico: string; precioBaseHora: number };
-  ubicaciones: string[];
+  lugares: LugarElegible[];
 };
 
 const METODOS = [
@@ -89,6 +90,8 @@ export default function SolicitarServicio() {
   const [montoTocado, setMontoTocado] = useState(false);
   const [cliente, setCliente] = useState("");
   const [ubicacion, setUbicacion] = useState("");
+  // Un lugar de la lista y el texto libre son excluyentes: elegir uno limpia el otro.
+  const [lugarId, setLugarId] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   // Aviso junto al campo: el toast dura poco y a 500 px quedaba bajo el dialogo,
   // y con el formulario sin enviar nada nadie sabia que faltaba el motivo (MAN-03).
@@ -182,7 +185,8 @@ export default function SolicitarServicio() {
           metodoPago: metodo,
           montoCobrado: montoNumero,
           clienteNombreLibre: cliente.trim() || undefined,
-          ubicacion: ubicacion.trim() || undefined,
+          presetLocationId: lugarId ?? undefined,
+          ubicacion: lugarId ? undefined : ubicacion.trim() || undefined,
           motivo: motivo.trim(),
         }),
       });
@@ -203,6 +207,7 @@ export default function SolicitarServicio() {
       setMotivo("");
       setCliente("");
       setUbicacion("");
+      setLugarId(null);
       setMontoTocado(false);
       cerrar();
     } catch (error) {
@@ -215,7 +220,7 @@ export default function SolicitarServicio() {
     } finally {
       setEnviando(false);
     }
-  }, [tipo, cuando, duracion, metodo, monto, cliente, ubicacion, motivo, cerrar]);
+  }, [tipo, cuando, duracion, metodo, monto, cliente, ubicacion, lugarId, motivo, cerrar]);
 
   if (!abierto) {
     return (
@@ -385,20 +390,34 @@ export default function SolicitarServicio() {
             />
           </Campo>
 
-          <Campo etiqueta="¿Dónde?" opcional>
+          {(opciones?.lugares.length ?? 0) > 0 && (
+            <Campo etiqueta="Motel de la lista" opcional>
+              <SelectorDeLugar
+                lugares={opciones?.lugares ?? []}
+                valor={lugarId}
+                onChange={(id) => {
+                  setLugarId(id);
+                  if (id) setUbicacion("");
+                }}
+              />
+            </Campo>
+          )}
+
+          <Campo
+            etiqueta={lugarId ? "Otra ubicación" : "¿Dónde?"}
+            ayuda="Solo si el sitio no está en la lista de moteles."
+            opcional
+          >
             <input
               type="text"
-              list="lugares-habituales"
               value={ubicacion}
-              onChange={(evento) => setUbicacion(evento.target.value)}
-              placeholder="Motel, hotel o domicilio"
+              onChange={(evento) => {
+                setUbicacion(evento.target.value);
+                if (evento.target.value) setLugarId(null);
+              }}
+              placeholder="Hotel, domicilio u otro motel"
               className="w-full rounded-xl border border-white/10 bg-black px-3.5 py-3 text-sm text-gray-100 outline-none placeholder:text-gray-600 focus:border-[#C5A55A]"
             />
-            <datalist id="lugares-habituales">
-              {(opciones?.ubicaciones ?? []).map((lugar) => (
-                <option key={lugar} value={lugar} />
-              ))}
-            </datalist>
           </Campo>
 
           <Campo etiqueta="¿Cómo se llama el cliente?" opcional>

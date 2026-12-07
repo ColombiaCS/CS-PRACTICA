@@ -26,6 +26,7 @@ import { Clientes } from '../clients/entities/client.entity';
 import { describeError } from '../common/errors/error-message';
 import { roundMoney } from '../common/money';
 import { Empleadas } from '../employees/entities/employee.entity';
+import { ubicacionVetadaPorAprobar } from '../transport-operations/cobro-por-cercania';
 import { RealtimeEventsService } from '../realtime/realtime.service';
 import { AuthorizedBankAccounts } from '../services/entities/authorized-bank-account.entity';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
@@ -518,10 +519,24 @@ export class ConversationReceiptsService {
             metodoPago: true,
             comprobantePendiente: true,
             pendingBalance: true,
+            cercaDeVetadoId: true,
+            cercaDeVetadoAprobadoAt: true,
           },
         })
       : null;
     const servicio = leido && servicioEsperaComprobante(leido) ? leido : null;
+
+    // Con la ubicacion por aprobar no se recibe ningun comprobante: el cliente
+    // no debe pagar algo que el equipo aun puede rechazar. El texto no dice por
+    // que, igual que la cotizacion.
+    if (
+      servicio?.serviceType === 'grupal' &&
+      ubicacionVetadaPorAprobar(servicio)
+    ) {
+      throw new ConflictException(
+        'Un coordinador debe confirmar la ubicación antes de recibir tu comprobante; te avisaremos en cuanto esté listo',
+      );
+    }
 
     // El grupal se cobra por su saldo, que ya fijo el jefe al confirmar la
     // cotizacion; el borrador de la IA no interviene. Mismo monto esperado y

@@ -38,6 +38,18 @@ const ANTICIPACION_MAXIMA_MS = ANTICIPACION_MAXIMA_DIAS * 24 * 60 * 60 * 1000;
  */
 const MARGEN_PASADO_INMEDIATO_MS = 30 * 60 * 1000;
 
+/** Un lugar registrado tal como lo ofrece el selector del formulario. */
+export interface LugarParaElegir {
+  id: string;
+  name: string;
+  address: string | null;
+  /** Informativo: el monto del manual lo declara la empleada, no se le suma. */
+  transportCharge: number;
+}
+
+const etiquetaDeLugar = (lugar: { name: string; address?: string | null }) =>
+  lugar.address ? `${lugar.name} (${lugar.address})` : lugar.name;
+
 @Injectable()
 export class ManualServicesService {
   private readonly logger = new Logger(ManualServicesService.name);
@@ -158,6 +170,12 @@ export class ManualServicesService {
       if (!cliente) throw new NotFoundException('Cliente no encontrado');
     }
 
+    // Un lugar de la lista se valida aqui, no en el cliente: un veto reciente
+    // tiene que cortar la solicitud aunque el formulario lo siga mostrando.
+    const lugar = dto.presetLocationId
+      ? await this.transportOperations.lugarElegible(dto.presetLocationId)
+      : null;
+
     const jefe = await this.jefeQueAutoriza(empleada);
     const solicitud = await this.solicitudes.save(
       this.solicitudes.create({
@@ -172,7 +190,16 @@ export class ManualServicesService {
         duracionHoras: dto.duracionHoras,
         metodoPago: dto.metodoPago,
         montoCobrado: roundMoney(dto.montoCobrado),
-        ubicacion: dto.ubicacion?.trim() || null,
+        // Con un lugar elegido la ubicacion de texto es su nombre y direccion,
+        // para que todo lo que ya lee `ubicacion` siga mostrando algo util.
+        ubicacion: lugar
+          ? etiquetaDeLugar(lugar)
+          : dto.ubicacion?.trim() || null,
+        presetLocationId: lugar?.id ?? null,
+        locationNameSnapshot: lugar?.name ?? null,
+        locationAddressSnapshot: lugar?.address ?? null,
+        locationLat: lugar ? Number(lugar.latitude) : null,
+        locationLng: lugar ? Number(lugar.longitude) : null,
         motivo: dto.motivo.trim(),
         estado: 'pendiente',
       }),
@@ -196,7 +223,7 @@ export class ManualServicesService {
    */
   async opcionesParaEmpleada(empleadaUserId: string): Promise<{
     empleada: { id: string; nombreArtistico: string; precioBaseHora: number };
-    ubicaciones: string[];
+    lugares: LugarParaElegir[];
   }> {
     const empleada = await this.empleadas.findOne({
       where: { usuarioId: empleadaUserId },
@@ -204,7 +231,8 @@ export class ManualServicesService {
     if (!empleada) {
       throw new ForbiddenException('No se encontró tu perfil de empleada');
     }
-    const ubicaciones = await this.transportOperations
+    // `activeLocations` ya deja fuera los lugares vetados.
+    const lugares = await this.transportOperations
       .activeLocations()
       .catch(() => []);
     return {
@@ -213,9 +241,12 @@ export class ManualServicesService {
         nombreArtistico: empleada.nombreArtistico,
         precioBaseHora: Number(empleada.precioBaseHora),
       },
-      ubicaciones: ubicaciones.map((lugar) =>
-        lugar.address ? `${lugar.name} (${lugar.address})` : lugar.name,
-      ),
+      lugares: lugares.map((lugar) => ({
+        id: lugar.id,
+        name: lugar.name,
+        address: lugar.address ?? null,
+        transportCharge: Number(lugar.transportCharge ?? 0),
+      })),
     };
   }
 
@@ -286,6 +317,12 @@ export class ManualServicesService {
     this.assertPuedeResolver(solicitud, actor);
     if (solicitud.estado !== 'pendiente') {
       throw new ConflictException('Esta solicitud ya fue resuelta');
+    }
+
+    // El que aun no se hace puede toparse con un veto puesto despues de pedirlo:
+    // se corta antes de resolver, para que el jefe lo rechace con motivo.
+    if (solicitud.tipo === 'inmediato' && solicitud.presetLocationId) {
+      await this.transportOperations.lugarElegible(solicitud.presetLocationId);
     }
 
     const ganada = await this.solicitudes
@@ -438,8 +475,8 @@ export class ManualServicesService {
      * real y trazable; poner ceros habria pintado el servicio en el Golfo de
      * Guinea en cualquier mapa que lo lea.
      */
-    const lat = Number(empleada.ubicacionLat ?? 0);
-    const lng = Number(empleada.ubicacionLng ?? 0);
+    const lat = Number(solicitud.locationLat ?? empleada.ubicacionLat ?? 0);
+    const lng = Number(solicitud.locationLng ?? empleada.ubicacionLng ?? 0);
 
     const servicio = await this.servicios.save(
       this.servicios.create({
@@ -455,6 +492,12 @@ export class ManualServicesService {
         ),
         ubicacionClienteLat: lat,
         ubicacionClienteLng: lng,
+        // Solo la referencia y el snapshot del lugar elegido: el cargo de
+        // transporte sigue en 0 porque el monto lo declara la empleada y
+        // sumarle el del lugar lo contaria dos veces.
+        presetLocationId: solicitud.presetLocationId,
+        locationNameSnapshot: solicitud.locationNameSnapshot,
+        locationAddressSnapshot: solicitud.locationAddressSnapshot,
         customerTransportCharge: 0,
         totalTransporte: 0,
         iaActiva: false,

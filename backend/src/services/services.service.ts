@@ -80,6 +80,7 @@ import { APP_TIME_ZONE, APP_LOCALE } from '../common/locale';
 import { kilometrosEntre } from '../common/geo';
 import {
   camposDeCercania,
+  UBICACION_POR_APROBAR_BLOQUEA_PAGOS,
   ubicacionVetadaPorAprobar,
 } from '../transport-operations/cobro-por-cercania';
 import { TransportOperationsService } from '../transport-operations/transport-operations.service';
@@ -171,6 +172,8 @@ export type EvidenceItem = {
   transferDate?: string | null;
   paymentConfirmedAt?: string | null;
   serviceType?: 'individual' | 'grupal' | null;
+  /** Grupal con la ubicacion sin aprobar: no admite revisar ni cobrar. */
+  ubicacionPorAprobar?: boolean;
 };
 
 /**
@@ -1138,6 +1141,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           transferDate: receipt.fechaTransferencia ?? null,
           paymentConfirmedAt: receipt.pagoConfirmadoAt?.toISOString() ?? null,
           serviceType: receipt.servicio?.serviceType ?? null,
+          ubicacionPorAprobar:
+            receipt.servicio?.serviceType === 'grupal' &&
+            ubicacionVetadaPorAprobar(receipt.servicio),
           observations: receipt.observaciones ?? null,
         })),
       );
@@ -1516,6 +1522,12 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
                 'El servicio no admite confirmación de pago',
               );
             this.assertActorCanManageService(service, actor);
+            // Confirmar el CEP de un grupo es el paso previo a cobrarlo.
+            if (
+              service.serviceType === 'grupal' &&
+              ubicacionVetadaPorAprobar(service)
+            )
+              throw new ConflictException(UBICACION_POR_APROBAR_BLOQUEA_PAGOS);
             if (
               service.metodoPago !== 'transferencia' &&
               service.metodoPago !== 'mixto'

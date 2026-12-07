@@ -606,9 +606,24 @@ export async function cancelGroupService(serviceId: string) {
   );
 }
 
-export async function startGroupService(serviceId: string) {
+export async function startGroupService(
+  serviceId: string,
+  confirmarUbicacionVetada = false,
+) {
   return groupMutation<Service>(
     `/group-services/services/${serviceId}/start`,
+    "POST",
+    confirmarUbicacionVetada ? { confirmarUbicacionVetada: true } : undefined,
+  );
+}
+
+/**
+ * Aprueba la ubicacion junto a un vetado sin iniciar el grupo: es lo que
+ * habilita cobrarlo cuando todavia tiene saldo pendiente.
+ */
+export async function approveGroupLocation(serviceId: string) {
+  return groupMutation<Service>(
+    `/group-services/services/${serviceId}/aprobar-ubicacion`,
     "POST",
   );
 }

@@ -349,6 +349,8 @@ export type EvidenceItem = {
   transferDate?: string | null;
   paymentConfirmedAt?: string | null;
   serviceType?: "individual" | "grupal" | null;
+  /** Grupal con la ubicacion sin aprobar: no admite revisar ni cobrar. */
+  ubicacionPorAprobar?: boolean;
   observations?: string | null;
 };
 
@@ -1189,6 +1191,10 @@ export interface SolicitudServicioManual {
   metodoPago: "efectivo" | "tarjeta" | "transferencia" | "mixto";
   montoCobrado: number;
   ubicacion: string | null;
+  /** Lugar registrado elegido de la lista; null si la ubicacion fue texto libre. */
+  presetLocationId?: string | null;
+  locationNameSnapshot?: string | null;
+  locationAddressSnapshot?: string | null;
   motivo: string;
   estado: "pendiente" | "aprobada" | "rechazada";
   servicioId: string | null;

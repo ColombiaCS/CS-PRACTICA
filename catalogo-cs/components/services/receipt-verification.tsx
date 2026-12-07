@@ -24,6 +24,8 @@ export type ReceiptVerificationInfo = {
   trackingKey?: string | null;
   transferDate?: string | null;
   paymentConfirmedAt?: string | null;
+  /** Grupal con la ubicacion sin aprobar: el cobro queda en pausa. */
+  ubicacionPorAprobar?: boolean;
 };
 
 const BANXICO_CEP_URL = "https://www.banxico.org.mx/cep/";
@@ -58,6 +60,9 @@ export default function ReceiptVerification({
   const [amount, setAmount] = useState(
     receipt.amount == null ? "" : String(receipt.amount),
   );
+  const cobroEnPausa = Boolean(
+    receipt.ubicacionPorAprobar && receipt.serviceType === "grupal",
+  );
   const selectedAccount = accounts.find((account) => account.id === accountId);
   const selectedAccountNumber = selectedAccount?.clabe || selectedAccount?.cuenta;
 
@@ -86,7 +91,7 @@ export default function ReceiptVerification({
   }
 
   function confirm() {
-    if (!attested) return;
+    if (!attested || cobroEnPausa) return;
     const parsedAmount = Number(amount);
     if (
       !trackingKey.trim() ||
@@ -208,6 +213,11 @@ export default function ReceiptVerification({
             consúltalo al cliente y escríbelo tras revisar el CEP oficial.
           </p>
 
+          {cobroEnPausa && (
+            <p role="status" className="rounded-lg border border-[#8B7635] p-3 text-xs text-[#E8D5A3]">
+              Ubicación pendiente de aprobación: el jefe o un administrador debe aprobarla desde el servicio grupal antes de confirmar o aplicar pagos.
+            </p>
+          )}
           {!confirmedAt && receipt.serviceId && (
             <div className="space-y-3 border-t border-zinc-800 pt-3">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -256,7 +266,7 @@ export default function ReceiptVerification({
               <button
                 type="button"
                 onClick={confirm}
-                disabled={pending || !attested}
+                disabled={pending || !attested || cobroEnPausa}
                 className="rounded-lg bg-[#C5A55A] px-4 py-2.5 text-xs font-bold text-black disabled:opacity-50"
               >
                 {pending ? "Guardando..." : "Registrar confirmación manual del CEP"}
@@ -267,7 +277,7 @@ export default function ReceiptVerification({
             <button
               type="button"
               onClick={applyGroupPayment}
-              disabled={pending}
+              disabled={pending || cobroEnPausa}
               className="rounded-lg bg-[#C5A55A] px-4 py-2.5 text-xs font-bold text-black disabled:opacity-50"
             >
               Aplicar pago confirmado al servicio grupal

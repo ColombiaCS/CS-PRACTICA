@@ -109,6 +109,16 @@ export class ConfirmGroupQuoteDto {
   transportUnits: TransportUnitDto[];
 }
 
+export class StartGroupServiceDto {
+  /**
+   * El jefe confirma la advertencia de un pin junto a un lugar vetado. Sin ella,
+   * iniciar ese grupo responde 409.
+   */
+  @IsOptional()
+  @IsBoolean()
+  confirmarUbicacionVetada?: boolean;
+}
+
 export class ConfigureGroupTransportDto {
   @IsArray()
   @ArrayMinSize(1)

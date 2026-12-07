@@ -33,6 +33,7 @@ import { RealtimeEventsService } from '../realtime/realtime.service';
 import { textoWebSeguro } from '../services/aviso-al-cliente-web';
 import { AuthorizedBankAccounts } from '../services/entities/authorized-bank-account.entity';
 import type { Servicios } from '../services/entities/service.entity';
+import { ubicacionVetadaPorAprobar } from '../transport-operations/cobro-por-cercania';
 import type { Usuarios } from '../users/entities/user.entity';
 import type { GroupServiceRequest } from './entities/group-service-request.entity';
 
@@ -127,12 +128,13 @@ export type ServicioCotizable = Pick<
   | 'totalPaid'
   | 'pendingBalance'
   | 'customerTransportCharge'
-> & {
-  participantes?: Array<{
-    status: string;
-    employee?: { nombreArtistico?: string | null } | null;
-  }>;
-};
+> &
+  Partial<Pick<Servicios, 'cercaDeVetadoId' | 'cercaDeVetadoAprobadoAt'>> & {
+    participantes?: Array<{
+      status: string;
+      employee?: { nombreArtistico?: string | null } | null;
+    }>;
+  };
 
 /**
  * La cotizacion como la lee el cliente. Pura para poder probarla sin base: el
@@ -165,6 +167,12 @@ export function textoDeCotizacion(
   }
   lineas.push(`Total: ${dinero(total)}`);
   if (pagado > 0) lineas.push(`Pagado: ${dinero(pagado)}`);
+  // Sin decir el motivo: el cliente solo sabe que una persona lo revisa.
+  if (ubicacionVetadaPorAprobar(servicio)) {
+    lineas.push(
+      'Un coordinador debe confirmar la ubicación antes de agendar el servicio.',
+    );
+  }
   lineas.push(
     `Forma de pago: ${NOMBRES_DE_PAGO[servicio.metodoPago] ?? servicio.metodoPago}`,
   );

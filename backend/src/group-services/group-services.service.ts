@@ -31,6 +31,8 @@ import { Servicios } from '../services/entities/service.entity';
 import {
   camposDeCercania,
   seleccionarPorCercania,
+  UBICACION_POR_APROBAR_BLOQUEA_PAGOS,
+  ubicacionVetadaPorAprobar,
 } from '../transport-operations/cobro-por-cercania';
 import { TransportSetting } from '../transport-operations/entities/transport-setting.entity';
 import { PresetServiceLocation } from '../transport-operations/entities/preset-service-location.entity';
@@ -695,8 +697,8 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async confirmQuote(id: string, dto: ConfirmGroupQuoteDto, actor: Actor) {
-    const { serviceId, conversationId } = await this.dataSource.transaction(
-      async (manager) => {
+    const { serviceId, conversationId, ubicacionVetada, jefeId } =
+      await this.dataSource.transaction(async (manager) => {
         const request = await manager.findOne(GroupServiceRequest, {
           where: { id },
           lock: { mode: 'pessimistic_write' },
@@ -755,9 +757,9 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         }
         /*
          * Un pin que cae en el radio de un lugar registrado se cobra como ese
-         * lugar. Si cae junto a uno vetado la aprobacion de un jefe vive en el
-         * flujo de un servicio individual; el grupal no tiene ese paso, asi que
-         * se corta aqui con un mensaje claro en vez de cobrar a ciegas.
+         * lugar. Si cae junto a uno vetado no se rechaza: el grupo se arma, el
+         * servicio queda pendiente con la advertencia y `start` exige que el
+         * jefe la apruebe expresamente (igual que `aceptar` en un individual).
          */
         const cercania = presetLocation
           ? null
@@ -767,11 +769,6 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
                 Number(request.locationLng),
               ]),
             );
-        if (cercania?.cercaDeVetado) {
-          throw new BadRequestException(
-            'La ubicación debe confirmarla un coordinador antes de armar el grupo.',
-          );
-        }
         const cobradoComo = cercania?.lugar ?? null;
         // Un lugar de la lista cobra su propio cargo (0 si es de los locales).
         const fee = presetLocation
@@ -806,7 +803,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
               presetLocation?.address ?? request.locationReference ?? null,
             ...camposDeCercania({
               lugar: cobradoComo,
-              cercaDeVetado: null,
+              cercaDeVetado: cercania?.cercaDeVetado ?? null,
             }),
             precioBaseHoraPactado: Number(responsible.hourlyRateSnapshot),
             totalBase: 0,
@@ -912,13 +909,17 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         return {
           serviceId: service.id,
           conversationId: request.conversationId,
+          ubicacionVetada: cercania?.cercaDeVetado?.name ?? null,
+          jefeId: request.bossId,
         };
-      },
-    );
+      });
     this.realtime.emitToBoss(actor.id, {
       type: 'group_quote_confirmed',
       data: { requestId: id, serviceId },
     });
+    if (ubicacionVetada) {
+      await this.avisarUbicacionVetada(serviceId, jefeId, ubicacionVetada);
+    }
     const result = await this.findService(serviceId, actor);
     // En la web la cotizacion entera, saldo y cuentas incluidos: es lo
     // primero que el cliente sabe del grupo que se le armo.
@@ -933,6 +934,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   ) {
     await this.dataSource.transaction(async (manager) => {
       const service = await this.lockGroupService(manager, serviceId, actor);
+      this.exigirUbicacionAprobada(service);
       if (service.metodoPago === 'transferencia' && !dto.receiptValidationId) {
         throw new ConflictException(
           'La transferencia requiere un CEP confirmado',
@@ -1140,7 +1142,9 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           'Este comprobante no está asociado a un servicio grupal',
         );
       serviceId = validation.servicioId;
-      await this.lockGroupService(manager, serviceId, actor);
+      const service = await this.lockGroupService(manager, serviceId, actor);
+      // Rechazar un comprobante siempre se puede; aprobarlo acredita dinero.
+      if (decision === 'aprobado') this.exigirUbicacionAprobada(service);
       validation.revisadoPorUserId = actor.id;
       validation.revisadoAt = new Date();
       validation.estado = decision === 'aprobado' ? 'APROBADO' : 'RECHAZADO';
@@ -1182,11 +1186,88 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
-  async start(serviceId: string, actor: Actor) {
+  /**
+   * Aprueba la ubicacion junto a un vetado sin arrancar el grupo. Es aparte de
+   * `start` porque un grupo por transferencia no puede iniciar con saldo
+   * pendiente y, mientras la ubicacion esta por aprobar, tampoco puede cobrarse:
+   * sin este paso quedaria atrapado. Rechazar sigue siendo `cancelService`.
+   */
+  async aprobarUbicacion(serviceId: string, actor: Actor) {
     await this.dataSource.transaction(async (manager) => {
       const service = await this.lockGroupService(manager, serviceId, actor);
       if (service.estado !== 'pendiente')
         throw new ConflictException('El servicio ya no está pendiente');
+      if (!ubicacionVetadaPorAprobar(service))
+        throw new ConflictException(
+          'La ubicación de este servicio no tiene nada por aprobar',
+        );
+      service.cercaDeVetadoAprobadoAt = new Date();
+      service.cercaDeVetadoAprobadoPor = actor.id;
+      await this.guardarServicio(manager, service);
+      await manager.save(
+        ServiceGroupAudit,
+        manager.create(ServiceGroupAudit, {
+          serviceId,
+          requestId: null,
+          actorUserId: actor.id,
+          action: 'ubicacion_aprobada',
+          before: { cercaDeVetadoId: service.cercaDeVetadoId },
+          after: { aprobadoPor: actor.id },
+          reason: null,
+        }),
+      );
+      this.logger.warn(
+        `Ubicación del servicio grupal ${serviceId} junto a ${service.cercaDeVetadoNombre} (vetado) aprobada por ${actor.id}.`,
+      );
+    });
+    const result = await this.findService(serviceId, actor);
+    try {
+      this.realtime.emitToBoss(result.jefeId, {
+        type: 'group_location_approved',
+        data: { serviceId },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo avisar la aprobacion de la ubicacion de ${serviceId}: ${String(error)}`,
+      );
+    }
+    return result;
+  }
+
+  /** Mientras la ubicacion este por aprobar no se acredita ningun pago. */
+  private exigirUbicacionAprobada(service: Servicios) {
+    if (ubicacionVetadaPorAprobar(service)) {
+      throw new ConflictException(UBICACION_POR_APROBAR_BLOQUEA_PAGOS);
+    }
+  }
+
+  async start(
+    serviceId: string,
+    actor: Actor,
+    confirmarUbicacionVetada = false,
+  ) {
+    await this.dataSource.transaction(async (manager) => {
+      const service = await this.lockGroupService(manager, serviceId, actor);
+      if (service.estado !== 'pendiente')
+        throw new ConflictException('El servicio ya no está pendiente');
+      /*
+       * Arrancar un grupo es aceptarlo: si el pin cayo junto a un lugar vetado
+       * el jefe tiene que haber confirmado la advertencia. Aprobar no toca el
+       * cargo (ya lleva la tarifa externa por vehiculo); rechazar es cancelar.
+       */
+      if (ubicacionVetadaPorAprobar(service)) {
+        if (!confirmarUbicacionVetada) {
+          throw new ConflictException(
+            `La ubicación está cerca de un lugar vetado (${service.cercaDeVetadoNombre}, a ${service.cercaDeVetadoDistanciaM} m). ` +
+              'Confirma la advertencia para iniciar el servicio o cancélalo.',
+          );
+        }
+        service.cercaDeVetadoAprobadoAt = new Date();
+        service.cercaDeVetadoAprobadoPor = actor.id;
+        this.logger.warn(
+          `Ubicación del servicio grupal ${serviceId} junto a ${service.cercaDeVetadoNombre} (vetado) aprobada por ${actor.id}.`,
+        );
+      }
       if (
         service.metodoPago === 'transferencia' &&
         Number(service.pendingBalance) > 0.009
@@ -1260,6 +1341,37 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       await this.avisarInicioALaParticipante(serviceId, participant);
     }
     return result;
+  }
+
+  /**
+   * Aviso al jefe de un grupo que no puede arrancar sin su aprobacion. En su
+   * propio try/catch: el grupo ya esta armado y un aviso fallido no lo deshace.
+   */
+  private async avisarUbicacionVetada(
+    serviceId: string,
+    jefeId: string,
+    lugar: string,
+  ) {
+    this.realtime.emitToBoss(jefeId, {
+      type: 'group_location_needs_approval',
+      data: { serviceId, lugar },
+    });
+    try {
+      await this.notifications.notificar(jefeId, {
+        titulo: 'Grupo con ubicación por aprobar',
+        cuerpo: 'La ubicación requiere tu aprobación antes de iniciar.',
+        url: '/jefe?tab=grupos',
+        tag: `grupo-ubicacion-${serviceId}`,
+        requireInteraction: true,
+        relatedEntityId: serviceId,
+        dedupeKey: `group_location_approval:${serviceId}`,
+      });
+    } catch (err) {
+      this.logger.error(
+        'Error enviando el aviso push de la ubicación por aprobar:',
+        err,
+      );
+    }
   }
 
   async addParticipant(
