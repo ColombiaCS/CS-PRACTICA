@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cinzel, Montserrat } from "next/font/google";
+import localFont from "next/font/local";
 import { ProveedorMovimiento } from "@/components/chat/animaciones";
 import PwaProvider from "@/components/pwa/PwaProvider";
 import "./globals.css";
@@ -26,18 +26,24 @@ export const viewport: Viewport = {
   themeColor: "#000000",
 };
 
-// Autoalojadas por next/font: sin peticion a fonts.googleapis.com, con
-// preload y metricas de fallback ajustadas para no provocar CLS.
-const cinzel = Cinzel({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+/*
+ * Las fuentes viven en el repositorio (`app/fonts`, variables, subconjunto
+ * latino) y no se descargan de Google. Con `next/font/google` el build de la
+ * imagen de Docker pedia las fuentes a fonts.googleapis.com, y desde el servidor
+ * esa peticion fallaba ("Cannot read properties of null") y tumbaba el
+ * despliegue entero. Mismas familias y mismos pesos que antes; licencia SIL OFL
+ * en cada `LICENSE-*.txt`.
+ */
+const cinzel = localFont({
+  src: "./fonts/cinzel-latin-wght-normal.woff2",
+  weight: "400 700",
   display: "swap",
   variable: "--font-cinzel",
 });
 
-const montserrat = Montserrat({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+const montserrat = localFont({
+  src: "./fonts/montserrat-latin-wght-normal.woff2",
+  weight: "300 700",
   display: "swap",
   variable: "--font-montserrat",
 });
