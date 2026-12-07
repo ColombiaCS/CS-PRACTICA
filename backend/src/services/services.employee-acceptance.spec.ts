@@ -115,6 +115,80 @@ describe('flujo de aceptación de la empleada', () => {
     );
   });
 
+  describe('ubicacion cerca de un lugar vetado', () => {
+    const vetado = (extra: Record<string, unknown> = {}) =>
+      pendingService({
+        cercaDeVetadoId: 'loc-v',
+        cercaDeVetadoNombre: 'Motel Vetado',
+        cercaDeVetadoDistanciaM: 60,
+        cercaDeVetadoAprobadoAt: null,
+        ...extra,
+      });
+
+    it('no deja aceptar sin confirmar la advertencia y dice cual es', async () => {
+      const { service, transitionMany } = setup(vetado());
+
+      await expect(
+        service.ofrecerAEmpleada('service-1', 'boss-1', 'chofer'),
+      ).rejects.toThrow(/Motel Vetado, a 60 m/);
+      expect(transitionMany).not.toHaveBeenCalled();
+    });
+
+    it('con la advertencia confirmada la aprueba y deja constancia de quien', async () => {
+      const { service, transitionMany } = setup(vetado());
+
+      await service.ofrecerAEmpleada(
+        'service-1',
+        'boss-1',
+        'chofer',
+        undefined,
+        undefined,
+        false,
+        true,
+      );
+
+      expect(transitionMany).toHaveBeenCalledWith(
+        'service-1',
+        expect.any(Array),
+        expect.anything(),
+        expect.objectContaining({
+          patch: expect.objectContaining({
+            cercaDeVetadoAprobadoAt: new Date('2026-10-05T12:00:00.000Z'),
+            cercaDeVetadoAprobadoPor: 'boss-1',
+          }),
+        }),
+      );
+    });
+
+    it('un servicio con la advertencia ya aprobada no la pide otra vez', async () => {
+      const { service, transitionMany } = setup(
+        vetado({ cercaDeVetadoAprobadoAt: new Date('2026-10-05T11:00:00Z') }),
+      );
+
+      await service.ofrecerAEmpleada('service-1', 'boss-1', 'chofer');
+
+      expect(transitionMany).toHaveBeenCalledTimes(1);
+      expect(transitionMany.mock.calls[0][3].patch).not.toHaveProperty(
+        'cercaDeVetadoAprobadoAt',
+      );
+    });
+
+    it('aceptar directo tambien exige la advertencia confirmada', async () => {
+      const { service, repository } = setup(vetado());
+      Object.assign(repository, {
+        manager: {
+          getRepository: () => ({
+            findOne: jest.fn().mockResolvedValue({ id: 'boss-1', rol: 'jefe' }),
+          }),
+        },
+      });
+
+      await expect(
+        service.aceptar('service-1', 'boss-1', 'chofer'),
+      ).rejects.toThrow(/lugar vetado/);
+    });
+  });
+
   it('es idempotente mientras ya espera respuesta', async () => {
     const row = pendingService({
       operationalState: 'esperando_aceptacion_empleada',

@@ -7,6 +7,10 @@ import { IsNull, Repository } from 'typeorm';
 import type { Empleadas } from '../employees/entities/employee.entity';
 import type { Servicios } from '../services/entities/service.entity';
 import type { ServicesService } from '../services/services.service';
+import {
+  camposDeCercania,
+  type LugarCercano,
+} from '../transport-operations/cobro-por-cercania';
 import { CustomerBookingSession } from './entities/customer-booking-session.entity';
 
 /**
@@ -105,6 +109,45 @@ export function exigirBorradorCompleto(draft: CustomerBookingSession): void {
 }
 
 /**
+ * El cargo de transporte y la constancia de cercania que dejo la conversacion.
+ *
+ * Viven en `metadata` porque el borrador no tiene columnas propias para ellos.
+ * Si el pin cayo junto a un lugar vetado, aceptar el borrador ya es la
+ * aprobacion del jefe (el servicio de staff exige confirmarla), asi que el
+ * servicio nace con ella registrada. El cargo no cambia: es la tarifa externa
+ * que la conversacion ya cotizo.
+ */
+function datosDeTransporteDelBorrador(
+  draft: CustomerBookingSession,
+  opciones: OpcionesDeAceptacion,
+): Partial<Servicios> {
+  const meta = draft.metadata ?? {};
+  const cargo = Number(meta['customerTransportCharge']);
+  const lugar = leerLugar(meta['cobradoComo']);
+  const vetado = leerLugar(meta['cercaDeVetado']);
+  return {
+    ...(Number.isFinite(cargo) ? { customerTransportCharge: cargo } : {}),
+    ...camposDeCercania({ lugar, cercaDeVetado: vetado }),
+    ...(vetado
+      ? {
+          cercaDeVetadoAprobadoAt: new Date(),
+          cercaDeVetadoAprobadoPor: opciones.actorId,
+        }
+      : {}),
+  };
+}
+
+function leerLugar(valor: unknown): LugarCercano | null {
+  if (!valor || typeof valor !== 'object') return null;
+  const { id, name, distanciaM } = valor as Record<string, unknown>;
+  return typeof id === 'string' &&
+    typeof name === 'string' &&
+    typeof distanciaM === 'number'
+    ? { id, name, distanciaM }
+    : null;
+}
+
+/**
  * Convierte el borrador en servicio y abre la ventana de respuesta de la
  * modelo.
  *
@@ -187,6 +230,7 @@ export async function aceptarBorradorDeReserva(
       locationAddressSnapshot: draft.locationAddress,
       tipoAgenda: draft.scheduleType,
       fechaProgramada: draft.scheduledAt,
+      ...datosDeTransporteDelBorrador(draft, opciones),
     });
     // La aceptacion del jefe abre la ventana de respuesta de la modelo. El
     // transporte queda vacio hasta que ella acepta.

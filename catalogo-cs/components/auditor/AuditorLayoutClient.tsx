@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Banknote, Eye, LogOut, UserRound } from "lucide-react";
+import { Banknote, Eye, Flag, LogOut, MessageSquareWarning, Star, UserRound } from "lucide-react";
 import { logoutAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
 import ComprobarVersion from "@/components/ui/ComprobarVersion";
@@ -12,11 +12,14 @@ import { broadcastLogout } from "@/lib/client-session";
 /*
  * Marco del area de solo lectura del auditor. Mismo esqueleto que el del jefe
  * (barra lateral en escritorio, cabecera y barra inferior en movil) pero con
- * dos destinos: dinero (listado, fichas y cortes) y su cuenta. Aqui no hay nada que operar, asi
- * que no hay accesos a servicios, chats ni mapa.
+ * destinos de lectura (dinero, reportes, quejas y calificaciones) y su cuenta.
+ * Aqui no hay nada que operar, asi que no hay accesos a servicios, chats ni mapa.
  */
 const links = [
   { href: "/auditor/dinero", label: "Dinero", corto: "Dinero", icon: Banknote },
+  { href: "/auditor/reportes", label: "Reportes", corto: "Reportes", icon: Flag },
+  { href: "/auditor/quejas", label: "Quejas", corto: "Quejas", icon: MessageSquareWarning },
+  { href: "/auditor/calificaciones", label: "Calificaciones", corto: "Puntajes", icon: Star },
   { href: "/auditor/cuenta", label: "Cuenta", corto: "Cuenta", icon: UserRound },
 ];
 
@@ -76,7 +79,7 @@ export default function AuditorLayoutClient({ children }: { children: React.Reac
         <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-10">{children}</main>
       </div>
 
-      <nav aria-label="Auditoría" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-3 gap-0.5 border-t border-zinc-800 bg-[#050505]/95 px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      <nav aria-label="Auditoría" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 gap-0.5 border-t border-zinc-800 bg-[#050505]/95 px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
         {links.map(({ href, corto, icon: Icon }) => (
           <Link
             key={href}

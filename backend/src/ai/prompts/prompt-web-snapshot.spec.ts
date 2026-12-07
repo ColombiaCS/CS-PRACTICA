@@ -99,6 +99,16 @@ const variantes: Record<string, EmpleadaPromptParams> = {
   'falta la ubicacion': { ...ficha, faltaPorCerrar: 'ubicacion' },
   'falta el pago': { ...ficha, faltaPorCerrar: 'pago' },
   'cliente fuera de cobertura': { ...ficha, clienteFueraDeCobertura: true },
+  'pin cobrado como un lugar registrado': {
+    ...ficha,
+    ubicacionConfirmada: 'Pin de ubicación enviado por el cliente',
+    ubicacionCobradaComo: { nombre: 'Motel Venus', cargo: 90 },
+  },
+  'ubicacion que confirma un coordinador': {
+    ...ficha,
+    ubicacionConfirmada: 'Pin de ubicación enviado por el cliente',
+    ubicacionPorConfirmar: true,
+  },
   'cliente inseguro': { ...ficha, clienteInseguro: true },
   'cliente se esta yendo': { ...ficha, clienteSeEstaYendo: true },
   'con aperturas y extras ya cotizados': {

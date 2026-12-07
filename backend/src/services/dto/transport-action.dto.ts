@@ -19,6 +19,14 @@ export class SelectTransportDto {
   @IsString()
   @MaxLength(2000)
   bossNotes?: string;
+
+  /**
+   * El jefe confirma que revisó la advertencia de ubicación cerca de un lugar
+   * vetado. Sin ella, aceptar ese servicio responde 409.
+   */
+  @IsOptional()
+  @IsBoolean()
+  confirmarUbicacionVetada?: boolean;
 }
 
 export class UberFareDto {

@@ -1,5 +1,6 @@
 "use client";
 
+import AvisoDeCercania from "@/components/erp/aviso-de-cercania";
 import NotaTruncada from "@/components/ui/NotaTruncada";
 import { useEffect, useId, useState } from "react";
 import {
@@ -670,6 +671,7 @@ export default function ServiceDetailDialog({
                         {service.locationAddressSnapshot}
                       </p>
                     )}
+                    <AvisoDeCercania servicio={service} className="pt-1" />
                     {service.tipoAgenda === "programado" &&
                       service.fechaProgramada && (
                         <p className="text-xs text-purple-300 font-medium flex items-center gap-1">

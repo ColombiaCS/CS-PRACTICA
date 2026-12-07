@@ -25,7 +25,12 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
   const transportOperations = {
     lugarElegible: jest.fn(),
     externalLocationFee: jest.fn().mockResolvedValue(150),
-    cargoDeTransporte: jest.fn().mockResolvedValue({ precio: 150, zona: null }),
+    cargoDeTransporte: jest.fn().mockResolvedValue({
+      precio: 150,
+      zona: null,
+      lugar: null,
+      cercaDeVetado: null,
+    }),
     coverageArea: jest.fn().mockResolvedValue({
       ciudad: 'Querétaro',
       centroLat: 20.5888,
@@ -108,6 +113,8 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
     transportOperations.cargoDeTransporte.mockResolvedValue({
       precio: 150,
       zona: null,
+      lugar: null,
+      cercaDeVetado: null,
     });
   });
 
@@ -247,6 +254,14 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
         locationNameSnapshot: 'Majestic',
         locationAddressSnapshot: 'Dirección de Majestic',
         customerTransportCharge: 0,
+        cobradoComoLugarId: null,
+        cobradoComoLugarNombre: null,
+        cobradoComoDistanciaM: null,
+        cercaDeVetadoId: null,
+        cercaDeVetadoNombre: null,
+        cercaDeVetadoDistanciaM: null,
+        cercaDeVetadoAprobadoAt: null,
+        cercaDeVetadoAprobadoPor: null,
       });
     });
 
@@ -300,7 +315,68 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
         locationNameSnapshot: null,
         locationAddressSnapshot: 'Av. Constituyentes 123',
         customerTransportCharge: 150,
+        cobradoComoLugarId: null,
+        cobradoComoLugarNombre: null,
+        cobradoComoDistanciaM: null,
+        cercaDeVetadoId: null,
+        cercaDeVetadoNombre: null,
+        cercaDeVetadoDistanciaM: null,
+        cercaDeVetadoAprobadoAt: null,
+        cercaDeVetadoAprobadoPor: null,
       });
+    });
+
+    it('cobra una dirección junto a un lugar registrado como ese lugar y lo deja anotado', async () => {
+      transportOperations.cargoDeTransporte.mockResolvedValue({
+        precio: 90,
+        zona: null,
+        lugar: { id: 'loc-9', name: 'Motel Venus', distanciaM: 45 },
+        cercaDeVetado: null,
+      });
+
+      await service.cambiarUbicacion(
+        'svc-1',
+        { latitud: 20.59, longitud: -100.39 },
+        actor,
+      );
+
+      expect(serviciosRepository.update).toHaveBeenCalledWith(
+        'svc-1',
+        expect.objectContaining({
+          customerTransportCharge: 90,
+          cobradoComoLugarId: 'loc-9',
+          cobradoComoLugarNombre: 'Motel Venus',
+          cobradoComoDistanciaM: 45,
+          cercaDeVetadoId: null,
+        }),
+      );
+    });
+
+    it('anota la advertencia de un lugar vetado cercano sin cambiar el cargo, y la aprueba el admin que lo cambia en un servicio ya aceptado', async () => {
+      transportOperations.cargoDeTransporte.mockResolvedValue({
+        precio: 150,
+        zona: null,
+        lugar: null,
+        cercaDeVetado: { id: 'loc-v', name: 'Motel Vetado', distanciaM: 60 },
+      });
+
+      await service.cambiarUbicacion(
+        'svc-1',
+        { latitud: 20.59, longitud: -100.39 },
+        actor,
+      );
+
+      expect(serviciosRepository.update).toHaveBeenCalledWith(
+        'svc-1',
+        expect.objectContaining({
+          customerTransportCharge: 150,
+          cobradoComoLugarId: null,
+          cercaDeVetadoId: 'loc-v',
+          cercaDeVetadoNombre: 'Motel Vetado',
+          cercaDeVetadoDistanciaM: 60,
+          cercaDeVetadoAprobadoPor: 'user-1',
+        }),
+      );
     });
 
     /*

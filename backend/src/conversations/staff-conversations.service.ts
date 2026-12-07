@@ -108,6 +108,7 @@ export const TEXTOS_DEL_EQUIPO = {
 export type MotivoDeAtencion =
   | 'entregada_al_equipo'
   | 'en_revision'
+  | 'ubicacion_vetada'
   | 'comprobante_en_revision'
   | 'fallos_ia'
   | 'cliente_sin_respuesta';
@@ -138,6 +139,14 @@ export type ConversacionDelEquipo = {
   } | null;
   requiereAtencion: boolean;
   motivosDeAtencion: MotivoDeAtencion[];
+  /** Pin cerca de un lugar vetado: aceptar exige confirmar la advertencia. */
+  ubicacionCercaDeVetado: {
+    id: string;
+    name: string;
+    distanciaM: number;
+  } | null;
+  /** Lugar registrado con el que se equipara el cobro del pin, si lo hay. */
+  cobradoComo: { id: string; name: string; distanciaM: number } | null;
   /** Hay un comprobante en analisis, en revision o por confirmar con el CEP. */
   comprobanteEnRevision: boolean;
   /** El cliente puede mandar comprobante ahora (mismo criterio que el suyo). */
@@ -632,6 +641,7 @@ export class StaffConversationsService {
   async aceptar(
     actor: Usuarios,
     conversationId: string,
+    confirmarUbicacionVetada = false,
   ): Promise<DecisionSobreBorrador> {
     const conversation = await this.conversacionAlAlcance(
       actor,
@@ -639,6 +649,15 @@ export class StaffConversationsService {
     );
     if (conversation.status === 'cerrada') throw conversacionCerrada();
     const draft = await this.borradorDe(conversation);
+    // Aceptar es la aprobacion de la ubicacion: sin confirmar la advertencia,
+    // la reserva no avanza. Un borrador que ya es servicio no se vuelve a pedir.
+    const vetado = normalizarEstado(conversation.state).cercaDeVetado;
+    if (vetado && !draft.serviceId && !confirmarUbicacionVetada) {
+      throw new ConflictException(
+        `La ubicación está cerca de un lugar vetado (${vetado.name}, a ${vetado.distanciaM} m). ` +
+          'Confirma la advertencia para aceptar la solicitud o recházala.',
+      );
+    }
     const employee = await this.empleadasRepository.findOne({
       where: { id: draft.intendedEmployeeId ?? conversation.employeeId },
     });
@@ -1212,6 +1231,14 @@ function recortar(texto: string): string {
     : texto;
 }
 
+function aLugarCercano(
+  lugar: BookingState['cercaDeVetado'],
+): { id: string; name: string; distanciaM: number } | null {
+  return lugar
+    ? { id: lugar.id, name: lugar.name, distanciaM: lugar.distanciaM }
+    : null;
+}
+
 export function aConversacionDelEquipo(
   fila: FilaBandeja,
   ahora: number = Date.now(),
@@ -1239,6 +1266,9 @@ export function aConversacionDelEquipo(
   const motivos: MotivoDeAtencion[] = [];
   if (estado.entregadaAlEquipo) motivos.push('entregada_al_equipo');
   if (fila.status === 'en_revision') motivos.push('en_revision');
+  if (estado.cercaDeVetado && fila.status !== 'con_servicio') {
+    motivos.push('ubicacion_vetada');
+  }
   if (comprobanteEnRevision) motivos.push('comprobante_en_revision');
   if (estado.fallosIaSeguidos > 0) motivos.push('fallos_ia');
   // Con servicio la IA ya no contesta: lo que escriba el cliente lo tiene que
@@ -1277,6 +1307,8 @@ export function aConversacionDelEquipo(
       : null,
     requiereAtencion: motivos.length > 0,
     motivosDeAtencion: motivos,
+    ubicacionCercaDeVetado: aLugarCercano(estado.cercaDeVetado),
+    cobradoComo: aLugarCercano(estado.cobradoComo),
     comprobanteEnRevision,
     comprobantePendiente: admiteComprobante(
       {

@@ -45,6 +45,37 @@ describe('AI Prompts Generation (prompts.ts)', () => {
     expect(prompt).toContain('$120');
   });
 
+  it('informa el cargo del lugar equivalente cuando el pin cae junto a un motel', () => {
+    const prompt = getHireSystemPrompt({
+      ...baseParams,
+      ubicacionCobradaComo: { nombre: 'Motel Venus', cargo: 90 },
+    });
+
+    expect(prompt).toContain('QUEDA MUY CERCA DE Motel Venus');
+    expect(prompt).toContain('$90');
+    expect(prompt).not.toContain('DEBE CONFIRMARLA UN COORDINADOR');
+  });
+
+  it('dice que no hay cargo cuando el lugar equivalente no cobra transporte', () => {
+    const prompt = getHireSystemPrompt({
+      ...baseParams,
+      ubicacionCobradaComo: { nombre: 'Motel Local', cargo: 0 },
+    });
+
+    expect(prompt).toContain('sin cargo de transporte');
+  });
+
+  it('pide confirmacion de un coordinador sin revelar el veto', () => {
+    const prompt = getHireSystemPrompt({
+      ...baseParams,
+      ubicacionPorConfirmar: true,
+    });
+
+    expect(prompt).toContain('DEBE CONFIRMARLA UN COORDINADOR');
+    expect(prompt).toContain('NO menciones vetos');
+    expect(contarEmojis(prompt)).toBe(0);
+  });
+
   it('nunca instruye a la modelo a hablar de "el sistema" con el cliente', () => {
     const prompt = getHireSystemPrompt(baseParams);
 

@@ -33,6 +33,11 @@ export class PresetServiceLocation {
     transformer: new ColumnNumericTransformer(),
   })
   transportCharge: number;
+  /**
+   * Hasta donde, en metros, un pin del cliente se cobra como si fuera a este
+   * lugar. 0 apaga el cobro por cercania de este lugar.
+   */
+  @Column('integer', { name: 'radius_m', default: 200 }) radiusM: number;
   /** Un lugar vetado no recibe servicios aunque siga activo. */
   @Column('boolean', { default: false }) vetoed: boolean;
   @Column('varchar', { name: 'vetoed_reason', length: 240, nullable: true })

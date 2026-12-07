@@ -14,7 +14,7 @@ import type {
 
 async function requireReportsReader() {
   const user = await getCurrentUser();
-  if (!user || !["admin", "jefe"].includes(user.rol)) {
+  if (!user || !["admin", "jefe", "auditor"].includes(user.rol)) {
     throw new Error("Acceso no autorizado");
   }
   return user;

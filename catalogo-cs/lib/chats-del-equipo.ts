@@ -20,6 +20,7 @@ export type ModoConversacion = "AI_ACTIVE" | "HUMAN_ACTIVE";
 export type MotivoDeAtencion =
   | "entregada_al_equipo"
   | "en_revision"
+  | "ubicacion_vetada"
   | "comprobante_en_revision"
   | "fallos_ia"
   | "cliente_sin_respuesta";
@@ -45,6 +46,10 @@ export type ConversacionDelEquipo = {
   } | null;
   requiereAtencion: boolean;
   motivosDeAtencion: MotivoDeAtencion[];
+  /** El pin cayo junto a un lugar vetado: aceptar exige confirmar la advertencia. */
+  ubicacionCercaDeVetado?: { id: string; name: string; distanciaM: number } | null;
+  /** Lugar registrado con el que se equipara el cobro del pin, si lo hay. */
+  cobradoComo?: { id: string; name: string; distanciaM: number } | null;
   comprobanteEnRevision: boolean;
   comprobantePendiente: boolean;
 };
@@ -89,6 +94,7 @@ export type UsuarioDelPanel = { id: string; rol: "admin" | "jefe" };
 const ETIQUETAS_DE_MOTIVO: Record<MotivoDeAtencion, string> = {
   entregada_al_equipo: "Pide atención del equipo",
   en_revision: "Solicitud por revisar",
+  ubicacion_vetada: "Ubicación por aprobar",
   comprobante_en_revision: "Comprobante por revisar",
   fallos_ia: "La IA no pudo responder",
   cliente_sin_respuesta: "Cliente sin respuesta",

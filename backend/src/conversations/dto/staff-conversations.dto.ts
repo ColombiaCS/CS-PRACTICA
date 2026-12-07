@@ -98,3 +98,13 @@ export class RejectBookingDraftDto {
   @MaxLength(MAX_MOTIVO_RECHAZO_LENGTH)
   readonly motivo?: string;
 }
+
+export class AcceptBookingDraftDto {
+  @ApiPropertyOptional({
+    description:
+      'Confirma la advertencia de ubicacion cerca de un lugar vetado; sin ella ese borrador responde 409.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  readonly confirmarUbicacionVetada?: boolean;
+}

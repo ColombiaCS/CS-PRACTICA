@@ -142,6 +142,8 @@ export async function decidePendingService(
   decision: "aceptar" | "rechazar",
   transportType: "chofer" | "uber" = "chofer",
   bossNotes?: string,
+  /** Confirma la advertencia de ubicacion cerca de un lugar vetado. */
+  confirmarUbicacionVetada = false,
 ) {
   try {
     await assertOwnedService(serviceId);
@@ -152,6 +154,7 @@ export async function decidePendingService(
           ? JSON.stringify({
               transportType,
               bossNotes: bossNotes?.trim() || undefined,
+              ...(confirmarUbicacionVetada ? { confirmarUbicacionVetada: true } : {}),
             })
           : undefined,
     });

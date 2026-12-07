@@ -261,4 +261,91 @@ describe('ServicesService.create', () => {
       expect(resultado.empleadaId).toBe('employee');
     });
   });
+
+  describe('cobro de transporte por cercania a un lugar registrado', () => {
+    const datos = {
+      empleadaId: 'employee',
+      jefeId: 'boss',
+      clienteId: 'client',
+      ubicacionClienteLat: 20.59,
+      ubicacionClienteLng: -100.39,
+    };
+
+    it('un pin junto a un lugar cobra su cargo y anota con cual se equiparo', async () => {
+      const cargoDeTransporte = jest.fn().mockResolvedValue({
+        precio: 90,
+        zona: null,
+        lugar: { id: 'loc-1', name: 'Motel Venus', distanciaM: 45 },
+        cercaDeVetado: null,
+      });
+      Object.assign(service, { transportOperations: { cargoDeTransporte } });
+
+      await service.create({ ...datos });
+
+      expect(cargoDeTransporte).toHaveBeenCalledWith(20.59, -100.39);
+      expect(manager.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          customerTransportCharge: 90,
+          cobradoComoLugarId: 'loc-1',
+          cobradoComoLugarNombre: 'Motel Venus',
+          cobradoComoDistanciaM: 45,
+          cercaDeVetadoId: null,
+        }),
+      );
+    });
+
+    it('un pin junto a un lugar vetado queda pendiente con la advertencia y la tarifa externa', async () => {
+      const cargoDeTransporte = jest.fn().mockResolvedValue({
+        precio: 150,
+        zona: null,
+        lugar: null,
+        cercaDeVetado: { id: 'loc-v', name: 'Motel Vetado', distanciaM: 70 },
+      });
+      Object.assign(service, { transportOperations: { cargoDeTransporte } });
+
+      await service.create({ ...datos });
+
+      expect(manager.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          customerTransportCharge: 150,
+          cobradoComoLugarId: null,
+          cercaDeVetadoId: 'loc-v',
+          cercaDeVetadoNombre: 'Motel Vetado',
+          cercaDeVetadoDistanciaM: 70,
+        }),
+      );
+      const creado = manager.create.mock.calls.at(-1)?.[1];
+      expect(creado.cercaDeVetadoAprobadoAt).toBeUndefined();
+    });
+
+    it('un cargo mandado a mano se respeta, pero la advertencia se anota igual', async () => {
+      const cargoDeTransporte = jest.fn().mockResolvedValue({
+        precio: 90,
+        zona: null,
+        lugar: { id: 'loc-1', name: 'Motel Venus', distanciaM: 45 },
+        cercaDeVetado: null,
+      });
+      Object.assign(service, { transportOperations: { cargoDeTransporte } });
+
+      await service.create({ ...datos, customerTransportCharge: 33 });
+
+      const creado = manager.create.mock.calls.at(-1)?.[1];
+      expect(creado.customerTransportCharge).toBe(33);
+      // No se dice "cobrado como" de un monto que no salio de la cercania.
+      expect(creado.cobradoComoLugarId).toBeUndefined();
+    });
+
+    it('si la medicion falla el servicio se crea con cargo cero y sin anotaciones', async () => {
+      const cargoDeTransporte = jest.fn().mockRejectedValue(new Error('fallo'));
+      Object.assign(service, { transportOperations: { cargoDeTransporte } });
+
+      await service.create({ ...datos });
+
+      const creado = manager.create.mock.calls.at(-1)?.[1];
+      expect(creado.customerTransportCharge).toBe(0);
+      expect(creado.cobradoComoLugarId).toBeUndefined();
+    });
+  });
 });

@@ -18,6 +18,8 @@ import {
   CreateRatingDto,
   CreateSanctionDto,
   ListConductReportsQueryDto,
+  ListRatingsQueryDto,
+  RatingsOverviewQueryDto,
   ResolveAppealDto,
   RevokeSanctionDto,
 } from './dto/discipline.dto';
@@ -47,7 +49,7 @@ export class DisciplineController {
   }
 
   @Get('reports')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   listReports(@Req() req: any, @Query() filters: ListConductReportsQueryDto) {
     return this.discipline.listReports(req.user, filters);
   }
@@ -63,7 +65,7 @@ export class DisciplineController {
   }
 
   @Get('dossiers/:subjectType/:subjectId')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   dossier(
     @Param('subjectType')
     subjectType: 'client' | 'employee' | 'driver' | 'boss',
@@ -73,8 +75,22 @@ export class DisciplineController {
     return this.discipline.getDossier(req.user, subjectType, subjectId);
   }
 
+  /* Todas las calificaciones del sistema, en los cuatro sentidos. */
+  @Get('ratings')
+  @Roles('admin', 'auditor')
+  listRatings(@Query() filters: ListRatingsQueryDto) {
+    return this.discipline.listRatings(filters);
+  }
+
+  /* El promedio de cada persona por sentido. */
+  @Get('ratings/overview')
+  @Roles('admin', 'auditor')
+  ratingsOverview(@Query() query: RatingsOverviewQueryDto) {
+    return this.discipline.ratingsOverview(query.direction);
+  }
+
   @Get('ratings/employee/:employeeId')
-  @Roles('admin')
+  @Roles('admin', 'auditor')
   listEmployeeRatingComments(
     @Param('employeeId', ParseUUIDPipe) employeeId: string,
   ) {
@@ -82,13 +98,13 @@ export class DisciplineController {
   }
 
   @Get('ratings/employee/:employeeId/history')
-  @Roles('admin')
+  @Roles('admin', 'auditor')
   listRatingHistory(@Param('employeeId', ParseUUIDPipe) employeeId: string) {
     return this.discipline.listRatingHistory(employeeId);
   }
 
   @Get('sanctions')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   sanctions(
     @Req() req: any,
     @Query('subjectType')
@@ -115,14 +131,14 @@ export class DisciplineController {
   }
 
   @Get('appeals')
-  @Roles('admin')
+  @Roles('admin', 'auditor')
   listPendingAppeals() {
     return this.discipline.listPendingAppeals();
   }
 
   /* Todo lo que se reporto o apelo sobre un mismo servicio, junto. */
   @Get('cases/:serviceId')
-  @Roles('admin', 'jefe')
+  @Roles('admin', 'jefe', 'auditor')
   getCaso(
     @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Req() req: any,

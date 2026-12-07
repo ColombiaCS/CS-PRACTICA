@@ -60,6 +60,16 @@ export class SavePresetLocationDto {
   @Min(0)
   @Max(100000)
   transportCharge?: number;
+  /**
+   * Radio en metros dentro del cual un pin del cliente se cobra como este
+   * lugar. 0 desactiva el cobro por cercania de este lugar.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(2000)
+  radiusM?: number;
 }
 
 /** Vetar o quitar el veto de un lugar: el motivo no es opcional. */

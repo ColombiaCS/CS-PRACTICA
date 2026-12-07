@@ -118,6 +118,63 @@ describe('aceptarBorradorDeReserva', () => {
     });
   });
 
+  it('lleva al servicio el cargo y con que lugar se equiparo', async () => {
+    await aceptarBorradorDeReserva(
+      deps(),
+      borrador({
+        metadata: {
+          customerTransportCharge: 90,
+          cobradoComo: { id: 'loc-1', name: 'Motel Venus', distanciaM: 45 },
+          cercaDeVetado: null,
+        },
+      }),
+      EMPLEADA,
+      opciones(),
+    );
+
+    const datos = reservas.reserveNext.mock.calls[0][0];
+    expect(datos).toMatchObject({
+      customerTransportCharge: 90,
+      cobradoComoLugarId: 'loc-1',
+      cobradoComoLugarNombre: 'Motel Venus',
+      cobradoComoDistanciaM: 45,
+      cercaDeVetadoId: null,
+    });
+    expect(datos.cercaDeVetadoAprobadoAt).toBeUndefined();
+  });
+
+  it('un borrador junto a un lugar vetado nace con la aprobacion de quien lo acepta', async () => {
+    await aceptarBorradorDeReserva(
+      deps(),
+      borrador({
+        metadata: {
+          customerTransportCharge: 500,
+          cercaDeVetado: { id: 'loc-v', name: 'Motel Vetado', distanciaM: 60 },
+        },
+      }),
+      EMPLEADA,
+      opciones(),
+    );
+
+    const datos = reservas.reserveNext.mock.calls[0][0];
+    expect(datos).toMatchObject({
+      customerTransportCharge: 500,
+      cobradoComoLugarId: null,
+      cercaDeVetadoId: 'loc-v',
+      cercaDeVetadoNombre: 'Motel Vetado',
+      cercaDeVetadoAprobadoPor: 'jefe-1',
+    });
+    expect(datos.cercaDeVetadoAprobadoAt).toBeInstanceOf(Date);
+  });
+
+  it('un borrador sin cargo en su metadata no inventa uno', async () => {
+    await aceptarBorradorDeReserva(deps(), borrador(), EMPLEADA, opciones());
+
+    expect(reservas.reserveNext.mock.calls[0][0]).not.toHaveProperty(
+      'customerTransportCharge',
+    );
+  });
+
   it('rechaza un borrador incompleto sin reclamarlo', async () => {
     await expect(
       aceptarBorradorDeReserva(

@@ -27,7 +27,9 @@ import { EmployeeReportsService } from './employee-reports.service';
 @ApiBearerAuth('jwt')
 @Controller('employee-reports')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('admin', 'jefe')
+// El auditor lee todo y nunca escribe: cada mutacion de abajo fija su propio
+// @Roles('admin'), que anula este y lo deja fuera.
+@Roles('admin', 'jefe', 'auditor')
 export class EmployeeReportsController {
   constructor(private readonly service: EmployeeReportsService) {}
 

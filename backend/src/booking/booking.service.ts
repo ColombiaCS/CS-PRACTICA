@@ -1,3 +1,4 @@
+import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ClientBenefitsService } from '../client-benefits/client-benefits.service';
 import { descuentoSobreLaBase } from './datos-de-reserva';
@@ -604,12 +605,12 @@ export class BookingService {
       return 'fuera';
     }
 
-    // El traslado se cobra segun la zona en la que cae el pin; fuera de toda
-    // zona, el cargo fijo de siempre.
-    const costo = await this.transportOperations
+    // El traslado se cobra como el lugar registrado en cuyo radio cae el pin;
+    // si no hay ninguno, segun la zona, y fuera de toda zona el cargo fijo.
+    const cargo = await this.transportOperations
       .cargoDeTransporte(pin.lat, pin.lng)
-      .then((cargo) => cargo.precio)
-      .catch(() => 0);
+      .catch(() => null);
+    const costo = cargo?.precio ?? 0;
     const direccion = pin.address?.trim() || null;
     t.estado.ubicacion = {
       lat: pin.lat,
@@ -621,6 +622,8 @@ export class BookingService {
     t.estado.locationNameSnapshot = undefined;
     t.estado.locationAddressSnapshot = direccion ?? undefined;
     t.estado.customerTransportCharge = costo;
+    t.estado.cobradoComo = cargo?.lugar ?? undefined;
+    t.estado.cercaDeVetado = cargo?.cercaDeVetado ?? undefined;
     t.estado.fueraDeCobertura = false;
     return 'aceptado';
   }
@@ -673,6 +676,8 @@ export class BookingService {
     estado.locationAddressSnapshot = motel.address;
     // Cada lugar de la lista lleva su cargo; los locales lo llevan en 0.
     estado.customerTransportCharge = Number(motel.transportCharge ?? 0);
+    estado.cobradoComo = undefined;
+    estado.cercaDeVetado = undefined;
     estado.fueraDeCobertura = false;
   }
 
@@ -907,7 +912,9 @@ export class BookingService {
 
     await this.notificar(t, {
       motivo: 'reserva_lista',
-      detalle: 'La reserva tiene duracion, ubicacion y metodo de pago.',
+      detalle: estado.cercaDeVetado
+        ? `La reserva esta completa, pero la ubicacion cae cerca de un lugar vetado (${estado.cercaDeVetado.name}, a ${estado.cercaDeVetado.distanciaM} m): hay que aprobarla.`
+        : 'La reserva tiene duracion, ubicacion y metodo de pago.',
       bookingSessionId: borradorId,
       mensajeAlCliente: resumenDeReserva(estado, empleada),
     });
@@ -984,10 +991,14 @@ export class BookingService {
       lastInteractionAt: new Date(),
       updatedAt: new Date(),
     };
-    const metadata = {
+    const metadata: Record<string, unknown> = {
       canal: t.ref.channel,
       ...(t.ref.conversationId ? { conversationId: t.ref.conversationId } : {}),
       customerTransportCharge: estado.customerTransportCharge ?? 0,
+      // Snapshots para el servicio: el jefe ve "Cobrado como" y, si hay
+      // advertencia, aprueba la ubicacion al aceptar.
+      cobradoComo: estado.cobradoComo ?? null,
+      cercaDeVetado: estado.cercaDeVetado ?? null,
       esperandoComprobante: Boolean(estado.esperandoComprobante),
     };
 
@@ -1024,7 +1035,10 @@ export class BookingService {
       { id: existente.id, version: existente.version },
       {
         ...datos,
-        metadata: { ...existente.metadata, ...metadata },
+        metadata: {
+          ...existente.metadata,
+          ...metadata,
+        } as QueryDeepPartialEntity<Record<string, unknown>>,
         version: existente.version + 1,
       },
     );
@@ -1112,6 +1126,13 @@ export class BookingService {
         extras.map((e) => e.nombre),
       ),
       costoTransporteExterno: contexto.costoExterno,
+      ubicacionPorConfirmar: Boolean(estado.cercaDeVetado),
+      ubicacionCobradaComo: estado.cobradoComo
+        ? {
+            nombre: estado.cobradoComo.name,
+            cargo: Number(estado.customerTransportCharge ?? 0),
+          }
+        : null,
       duracionPactada: estado.duracionPactadaHoras,
       duracionIndefinida: estado.duracionIndefinida,
       ubicacionConfirmada: describirUbicacion(estado),
@@ -1374,9 +1395,14 @@ export function resumenDeReserva(
   const comprobante = estado.esperandoComprobante
     ? ' Queda pendiente el comprobante de la transferencia.'
     : '';
+  // Sin decir por que: el cliente solo sabe que una persona tiene que dar el
+  // visto bueno a esa ubicacion antes de agendar.
+  const confirmacion = estado.cercaDeVetado
+    ? ' La ubicación que compartiste debe confirmarla un coordinador antes de agendar.'
+    : '';
   return (
     `Listo, mi cielo, quedamos así: ${partes.join(', ')}. ` +
-    `${importe}.${comprobante} Dame un momentito y te confirmo por aquí.`
+    `${importe}.${comprobante}${confirmacion} Dame un momentito y te confirmo por aquí.`
   );
 }
 

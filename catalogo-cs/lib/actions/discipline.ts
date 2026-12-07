@@ -36,6 +36,9 @@ export type ConductReport = {
    */
   subjectStatement?: string | null;
   subjectStatementAt?: string | null;
+  /** Nombres resueltos por el backend; solo la lectura del auditor los trae. */
+  reporterName?: string | null;
+  subjectName?: string | null;
   createdAt: string;
 };
 
@@ -49,6 +52,8 @@ export type DisciplinarySanction = {
   fineAmount?: number | null;
   startsAt: string;
   endsAt: string | null;
+  /** Solo la lectura del auditor lo trae. */
+  subjectName?: string | null;
   createdAt: string;
 };
 
@@ -122,6 +127,8 @@ export type ReporteHecho = {
 export type Dossier = {
   subjectType: PersonType;
   subjectId: string;
+  /** Solo la lectura del auditor lo trae; un jefe o admin va sin nombre. */
+  subjectName?: string | null;
   ratings: Array<{
     direction: RatingDirection;
     average: number;
@@ -152,6 +159,70 @@ export async function getSanctions() {
 
 export async function getDossier(subjectType: PersonType, subjectId: string) {
   return apiFetch<Dossier>(`/discipline/dossiers/${subjectType}/${subjectId}`);
+}
+
+/** Una calificacion con el nombre de quien la puso y de quien la recibio. */
+export type CalificacionRegistrada = RatingAppeal & {
+  calificador: string | null;
+  calificado: string | null;
+  calificadoId: string | null;
+  calificadoTipo: Exclude<PersonType, "boss"> | null;
+};
+
+export type FiltrosDeCalificaciones = {
+  direction?: RatingDirection;
+  appealStatus?: "none" | "pending" | "upheld" | "overturned" | "any";
+  personId?: string;
+  maxStars?: number;
+  limit?: number;
+  offset?: number;
+};
+
+/** El promedio de una persona en un sentido, sin las apelaciones que no pesan. */
+export type PromedioDePersona = {
+  direction: RatingDirection;
+  subjectType: Exclude<PersonType, "boss">;
+  subjectId: string;
+  nombre: string | null;
+  average: number;
+  count: number;
+  lowCount: number;
+  pendingAppeals: number;
+};
+
+function consulta(filtros: object) {
+  const params = new URLSearchParams();
+  for (const [clave, valor] of Object.entries(filtros)) {
+    if (valor !== undefined && valor !== "") params.set(clave, String(valor));
+  }
+  const texto = params.toString();
+  return texto ? `?${texto}` : "";
+}
+
+/** Todas las calificaciones del sistema (admin y auditor, solo lectura). */
+export async function getRatings(filtros: FiltrosDeCalificaciones = {}) {
+  return apiFetch<{ items: CalificacionRegistrada[]; total: number }>(
+    `/discipline/ratings${consulta(filtros)}`,
+  );
+}
+
+export async function getRatingsOverview(direction?: RatingDirection) {
+  return apiFetch<PromedioDePersona[]>(
+    `/discipline/ratings/overview${consulta({ direction })}`,
+  );
+}
+
+export type SnapshotDeCalificacion = {
+  id: string;
+  average: number | string;
+  ratingCount: number;
+  createdAt: string;
+};
+
+export async function getEmployeeRatingHistory(employeeId: string) {
+  return apiFetch<SnapshotDeCalificacion[]>(
+    `/discipline/ratings/employee/${employeeId}/history`,
+  );
 }
 
 export async function getEmployeeRatingComments(employeeId: string) {

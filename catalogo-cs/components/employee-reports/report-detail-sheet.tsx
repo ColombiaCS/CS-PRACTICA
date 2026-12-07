@@ -42,7 +42,7 @@ import {
 type Props = {
   reportId: string | null;
   open: boolean;
-  role: "admin" | "jefe";
+  role: "admin" | "jefe" | "auditor";
   admins: ApiUser[];
   refreshKey: number;
   onOpenChange: (open: boolean) => void;
@@ -216,7 +216,7 @@ export default function ReportDetailSheet({
                   {(report.history || []).map((event) => (
                     <div key={event.id} className="relative pb-5 before:absolute before:-left-[25px] before:top-1 before:h-2 before:w-2 before:rounded-full before:bg-[#C5A55A]">
                       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium text-zinc-200">{historyLabels[event.action] || event.action}</p><time className="text-[10px] text-zinc-600">{formatReportDate(event.createdAt)}</time></div>
-                      <p className="mt-1 text-xs text-zinc-500">{event.actor?.email || "Sistema"}</p>
+                      <p className="mt-1 text-xs text-zinc-500">{event.actor?.email || (event.actor ? rolDeQuienActuo[event.actor.rol] ?? "Equipo" : "Sistema")}</p>
                       {event.note && <p className="mt-2 rounded-lg bg-zinc-950 p-3 text-sm leading-5 text-zinc-400">{event.note}</p>}
                     </div>
                   ))}
@@ -252,6 +252,12 @@ export default function ReportDetailSheet({
     </>
   );
 }
+
+/** El auditor no recibe correos de cuentas del personal, solo el rol de quien actuo. */
+const rolDeQuienActuo: Record<string, string> = {
+  admin: "Administración",
+  jefe: "Jefe de zona",
+};
 
 function Detail({ label, value }: { label: string; value: string }) {
   return <div><dt className="text-[10px] font-semibold uppercase tracking-wider text-zinc-600">{label}</dt><dd className="mt-1 text-sm text-zinc-300">{value}</dd></div>;

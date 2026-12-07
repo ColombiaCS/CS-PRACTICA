@@ -21,6 +21,7 @@ import {
   type BadgeTone,
 } from "@/components/erp/primitives";
 import AccionesDelServicio from "@/components/erp/acciones-del-servicio";
+import AvisoDeCercania from "@/components/erp/aviso-de-cercania";
 import CorregirEstadoViaje from "@/components/erp/corregir-estado-viaje";
 import CorregirServicio from "@/components/erp/corregir-servicio";
 import AnularPagoGrupal from "@/components/erp/anular-pago-grupal";
@@ -517,6 +518,7 @@ export default function ServicioDetalle({
               <Row label="Total base" value={formatCurrency(service.totalBase)} />
               <Row label="Total de extras" value={formatCurrency(service.totalExtras)} />
               <Row label="Transporte cobrado al cliente" value={formatCurrency(transporteCobrado)} />
+              <AvisoDeCercania servicio={service} className="px-5 py-3" />
               {num(service.manualTransportAdjustment) !== 0 ? (
                 <Row
                   label="Ajuste manual de transporte"

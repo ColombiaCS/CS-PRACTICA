@@ -40,6 +40,16 @@ export interface EmpleadaPromptParams {
   } | null;
   ubicacionesPreestablecidas?: string[];
   costoTransporteExterno?: number;
+  /**
+   * El pin del cliente cae junto a un lugar que no se atiende y un coordinador
+   * debe confirmar la ubicacion. El motivo interno no se le revela.
+   */
+  ubicacionPorConfirmar?: boolean;
+  /**
+   * El pin del cliente cae a pocos metros de un lugar de la lista y se le cobra
+   * el transporte de ese lugar; `cargo` es lo que ya quedo fijado.
+   */
+  ubicacionCobradaComo?: { nombre: string; cargo: number } | null;
   duracionPactada?: number;
   duracionIndefinida?: boolean;
   metodoPago?: string;
@@ -507,7 +517,21 @@ ${locationsList}
 
 COSTO DE TRANSPORTE:
 - En los moteles donde atiendes habitualmente: el cargo de transporte está anotado junto a cada uno en la lista de arriba. Los que dicen "sin cargo de transporte" son completamente GRATIS; en los demás se cobra ese monto exacto, ni más ni menos.
-- En ubicaciones externas (casa, hotel o domicilio particular del cliente vía pin): $${params.costoTransporteExterno ?? 0}.
+- En ubicaciones externas (casa, hotel o domicilio particular del cliente vía pin): $${params.costoTransporteExterno ?? 0}, salvo que el pin quede a pocos metros de uno de tus moteles habituales: entonces se cobra el cargo de ese motel, no este monto.${
+    params.ubicacionCobradaComo
+      ? `
+- EL PIN DE ESTE CLIENTE QUEDA MUY CERCA DE ${params.ubicacionCobradaComo.nombre}: su transporte se cobra igual que si fuera a ese motel, ${
+          params.ubicacionCobradaComo.cargo > 0
+            ? `$${params.ubicacionCobradaComo.cargo}`
+            : 'es decir, sin cargo de transporte'
+        }. Si pregunta cuánto es el transporte, dile exactamente eso, con naturalidad y sin explicar cómo se calcula.`
+      : ''
+  }${
+    params.ubicacionPorConfirmar
+      ? `
+- LA UBICACIÓN QUE MANDÓ ESTE CLIENTE DEBE CONFIRMARLA UN COORDINADOR ANTES DE AGENDAR. Díselo con sobriedad y cortesía: que un coordinador la revisará y le confirmará por este mismo chat. NO prometas que se aprobará, NO des a entender que hay un problema con el lugar, NO menciones vetos, listas ni motivos internos, y NO le ofrezcas otra ubicación salvo que él lo pida. Si insiste en saber por qué, dile que es un trámite de coordinación y que le avisan pronto.`
+      : ''
+  }
 
 ═══════════════════════════════════════════════
 REGLA #4 — UBICACIÓN

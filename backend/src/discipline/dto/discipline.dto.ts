@@ -128,3 +128,42 @@ export class ListConductReportsQueryDto {
   @Min(0)
   offset?: number;
 }
+
+export const MAX_LIMITE_CALIFICACIONES = 200;
+
+/**
+ * Filtros del listado general de calificaciones (lectura del admin y del
+ * auditor). `appealStatus` acepta 'any' para pedir solo las que tuvieron
+ * apelacion, resuelta o no.
+ */
+export class ListRatingsQueryDto {
+  @IsOptional() @IsIn(RATING_DIRECTIONS) direction?: RatingDirection;
+  @IsOptional()
+  @IsIn(['none', 'pending', 'upheld', 'overturned', 'any'])
+  appealStatus?: 'none' | 'pending' | 'upheld' | 'overturned' | 'any';
+  @IsOptional() @IsUUID() personId?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  maxStars?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_LIMITE_CALIFICACIONES)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+export class RatingsOverviewQueryDto {
+  @IsOptional() @IsIn(RATING_DIRECTIONS) direction?: RatingDirection;
+}

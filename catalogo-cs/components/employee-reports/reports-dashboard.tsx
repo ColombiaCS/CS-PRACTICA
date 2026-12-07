@@ -39,11 +39,14 @@ import {
 } from "./report-labels";
 
 type Props = {
-  role: "admin" | "jefe";
+  role: "admin" | "jefe" | "auditor";
   initialReports: EmployeeReportsPage;
   initialSummary: EmployeeReportSummary;
   initialTolerance: EmployeeTolerance[];
   admins?: ApiUser[];
+  /** Filtros con los que ya viene cargada la lista (p. ej. solo clientes). */
+  initialFilters?: EmployeeReportFilters;
+  title?: string;
 };
 
 const emptyFilters: EmployeeReportFilters = { page: 1, limit: 20 };
@@ -54,12 +57,14 @@ export default function ReportsDashboard({
   initialSummary,
   initialTolerance,
   admins = [],
+  initialFilters = emptyFilters,
+  title = "Reportes de empleadas",
 }: Props) {
   const [reports, setReports] = useState(initialReports);
   const [summary, setSummary] = useState(initialSummary);
   const [tolerance, setTolerance] = useState(initialTolerance);
-  const [filters, setFilters] = useState<EmployeeReportFilters>(emptyFilters);
-  const [activeFilters, setActiveFilters] = useState<EmployeeReportFilters>(emptyFilters);
+  const [filters, setFilters] = useState<EmployeeReportFilters>(initialFilters);
+  const [activeFilters, setActiveFilters] = useState<EmployeeReportFilters>(initialFilters);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"reports" | "tolerance">("reports");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -94,9 +99,9 @@ export default function ReportsDashboard({
   }
 
   function clearFilters() {
-    setFilters(emptyFilters);
-    setActiveFilters(emptyFilters);
-    startTransition(() => void loadList(emptyFilters));
+    setFilters(initialFilters);
+    setActiveFilters(initialFilters);
+    startTransition(() => void loadList(initialFilters));
   }
 
   function changePage(page: number) {
@@ -121,8 +126,8 @@ export default function ReportsDashboard({
     <>
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <PageHeader
-          title="Reportes de empleadas"
-          description={role === "admin" ? "Bandeja de atención, seguimiento y tolerancia operativa." : "Consulta los reportes y niveles de tolerancia de tu operación."}
+          title={title}
+          description={role === "admin" ? "Bandeja de atención, seguimiento y tolerancia operativa." : role === "auditor" ? "Reportes de clientes y choferes sobre las modelos, y su nivel de tolerancia. Solo lectura." : "Consulta los reportes y niveles de tolerancia de tu operación."}
         />
         <button disabled={pending}
  aria-busy={pending} onClick={() => startTransition(() => void refreshAll())} className="flex shrink-0 items-center justify-center gap-2 border border-zinc-800 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-zinc-400 transition hover:border-[#C5A55A] hover:text-[#C5A55A] disabled:opacity-50">
@@ -204,7 +209,7 @@ export default function ReportsDashboard({
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[650px] text-left">
                   <thead className="border-b border-zinc-800 text-[10px] uppercase tracking-wider text-zinc-600"><tr><th className="px-5 py-3">Empleada</th><th className="px-5 py-3">Reportes 90d</th><th className="px-5 py-3">Prórrogas 30d</th><th className="px-5 py-3">Histórico</th><th className="px-5 py-3">Nivel</th></tr></thead>
-                  <tbody>{tolerance.map((item) => { const alerted = item.reportsOverTolerance || item.extensionsOverTolerance; return <tr key={item.employeeId} className={`border-b border-zinc-900 text-sm last:border-0 ${FILA_CLICABLE}`}><td className="px-5 py-4 font-medium text-zinc-200"><Link href={`/admin/modelos/${item.employeeId}`} className={`hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}>{item.employeeName}</Link></td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.reports90Days)} max={item.reportTolerance} alerted={item.reportsOverTolerance} /></td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.extensions30Days)} max={item.extensionTolerance} alerted={item.extensionsOverTolerance} /></td><td className="px-5 py-4 text-xs text-zinc-500">{item.reportsHistorical} reportes · {item.extensionsHistorical} prórrogas</td><td className="px-5 py-4"><span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${alerted ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"}`}>{alerted ? "Revisar" : "Normal"}</span></td></tr>; })}</tbody>
+                  <tbody>{tolerance.map((item) => { const alerted = item.reportsOverTolerance || item.extensionsOverTolerance; return <tr key={item.employeeId} className={`border-b border-zinc-900 text-sm last:border-0 ${FILA_CLICABLE}`}><td className="px-5 py-4 font-medium text-zinc-200"><Link href={role === "auditor" ? `/auditor/calificaciones/employee/${item.employeeId}` : `/admin/modelos/${item.employeeId}`} className={`hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}>{item.employeeName}</Link></td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.reports90Days)} max={item.reportTolerance} alerted={item.reportsOverTolerance} /></td><td className="px-5 py-4 text-zinc-400"><Meter value={Number(item.extensions30Days)} max={item.extensionTolerance} alerted={item.extensionsOverTolerance} /></td><td className="px-5 py-4 text-xs text-zinc-500">{item.reportsHistorical} reportes · {item.extensionsHistorical} prórrogas</td><td className="px-5 py-4"><span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${alerted ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"}`}>{alerted ? "Revisar" : "Normal"}</span></td></tr>; })}</tbody>
                 </table>
               </div>
             ) : <div className="p-8 text-center text-sm text-zinc-600">No hay métricas de empleadas disponibles.</div>}

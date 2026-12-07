@@ -424,6 +424,46 @@ describe('StaffConversationsService', () => {
       ]);
     });
 
+    it('muestra la advertencia de ubicacion cerca de un lugar vetado y el lugar de cobro', async () => {
+      respuestas.bandeja = [
+        filaBandeja({
+          id: 'vetada',
+          state: {
+            cercaDeVetado: {
+              id: 'loc-v',
+              name: 'Motel Vetado',
+              distanciaM: 60,
+            },
+          },
+        }),
+        filaBandeja({
+          id: 'equivalente',
+          state: {
+            cobradoComo: { id: 'loc-1', name: 'Motel Venus', distanciaM: 30 },
+          },
+        }),
+      ];
+
+      const bandeja = await crear().listar(ADMIN, {});
+
+      const vetada = bandeja.find((c) => c.id === 'vetada');
+      expect(vetada).toMatchObject({
+        requiereAtencion: true,
+        motivosDeAtencion: ['ubicacion_vetada'],
+        ubicacionCercaDeVetado: {
+          id: 'loc-v',
+          name: 'Motel Vetado',
+          distanciaM: 60,
+        },
+      });
+      const equivalente = bandeja.find((c) => c.id === 'equivalente');
+      expect(equivalente).toMatchObject({
+        requiereAtencion: false,
+        ubicacionCercaDeVetado: null,
+        cobradoComo: { name: 'Motel Venus', distanciaM: 30 },
+      });
+    });
+
     it('sin modelos a su alcance no consulta nada', async () => {
       empleadasRepository.find.mockResolvedValue([]);
       await expect(crear().listar(JEFE, {})).resolves.toEqual([]);
@@ -772,6 +812,31 @@ describe('StaffConversationsService', () => {
   });
 
   describe('aceptar', () => {
+    describe('con la ubicacion cerca de un lugar vetado', () => {
+      beforeEach(() => {
+        estado.state = {
+          esquema: 1,
+          lifecycle: 'READY',
+          cercaDeVetado: { id: 'loc-v', name: 'Motel Vetado', distanciaM: 60 },
+        };
+        fila.state = estado.state as Record<string, unknown>;
+      });
+
+      it('exige confirmar la advertencia y no crea el servicio sin ella', async () => {
+        await expect(crear().aceptar(JEFE, CONVERSACION)).rejects.toThrow(
+          /Motel Vetado, a 60 m/,
+        );
+        expect(servicesService.reserveNext).not.toHaveBeenCalled();
+      });
+
+      it('con la advertencia confirmada crea el servicio', async () => {
+        const decision = await crear().aceptar(JEFE, CONVERSACION, true);
+
+        expect(decision.status).toBe('con_servicio');
+        expect(servicesService.reserveNext).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('con un cliente sin cuenta web crea el servicio, enlaza la conversacion y el comprobante', async () => {
       estado.state = {
         esquema: 1,

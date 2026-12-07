@@ -19,6 +19,10 @@ import {
   ReportNoteDto,
 } from './dto/report-actions.dto';
 import { ReportQueryDto } from './dto/report-query.dto';
+import {
+  recortarEventoParaAuditor,
+  recortarReporteParaAuditor,
+} from './vista-del-auditor';
 import { EmployeeReportHistory } from './entities/employee-report-history.entity';
 import {
   EmployeeReport,
@@ -229,7 +233,8 @@ export class EmployeeReportsService {
 
     const [items, total] = await qb.getManyAndCount();
     return {
-      items,
+      items:
+        actor.rol === 'auditor' ? items.map(recortarReporteParaAuditor) : items,
       total,
       page: query.page,
       limit: query.limit,
@@ -252,23 +257,29 @@ export class EmployeeReportsService {
     });
     if (!report) throw new NotFoundException('Reporte no encontrado');
     this.assertCanRead(report, actor);
-    return report;
+    return actor.rol === 'auditor'
+      ? recortarReporteParaAuditor(report)
+      : report;
   }
 
   async findHistory(id: string, actor: Usuarios) {
     const report = await this.reports.findOne({ where: { id } });
     if (!report) throw new NotFoundException('Reporte no encontrado');
     this.assertCanRead(report, actor);
-    return this.history.find({
+    const eventos = await this.history.find({
       where: { reportId: id },
       relations: { actor: true },
       order: { createdAt: 'ASC' },
     });
+    return actor.rol === 'auditor'
+      ? eventos.map(recortarEventoParaAuditor)
+      : eventos;
   }
 
   private assertCanRead(report: EmployeeReport, actor: Usuarios) {
     if (
       actor.rol !== 'admin' &&
+      actor.rol !== 'auditor' &&
       (actor.rol !== 'jefe' || report.bossId !== actor.id)
     ) {
       throw new ForbiddenException('No puedes consultar este reporte');

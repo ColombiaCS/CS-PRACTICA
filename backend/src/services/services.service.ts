@@ -78,6 +78,10 @@ import { ServiceParticipant } from '../group-services/entities/service-participa
 import { formatServiceDuration, roundOpenEndedHours } from './service-duration';
 import { APP_TIME_ZONE, APP_LOCALE } from '../common/locale';
 import { kilometrosEntre } from '../common/geo';
+import {
+  camposDeCercania,
+  ubicacionVetadaPorAprobar,
+} from '../transport-operations/cobro-por-cercania';
 import { TransportOperationsService } from '../transport-operations/transport-operations.service';
 import { ServiceOperationsService } from './operations/service-operations.service';
 import { resolverAvanceDeEmpleada } from './operations/avance-de-empleada';
@@ -105,6 +109,12 @@ export { puedeAtender };
  * Estados en los que un viaje ya salio a la calle. Si se cancela estando aqui,
  * lo mas probable es que haya costado dinero.
  */
+/** Una ubicacion nueva no hereda la aprobacion de la anterior. */
+const SIN_APROBACION_DE_VETADO = {
+  cercaDeVetadoAprobadoAt: null,
+  cercaDeVetadoAprobadoPor: null,
+} as const;
+
 const DISPATCHED_TRIP_STATES = ['aceptado', 'en_camino', 'llegado', 'en_curso'];
 
 /**
@@ -846,17 +856,36 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         createServiceDto.locationAddressSnapshot ??= lugar.address;
       }
     } else if (
-      createServiceDto.customerTransportCharge === undefined &&
       createServiceDto.ubicacionClienteLat != null &&
       createServiceDto.ubicacionClienteLng != null
     ) {
-      createServiceDto.customerTransportCharge = await this.transportOperations
+      /*
+       * Un pin del cliente se mide contra los lugares registrados: si cae en el
+       * radio de uno se cobra como si fuera a el, y si cae en el de uno vetado
+       * el servicio queda pendiente con la advertencia para el jefe. La
+       * advertencia se registra aunque el cargo venga fijado a mano: lo que
+       * decide el cobro no cambia que el punto este junto a un lugar vetado.
+       */
+      const cargo = await this.transportOperations
         .cargoDeTransporte(
           createServiceDto.ubicacionClienteLat,
           createServiceDto.ubicacionClienteLng,
         )
-        .then((cargo) => cargo.precio)
-        .catch(() => 0);
+        .catch(() => null);
+      if (cargo) {
+        if (createServiceDto.customerTransportCharge === undefined) {
+          createServiceDto.customerTransportCharge = cargo.precio;
+          Object.assign(createServiceDto, camposDeCercania(cargo));
+        } else {
+          Object.assign(createServiceDto, {
+            cercaDeVetadoId: cargo.cercaDeVetado?.id ?? null,
+            cercaDeVetadoNombre: cargo.cercaDeVetado?.name ?? null,
+            cercaDeVetadoDistanciaM: cargo.cercaDeVetado?.distanciaM ?? null,
+          });
+        }
+      } else {
+        createServiceDto.customerTransportCharge ??= 0;
+      }
     }
 
     const servicioGuardado = await this.reserveNext(createServiceDto);
@@ -1887,11 +1916,17 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         locationNameSnapshot: lugar.name,
         locationAddressSnapshot: lugar.address,
         customerTransportCharge: Number(lugar.transportCharge ?? 0),
+        ...camposDeCercania(null),
+        ...SIN_APROBACION_DE_VETADO,
       };
     } else {
       const latitud = destino.latitud!;
       const longitud = destino.longitud!;
       await this.assertDentroDeCobertura(latitud, longitud);
+
+      const cargo = await this.transportOperations
+        .cargoDeTransporte(latitud, longitud)
+        .catch(() => null);
 
       cambios = {
         ubicacionClienteLat: latitud,
@@ -1901,10 +1936,18 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         locationAddressSnapshot:
           destino.direccion?.trim() ||
           `${latitud.toFixed(5)}, ${longitud.toFixed(5)}`,
-        customerTransportCharge: await this.transportOperations
-          .cargoDeTransporte(latitud, longitud)
-          .then((cargo) => cargo.precio)
-          .catch(() => Number(service.customerTransportCharge ?? 0)),
+        customerTransportCharge:
+          cargo?.precio ?? Number(service.customerTransportCharge ?? 0),
+        ...camposDeCercania(cargo),
+        // Un destino nuevo es otra ubicacion: la aprobacion de la anterior no
+        // le vale. Si el servicio ya paso la aceptacion, quien lo cambia es un
+        // jefe o admin que ve el aviso y decide: no queda nada por aprobar.
+        ...(cargo?.cercaDeVetado && service.estado !== 'pendiente'
+          ? {
+              cercaDeVetadoAprobadoAt: new Date(),
+              cercaDeVetadoAprobadoPor: actor.id,
+            }
+          : SIN_APROBACION_DE_VETADO),
       };
     }
 
@@ -2294,6 +2337,33 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    * No crea viajes ni marca el servicio en curso: esas dos cosas ocurren solo
    * después de que ella acepte desde su portal.
    */
+  /**
+   * La ubicacion junto a un lugar vetado no avanza sola: el jefe o admin tiene
+   * que haber confirmado la advertencia. Devuelve los campos que dejan
+   * constancia de quien la aprobo y cuando (vacios si no habia nada que
+   * aprobar). Aprobar no toca el cargo: el servicio ya lleva la tarifa externa.
+   */
+  private aprobarUbicacionVetada(
+    servicio: Servicios,
+    actor: Pick<Usuarios, 'id'>,
+    confirmada: boolean,
+  ): Partial<Servicios> {
+    if (!ubicacionVetadaPorAprobar(servicio)) return {};
+    if (!confirmada) {
+      throw new ConflictException(
+        `La ubicación está cerca de un lugar vetado (${servicio.cercaDeVetadoNombre}, a ${servicio.cercaDeVetadoDistanciaM} m). ` +
+          'Confirma la advertencia para aceptar el servicio o recházalo.',
+      );
+    }
+    this.logger.warn(
+      `Ubicación del servicio ${servicio.id} junto a ${servicio.cercaDeVetadoNombre} (vetado) aprobada por ${actor.id}.`,
+    );
+    return {
+      cercaDeVetadoAprobadoAt: new Date(),
+      cercaDeVetadoAprobadoPor: actor.id,
+    };
+  }
+
   async ofrecerAEmpleada(
     id: string,
     jefeId: string,
@@ -2301,6 +2371,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     bossNotes?: string,
     habitacion?: string,
     rejectAlreadyOffered = false,
+    confirmarUbicacionVetada = false,
   ): Promise<
     Servicios & {
       uberLink?: string;
@@ -2343,6 +2414,12 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         servicio.clienteId,
       );
     }
+
+    const aprobacionDeUbicacion = this.aprobarUbicacionVetada(
+      servicio,
+      user,
+      confirmarUbicacionVetada,
+    );
 
     const current = this.serviceOperations.currentState(servicio);
     if (current === 'esperando_aceptacion_empleada') {
@@ -2392,6 +2469,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           employeeAcceptanceRemindedAt: null,
           employeeAcceptedAt: null,
           employeeAcceptanceEscalatedAt: null,
+          ...aprobacionDeUbicacion,
         },
       },
     );
@@ -2687,6 +2765,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     bossNotes?: string,
     habitacion?: string,
     deferTransport = false,
+    confirmarUbicacionVetada = false,
   ): Promise<
     Servicios & {
       uberLink?: string;
@@ -2739,6 +2818,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    const aprobacionDeUbicacion = this.aprobarUbicacionVetada(
+      servicio,
+      user,
+      confirmarUbicacionVetada,
+    );
+    Object.assign(servicio, aprobacionDeUbicacion);
+
     servicio.jefeId = jefeId;
     servicio.notasJefe = bossNotes?.trim() || null;
     servicio.habitacion = habitacion?.trim() || null;
@@ -2763,6 +2849,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           // su mensaje, pero la ficha del panel la mostraba vacia.
           habitacion: servicio.habitacion,
           transporteAgendado: deferTransport ? null : tipoTransporte,
+          ...aprobacionDeUbicacion,
         },
       );
       if (!gano) {
@@ -6645,8 +6732,15 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     return url;
   }
 
+  /**
+   * Pago al chofer por el viaje. Un lugar registrado paga la tarifa fija de 60;
+   * un pin cobrado por cercania a un lugar es el mismo destino en la practica,
+   * asi que paga igual. Sin esta regla un pin junto a un motel "local" (cargo
+   * 0 al cliente) dejaria al chofer en 0, y uno junto a un motel con cargo le
+   * pagaria la mitad de ese cargo por el mismo viaje que hace a la puerta.
+   */
   private driverPayoutFor(service: Servicios): number {
-    return service.presetLocationId
+    return service.presetLocationId || service.cobradoComoLugarId
       ? 60
       : Number(
           service.customerTransportCharge ?? service.totalTransporte ?? 0,

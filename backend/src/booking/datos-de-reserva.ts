@@ -5,6 +5,7 @@ import {
   sumMoney,
   toCents,
 } from '../common/money';
+import type { LugarCercano } from '../transport-operations/cobro-por-cercania';
 import type { MetodoPagoReserva } from './extractores-de-reserva';
 
 /**
@@ -23,6 +24,13 @@ export interface BorradorDeReserva {
   locationNameSnapshot?: string;
   locationAddressSnapshot?: string;
   customerTransportCharge?: number;
+  /** Lugar registrado con el que se equipara el cobro de un pin cercano. */
+  cobradoComo?: LugarCercano;
+  /**
+   * El pin cayo en el radio de un lugar vetado: el jefe tiene que aprobar la
+   * ubicacion al aceptar. El cliente no ve el motivo.
+   */
+  cercaDeVetado?: LugarCercano;
   /** Descuento del cliente (por instalar la app) sobre la base; lo fija el cierre de la reserva. */
   descuentoPorcentaje?: number;
   trioStatus?: string;

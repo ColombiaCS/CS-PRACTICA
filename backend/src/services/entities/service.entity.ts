@@ -30,6 +30,10 @@ import type { ServiceOperationState } from '../operations/service-operation-stat
 @Index('idx_servicios_created_at', ['createdAt'], {})
 @Index('idx_servicios_empleada', ['empleadaId'], {})
 @Index('idx_servicios_estado', ['estado'], {})
+@Index('idx_servicios_cerca_de_vetado_sin_aprobar', ['cercaDeVetadoId'], {
+  where:
+    '"cerca_de_vetado_id" IS NOT NULL AND "cerca_de_vetado_aprobado_at" IS NULL',
+})
 @Index('servicios_pkey', ['id'], { unique: true })
 @Index('idx_servicios_jefe', ['jefeId'], {})
 @Index('idx_servicios_booking_session', ['bookingSessionId'], {})
@@ -339,6 +343,51 @@ export class Servicios {
     transformer: new ColumnNumericTransformer(),
   })
   customerTransportCharge: number | null;
+
+  /*
+   * Cobro por cercania: snapshots (sin llave foranea) del lugar registrado con
+   * el que se equiparo el pin del cliente, para que el expediente diga "cobrado
+   * como Motel X (a N m)" aunque el lugar se renombre o se borre.
+   */
+  @Column('uuid', { name: 'cobrado_como_lugar_id', nullable: true })
+  cobradoComoLugarId: string | null;
+
+  @Column('varchar', {
+    name: 'cobrado_como_lugar_nombre',
+    length: 80,
+    nullable: true,
+  })
+  cobradoComoLugarNombre: string | null;
+
+  @Column('integer', { name: 'cobrado_como_distancia_m', nullable: true })
+  cobradoComoDistanciaM: number | null;
+
+  /**
+   * El pin cayo dentro del radio de un lugar vetado. El servicio no avanza
+   * hasta que un jefe o admin apruebe la ubicacion (`aprobadoAt`); rechazar el
+   * servicio sigue siendo el rechazo de siempre.
+   */
+  @Column('uuid', { name: 'cerca_de_vetado_id', nullable: true })
+  cercaDeVetadoId: string | null;
+
+  @Column('varchar', {
+    name: 'cerca_de_vetado_nombre',
+    length: 80,
+    nullable: true,
+  })
+  cercaDeVetadoNombre: string | null;
+
+  @Column('integer', { name: 'cerca_de_vetado_distancia_m', nullable: true })
+  cercaDeVetadoDistanciaM: number | null;
+
+  @Column('timestamp with time zone', {
+    name: 'cerca_de_vetado_aprobado_at',
+    nullable: true,
+  })
+  cercaDeVetadoAprobadoAt: Date | null;
+
+  @Column('uuid', { name: 'cerca_de_vetado_aprobado_por', nullable: true })
+  cercaDeVetadoAprobadoPor: string | null;
 
   @Column('numeric', {
     name: 'actual_transport_cost',

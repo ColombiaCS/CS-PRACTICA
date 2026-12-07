@@ -127,10 +127,17 @@ function Entre({ de, a, pie }: { de: string; a: string; pie: string }) {
   );
 }
 
+/**
+ * `soloLectura` es el perfil de auditor: sin botones de cierre ni de decision,
+ * sin salida al servicio del panel de admin y con los expedientes de su propia
+ * area. El backend lo impone igual; esto solo evita pintar controles muertos.
+ */
 export default function CasoDelServicioPanel({
   caso,
+  soloLectura = false,
 }: {
   caso: CasoDelServicio;
+  soloLectura?: boolean;
 }) {
   const router = useRouter();
   const [filtro, setFiltro] = useState<Filtro>("todos");
@@ -141,6 +148,11 @@ export default function CasoDelServicioPanel({
   } | null>(null);
 
   const { servicio, reports, ratings } = caso;
+
+  const expediente = (tipo: PersonType, id: string) =>
+    soloLectura
+      ? `/auditor/calificaciones/${tipo}/${id}`
+      : `/admin/reports?expediente=${tipo}:${id}`;
 
   /*
    * Los nombres de quienes intervienen. El caso trae los ids en cada fila y los
@@ -224,11 +236,13 @@ export default function CasoDelServicioPanel({
   return (
     <div className="flex flex-col gap-6">
       <Link
-        href="/admin/dashboard"
+        href={soloLectura ? "/auditor/reportes" : "/admin/dashboard"}
         className="flex w-fit items-center gap-2 text-[12px] text-zinc-500 transition-colors hover:text-[#E8D5A3]"
       >
         <ArrowLeft className="h-3.5 w-3.5 text-[#C5A55A]" />
-        <span className="font-semibold text-[#C5A55A]">Pendiente de ti</span>
+        <span className="font-semibold text-[#C5A55A]">
+          {soloLectura ? "Reportes" : "Pendiente de ti"}
+        </span>
         <span>/ Caso del servicio</span>
       </Link>
 
@@ -240,12 +254,14 @@ export default function CasoDelServicioPanel({
             : `Los ${total} reportes y calificaciones de este servicio, juntos para poder compararlos`
         }
         actions={
-          <Link
-            href="/admin/services"
-            className="rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-zinc-300 transition-colors hover:text-white"
-          >
-            Ver el servicio
-          </Link>
+          soloLectura ? undefined : (
+            <Link
+              href="/admin/services"
+              className="rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-zinc-300 transition-colors hover:text-white"
+            >
+              Ver el servicio
+            </Link>
+          )
         }
       />
 
@@ -287,7 +303,7 @@ export default function CasoDelServicioPanel({
               Jefe que autorizo
             </p>
             <p className="mt-1 truncate text-[14px] font-semibold text-white">
-              {servicio.jefeEmail ?? "Sin asignar"}
+              {servicio.jefeEmail ?? (soloLectura ? "Reservado" : "Sin asignar")}
             </p>
           </div>
         </div>
@@ -329,7 +345,7 @@ export default function CasoDelServicioPanel({
             .map((persona) => (
               <Link
                 key={`${persona.rol}-${persona.id}`}
-                href={`/admin/reports?expediente=${persona.tipo}:${persona.id}`}
+                href={expediente(persona.tipo, persona.id as string)}
                 title={`Ver el expediente de ${persona.nombre}`}
                 className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950 px-3 py-1.5 transition-colors hover:border-[#C5A55A]"
               >
@@ -485,7 +501,7 @@ export default function CasoDelServicioPanel({
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  {cerrado ? null : (
+                  {cerrado || soloLectura ? null : (
                     <>
                       <button
                         type="button"
@@ -519,10 +535,10 @@ export default function CasoDelServicioPanel({
                     expediente de la persona ya seleccionado.
                   */}
                   <Link
-                    href={`/admin/reports?expediente=${report.subjectType}:${report.subjectId}`}
+                    href={expediente(report.subjectType, report.subjectId)}
                     className={botonClase()}
                   >
-                    {report.outcome === "confirmado"
+                    {report.outcome === "confirmado" && !soloLectura
                       ? "Sancionar"
                       : "Expediente"}
                   </Link>
@@ -617,7 +633,7 @@ export default function CasoDelServicioPanel({
                   </span>
                 </div>
 
-                {apelacionAbierta ? (
+                {apelacionAbierta && !soloLectura ? (
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"

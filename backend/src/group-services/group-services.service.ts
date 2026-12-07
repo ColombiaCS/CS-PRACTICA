@@ -28,6 +28,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PaymentReceiptEvent } from '../services/entities/payment-receipt-event.entity';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
 import { Servicios } from '../services/entities/service.entity';
+import {
+  camposDeCercania,
+  seleccionarPorCercania,
+} from '../transport-operations/cobro-por-cercania';
 import { TransportSetting } from '../transport-operations/entities/transport-setting.entity';
 import { PresetServiceLocation } from '../transport-operations/entities/preset-service-location.entity';
 import { EmployeeCashObligation } from '../transport-operations/entities/employee-cash-obligation.entity';
@@ -749,11 +753,35 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
             `${presetLocation.name} está vetado: no se envían servicios a ese lugar.`,
           );
         }
+        /*
+         * Un pin que cae en el radio de un lugar registrado se cobra como ese
+         * lugar. Si cae junto a uno vetado la aprobacion de un jefe vive en el
+         * flujo de un servicio individual; el grupal no tiene ese paso, asi que
+         * se corta aqui con un mensaje claro en vez de cobrar a ciegas.
+         */
+        const cercania = presetLocation
+          ? null
+          : seleccionarPorCercania(
+              await manager.query('SELECT * FROM lugares_cercanos($1, $2)', [
+                Number(request.locationLat),
+                Number(request.locationLng),
+              ]),
+            );
+        if (cercania?.cercaDeVetado) {
+          throw new BadRequestException(
+            'La ubicación debe confirmarla un coordinador antes de armar el grupo.',
+          );
+        }
+        const cobradoComo = cercania?.lugar ?? null;
         // Un lugar de la lista cobra su propio cargo (0 si es de los locales).
         const fee = presetLocation
           ? Number(presetLocation.transportCharge ?? 0)
-          : Number(setting?.externalLocationFee ?? 0);
-        const internalDriverPayout = presetLocation ? 60 : fee / 2;
+          : cobradoComo
+            ? cobradoComo.cargo
+            : Number(setting?.externalLocationFee ?? 0);
+        // Mismo destino en la practica que un lugar de la lista: misma tarifa.
+        const internalDriverPayout =
+          presetLocation || cobradoComo ? 60 : fee / 2;
         const vehicleCount = this.billableVehicleCount(dto.transportUnits);
         const customerTransportCharge = fee * vehicleCount;
         const responsible = selections.find(
@@ -776,6 +804,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
             locationNameSnapshot: presetLocation?.name ?? null,
             locationAddressSnapshot:
               presetLocation?.address ?? request.locationReference ?? null,
+            ...camposDeCercania({
+              lugar: cobradoComo,
+              cercaDeVetado: null,
+            }),
             precioBaseHoraPactado: Number(responsible.hourlyRateSnapshot),
             totalBase: 0,
             totalExtras: 0,
@@ -1341,13 +1373,13 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
               zona: 'domicilio',
               tarifa:
                 provider === 'interno'
-                  ? service.presetLocationId
+                  ? service.presetLocationId || service.cobradoComoLugarId
                     ? 60
                     : Number(service.transportFeeSnapshot) / 2
                   : 0,
               driverPayout:
                 provider === 'interno'
-                  ? service.presetLocationId
+                  ? service.presetLocationId || service.cobradoComoLugarId
                     ? 60
                     : Number(service.transportFeeSnapshot) / 2
                   : 0,
@@ -1732,13 +1764,13 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
               zona: 'domicilio',
               tarifa:
                 provider === 'interno'
-                  ? service.presetLocationId
+                  ? service.presetLocationId || service.cobradoComoLugarId
                     ? 60
                     : Number(service.transportFeeSnapshot) / 2
                   : 0,
               driverPayout:
                 provider === 'interno'
-                  ? service.presetLocationId
+                  ? service.presetLocationId || service.cobradoComoLugarId
                     ? 60
                     : Number(service.transportFeeSnapshot) / 2
                   : 0,

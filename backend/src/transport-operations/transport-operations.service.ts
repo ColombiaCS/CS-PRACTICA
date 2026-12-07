@@ -6,12 +6,16 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { metrosEntre } from '../common/geo';
 import {
   SavePresetLocationDto,
   SaveZoneDto,
 } from './dto/transport-operation.dto';
 import { ZonaTarifa } from './entities/zona-tarifa.entity';
+import {
+  seleccionarPorCercania,
+  type CargoDeTransporte,
+  type FilaDeLugarCercano,
+} from './cobro-por-cercania';
 import { buscarZona, type ZonaDeTarifa } from './zona-de-tarifa';
 import { PresetServiceLocation } from './entities/preset-service-location.entity';
 import { TransportSetting } from './entities/transport-setting.entity';
@@ -125,20 +129,70 @@ export class TransportOperationsService {
   }
 
   /**
-   * Cargo de traslado de una ubicacion externa a partir de sus coordenadas.
+   * Cargo de traslado de una ubicacion a partir de sus coordenadas.
    *
-   * Si el punto cae en una zona con precio, se cobra el de la zona; si no, el
-   * cargo fijo de siempre. Con la tabla de zonas vacia siempre es el cargo fijo,
-   * asi que cargar la lista es lo unico que cambia lo que se cobra. El chofer
-   * cobra la mitad del cargo al cliente, de modo que la zona tambien fija su pago.
+   * Orden de prioridad: un lugar registrado activo y no vetado en cuyo radio
+   * cae el punto (se cobra su `transport_charge`, como si el cliente fuera a
+   * ese lugar), luego la zona con precio, y al final el cargo fijo externo. Con
+   * la tabla de zonas vacia y sin lugares cerca siempre es el cargo fijo. El
+   * chofer cobra por el viaje lo mismo que un lugar de la lista (ver
+   * `driverPayoutFor`), asi que la cercania tambien fija su pago.
+   *
+   * Si el punto cae en el radio de un lugar VETADO sin que haya uno activo mas
+   * cerca, el precio es el de siempre (zona o cargo fijo) y se devuelve
+   * `cercaDeVetado`: decide un jefe, no esta funcion.
    */
   async cargoDeTransporte(
     lat: number,
     lng: number,
-  ): Promise<{ precio: number; zona: string | null }> {
+  ): Promise<CargoDeTransporte> {
+    const cercania = await this.lugaresCercanos(lat, lng);
+    if (cercania.lugar) {
+      const { cargo, ...lugar } = cercania.lugar;
+      return { precio: cargo, zona: null, lugar, cercaDeVetado: null };
+    }
     const zona = buscarZona(await this.activeZones(), lat, lng);
-    if (zona) return { precio: zona.precio, zona: zona.nombre };
-    return { precio: await this.externalLocationFee(), zona: null };
+    if (zona) {
+      return {
+        precio: zona.precio,
+        zona: zona.nombre,
+        lugar: null,
+        cercaDeVetado: cercania.cercaDeVetado,
+      };
+    }
+    return {
+      precio: await this.externalLocationFee(),
+      zona: null,
+      lugar: null,
+      cercaDeVetado: cercania.cercaDeVetado,
+    };
+  }
+
+  /**
+   * Lee de la base sin cache: un veto o un radio recien cambiados tienen que
+   * aplicar en el acto, y la consulta es una sola pasada sobre una tabla de
+   * decenas de filas. Si la consulta falla se cobra como siempre y se avisa en
+   * el log: perder la cercania cobra de mas o de menos un servicio, pero no
+   * debe tumbar la reserva.
+   */
+  private async lugaresCercanos(lat: number, lng: number) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return seleccionarPorCercania([]);
+    }
+    try {
+      const filas: FilaDeLugarCercano[] = await this.locations.query(
+        'SELECT * FROM lugares_cercanos($1, $2)',
+        [lat, lng],
+      );
+      return seleccionarPorCercania(filas);
+    } catch (error) {
+      this.logger.error(
+        `No se pudo medir la cercania a los lugares registrados: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return seleccionarPorCercania([]);
+    }
   }
 
   private async activeZones(): Promise<ZonaDeTarifa[]> {

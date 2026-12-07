@@ -1,11 +1,11 @@
 /** @jest-environment node */
-import AuditorPage from "./page";
 import CortesAuditorPage from "./cortes/page";
 import CorteAuditorPage from "./cortes/[id]/page";
 
 /*
  * El area del auditor perdio su hoja de corte: sus rutas viejas redirigen al
- * dinero, que reutiliza las mismas vistas en solo lectura.
+ * dinero, que reutiliza las mismas vistas en solo lectura. La portada ya no
+ * redirige: tiene su propia pantalla (portada.spec.tsx).
  */
 const redirect = jest.fn((destino: string) => {
   throw new Error(`REDIRECT:${destino}`);
@@ -18,8 +18,7 @@ jest.mock("@/lib/auth", () => ({
   getCurrentUser: jest.fn(async () => ({ rol: "auditor" })),
 }));
 
-it("el inicio y la hoja de corte llevan al dinero del auditor", () => {
-  expect(() => AuditorPage()).toThrow("REDIRECT:/auditor/dinero");
+it("la hoja de corte vieja lleva al dinero del auditor", () => {
   expect(() => CortesAuditorPage()).toThrow("REDIRECT:/auditor/dinero");
 });
 

@@ -141,9 +141,15 @@ export async function enviarMediaDelEquipoAction(
 
 export async function aceptarSolicitudAction(
   conversationId: string,
+  /** Confirma la advertencia de ubicacion cerca de un lugar vetado. */
+  confirmarUbicacionVetada = false,
 ): Promise<ResultadoDelEquipo<DecisionSobreBorrador>> {
   if (!UUID.test(conversationId)) return ID_INVALIDO;
-  return llamar(`/staff/conversations/${conversationId}/accept`, {}, "aceptar");
+  return llamar(
+    `/staff/conversations/${conversationId}/accept`,
+    confirmarUbicacionVetada ? { confirmarUbicacionVetada: true } : {},
+    "aceptar",
+  );
 }
 
 export async function rechazarSolicitudAction(

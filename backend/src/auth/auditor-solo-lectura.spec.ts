@@ -4,6 +4,12 @@ import { METHOD_METADATA } from '@nestjs/common/constants';
 import { RequestMethod } from '@nestjs/common';
 import { ESCRITURA_DEL_AUDITOR_KEY } from './decorators/escritura-del-auditor.decorator';
 import { ROLES_KEY } from './decorators/roles.decorator';
+import { DisciplineController } from '../discipline/discipline.controller';
+import { EmployeeReportsController } from '../employee-reports/employee-reports.controller';
+import { PATH_METADATA } from '@nestjs/common/constants';
+import { Reflector } from '@nestjs/core';
+import type { ExecutionContext } from '@nestjs/common';
+import { RolesGuard } from './guards/roles.guard';
 
 /*
  * Invariante del perfil de auditor: ninguna ruta que lo nombre en @Roles puede
@@ -77,4 +83,103 @@ describe('Invariante: el auditor solo lee', () => {
     // Solo la contraseña: el perfil (nombre, telefono) tambien es escritura.
     expect(marcadas).toEqual(['UsersController.cambiarMiPassword']);
   });
+});
+
+/*
+ * Reportes, quejas y calificaciones: el auditor ve todo y no mueve nada. Se
+ * fijan por nombre las lecturas que se le abren y se exige que ninguna otra
+ * ruta de esos dos modulos lo nombre; asi una escritura nueva no hereda su
+ * acceso del @Roles de la clase.
+ */
+describe('Auditor: reportes, disciplina y calificaciones', () => {
+  function rutasDe(controller: { prototype: object; name: string }) {
+    return Object.getOwnPropertyNames(controller.prototype)
+      .map((clave) => {
+        const handler = (controller.prototype as Record<string, unknown>)[
+          clave
+        ] as object;
+        const metodo = Reflect.getMetadata(METHOD_METADATA, handler) as
+          RequestMethod | undefined;
+        if (metodo === undefined) return null;
+        const roles = (Reflect.getMetadata(ROLES_KEY, handler) ??
+          Reflect.getMetadata(ROLES_KEY, controller)) as string[] | undefined;
+        return {
+          clave,
+          metodo,
+          ruta: Reflect.getMetadata(PATH_METADATA, handler) as string,
+          auditor: Boolean(roles?.includes('auditor')),
+        };
+      })
+      .filter((ruta) => ruta !== null);
+  }
+
+  it('lee los reportes de empleadas: listado, resumen, tolerancia y detalle', () => {
+    const abiertas = rutasDe(EmployeeReportsController)
+      .filter((ruta) => ruta.auditor)
+      .map((ruta) => ruta.ruta)
+      .sort();
+    expect(abiertas).toEqual(
+      ['/', ':id', ':id/history', 'dashboard-summary', 'tolerance'].sort(),
+    );
+  });
+
+  it('lee la disciplina y las calificaciones de todo el sistema', () => {
+    const abiertas = rutasDe(DisciplineController)
+      .filter((ruta) => ruta.auditor)
+      .map((ruta) => ruta.ruta)
+      .sort();
+    expect(abiertas).toEqual(
+      [
+        'appeals',
+        'cases/:serviceId',
+        'dossiers/:subjectType/:subjectId',
+        'ratings',
+        'ratings/employee/:employeeId',
+        'ratings/employee/:employeeId/history',
+        'ratings/overview',
+        'reports',
+        'sanctions',
+      ].sort(),
+    );
+  });
+
+  it.each([
+    ['EmployeeReportsController', EmployeeReportsController],
+    ['DisciplineController', DisciplineController],
+  ])('%s: toda ruta del auditor es de lectura', (_nombre, controller) => {
+    const infractoras = rutasDe(controller).filter(
+      (ruta) => ruta.auditor && !LECTURA.includes(ruta.metodo),
+    );
+    expect(infractoras).toEqual([]);
+  });
+
+  it.each([
+    ['EmployeeReportsController', EmployeeReportsController],
+    ['DisciplineController', DisciplineController],
+  ])(
+    '%s: RolesGuard niega al auditor en cada escritura',
+    (_nombre, controller) => {
+      const guard = new RolesGuard(new Reflector());
+      const escrituras = rutasDe(controller).filter(
+        (ruta) => !LECTURA.includes(ruta.metodo),
+      );
+      expect(escrituras.length).toBeGreaterThan(3);
+      for (const ruta of escrituras) {
+        const contexto = {
+          getHandler: () =>
+            (controller.prototype as unknown as Record<string, () => void>)[
+              ruta.clave
+            ],
+          getClass: () => controller,
+          switchToHttp: () => ({
+            getRequest: () => ({ user: { rol: 'auditor' } }),
+          }),
+        } as unknown as ExecutionContext;
+        expect([ruta.clave, guard.canActivate(contexto)]).toEqual([
+          ruta.clave,
+          false,
+        ]);
+      }
+    },
+  );
 });

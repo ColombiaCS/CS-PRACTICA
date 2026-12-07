@@ -21,6 +21,7 @@ function lugar(extra: Partial<PresetLocation> = {}): PresetLocation {
     active: true,
     sortOrder: 0,
     transportCharge: 600,
+    radiusM: 200,
     vetoed: false,
     vetoedReason: null,
     vetoedAt: null,
@@ -30,7 +31,7 @@ function lugar(extra: Partial<PresetLocation> = {}): PresetLocation {
 
 const LUGARES = [
   lugar(),
-  lugar({ id: "l2", name: "Motel Local", transportCharge: 0 }),
+  lugar({ id: "l2", name: "Motel Local", transportCharge: 0, radiusM: 0 }),
   lugar({ id: "l3", name: "Motel Venus", vetoed: true, vetoedReason: "Agresión a una modelo" }),
 ];
 
@@ -62,6 +63,12 @@ describe("LugaresPreestablecidos", () => {
     expect(screen.getByText("Sin cargo de transporte")).toBeTruthy();
     expect(screen.getByText("Vetado")).toBeTruthy();
     expect(screen.getByText("Motivo: Agresión a una modelo")).toBeTruthy();
+  });
+
+  it("muestra el radio de cobro por cercanía de cada lugar y avisa cuando está apagado", () => {
+    pintar();
+    expect(screen.getAllByText("Cobro por cercanía: hasta 200 m")).toHaveLength(2);
+    expect(screen.getByText("Sin cobro por cercanía")).toBeTruthy();
   });
 
   it("el filtro de vetados deja solo los vetados", () => {

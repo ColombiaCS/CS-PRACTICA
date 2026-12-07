@@ -19,6 +19,7 @@ import {
   CreateRatingDto,
   CreateSanctionDto,
   ListConductReportsQueryDto,
+  ListRatingsQueryDto,
   RevokeSanctionDto,
 } from './dto/discipline.dto';
 import { ConductReport } from './entities/conduct-report.entity';
@@ -573,7 +574,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         )`,
         { bossId: actor.id },
       );
-    } else if (actor.rol !== 'admin') {
+    } else if (actor.rol !== 'admin' && actor.rol !== 'auditor') {
       throw new ForbiddenException(
         'No puede consultar reportes disciplinarios',
       );
@@ -582,7 +583,18 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
     // Sin limit se devuelve todo, como hasta ahora; con el, el DTO ya lo acoto.
     if (filters.limit !== undefined) query.take(filters.limit);
     if (filters.offset) query.skip(filters.offset);
-    return query.getMany();
+    const reportes = await query.getMany();
+    /*
+     * El auditor no tiene el directorio del panel (empleadas, choferes y
+     * clientes completos) para traducir ids a nombres, asi que la lista ya los
+     * lleva resueltos.
+     */
+    return actor.rol === 'auditor'
+      ? this.conNombres(reportes, [
+          ['reporterType', 'reporterId', 'reporterName'],
+          ['subjectType', 'subjectId', 'subjectName'],
+        ])
+      : reportes;
   }
 
   async closeReport(id: string, dto: CloseConductReportDto, admin: Actor) {
@@ -1117,10 +1129,19 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
     subjectType?: PersonType,
     subjectId?: string,
   ) {
-    if (actor.rol !== 'admin' && actor.rol !== 'jefe') {
+    if (
+      actor.rol !== 'admin' &&
+      actor.rol !== 'jefe' &&
+      actor.rol !== 'auditor'
+    ) {
       throw new ForbiddenException('No puede consultar sanciones');
     }
-    await this.expireSanctions();
+    /*
+     * Caducar suspensiones escribe (devuelve la disponibilidad a la persona),
+     * y una lectura del auditor no puede tocar nada: para el el estado se
+     * deduce de la fecha al devolver la lista.
+     */
+    if (actor.rol !== 'auditor') await this.expireSanctions();
     const query = this.sanctions.createQueryBuilder('sanction');
     if (subjectType) {
       query.andWhere('sanction.subjectType = :subjectType', { subjectType });
@@ -1145,11 +1166,75 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         { bossId: actor.id },
       );
     }
-    return query.orderBy('sanction.createdAt', 'DESC').getMany();
+    const sanciones = await query
+      .orderBy('sanction.createdAt', 'DESC')
+      .getMany();
+    if (actor.rol !== 'auditor') return sanciones;
+    const ahora = Date.now();
+    const vigentes = sanciones.map((sancion) =>
+      sancion.status === 'active' &&
+      sancion.type === 'suspension' &&
+      sancion.endsAt &&
+      new Date(sancion.endsAt).getTime() <= ahora
+        ? { ...sancion, status: 'expired' as const }
+        : sancion,
+    );
+    return this.conNombres(vigentes, [
+      ['subjectType', 'subjectId', 'subjectName'],
+    ]);
+  }
+
+  /**
+   * Agrega el nombre de cada persona a las filas, con una sola consulta. Un
+   * jefe o admin (`boss`) queda sin nombre: es una cuenta de personal.
+   */
+  private async conNombres<T extends object>(
+    filas: T[],
+    campos: Array<[tipo: string, id: string, destino: string]>,
+  ): Promise<Array<T & Record<string, string | null>>> {
+    const ids = new Set<string>();
+    for (const fila of filas) {
+      const registro = fila as Record<string, unknown>;
+      for (const [tipo, id] of campos) {
+        if (registro[tipo] !== 'boss' && typeof registro[id] === 'string') {
+          ids.add(registro[id]);
+        }
+      }
+    }
+    const nombres = new Map<string, string>();
+    if (ids.size) {
+      const encontrados: Array<{ tipo: string; id: string; nombre: string }> =
+        (await this.dataSource.query(
+          `SELECT 'employee' AS tipo, id, nombre_artistico AS nombre
+             FROM empleadas WHERE id = ANY($1::uuid[])
+           UNION ALL
+           SELECT 'driver', id, nombre FROM choferes WHERE id = ANY($1::uuid[])
+           UNION ALL
+           SELECT 'client', id, nombre FROM clientes WHERE id = ANY($1::uuid[])`,
+          [[...ids]],
+        )) ?? [];
+      for (const fila of encontrados) {
+        nombres.set(`${fila.tipo}:${fila.id}`, fila.nombre);
+      }
+    }
+    return filas.map((fila) => {
+      const registro = fila as Record<string, unknown>;
+      const extra: Record<string, string | null> = {};
+      for (const [tipo, id, destino] of campos) {
+        extra[destino] =
+          nombres.get(`${String(registro[tipo])}:${String(registro[id])}`) ??
+          null;
+      }
+      return { ...fila, ...extra };
+    });
   }
 
   async getDossier(actor: Actor, subjectType: PersonType, subjectId: string) {
-    if (actor.rol !== 'admin' && actor.rol !== 'jefe') {
+    if (
+      actor.rol !== 'admin' &&
+      actor.rol !== 'jefe' &&
+      actor.rol !== 'auditor'
+    ) {
       throw new ForbiddenException('No puede consultar expedientes');
     }
     if (actor.rol === 'jefe') {
@@ -1169,11 +1254,27 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
         order: { createdAt: 'DESC' },
       }),
     ]);
+    const [subjectName] =
+      actor.rol === 'auditor'
+        ? (
+            await this.conNombres(
+              [{ subjectType, subjectId }],
+              [['subjectType', 'subjectId', 'subjectName']],
+            )
+          ).map((fila) => fila.subjectName)
+        : [undefined];
     return {
       subjectType,
       subjectId,
+      subjectName,
       ratings,
-      reports,
+      reports:
+        actor.rol === 'auditor'
+          ? await this.conNombres(reports, [
+              ['reporterType', 'reporterId', 'reporterName'],
+              ['subjectType', 'subjectId', 'subjectName'],
+            ])
+          : reports,
       reportsMade,
       reportsMadeSummary: this.resumirReportesHechos(reportsMade),
       sanctions,
@@ -1515,7 +1616,7 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
       if (!propio) {
         throw new ForbiddenException('Ese servicio no es de su zona');
       }
-    } else if (actor.rol !== 'admin') {
+    } else if (actor.rol !== 'admin' && actor.rol !== 'auditor') {
       throw new ForbiddenException('No puede consultar el caso de un servicio');
     }
 
@@ -1594,6 +1695,8 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
       [serviceId],
     );
     if (!servicio) throw new NotFoundException('Servicio no encontrado');
+    // El correo del jefe es una cuenta de personal: el auditor no la recibe.
+    if (actor.rol === 'auditor') servicio.jefeEmail = null;
 
     return { servicio, reports, ratings };
   }
@@ -2037,6 +2140,148 @@ export class DisciplineService implements OnModuleInit, OnModuleDestroy {
        ORDER BY created_at DESC
        LIMIT 100`,
       [employeeId],
+    );
+  }
+
+  /*
+   * Quien califica y a quien, segun el sentido. Las cuatro direcciones guardan
+   * las tres columnas de persona de la misma fila, asi que el nombre se elige
+   * por direccion y no por lo que venga lleno.
+   */
+  private static readonly NOMBRE_DE_QUIEN_CALIFICA = `CASE r.direction::text
+         WHEN 'client_to_employee' THEN c.nombre
+         WHEN 'employee_to_client' THEN e.nombre_artistico
+         WHEN 'driver_to_employee' THEN ch.nombre
+         ELSE e.nombre_artistico END`;
+  private static readonly NOMBRE_DE_QUIEN_RECIBE = `CASE r.direction::text
+         WHEN 'client_to_employee' THEN e.nombre_artistico
+         WHEN 'employee_to_client' THEN c.nombre
+         WHEN 'driver_to_employee' THEN e.nombre_artistico
+         ELSE ch.nombre END`;
+
+  /**
+   * Todas las calificaciones del sistema, de la mas reciente a la mas vieja,
+   * con el nombre de quien califica y de quien recibe. Es lectura pura: la usan
+   * el admin y el auditor.
+   */
+  async listRatings(filters: ListRatingsQueryDto) {
+    const params: unknown[] = [];
+    const where: string[] = [];
+    const param = (valor: unknown) => {
+      params.push(valor);
+      return `$${params.length}`;
+    };
+    if (filters.direction) {
+      where.push(`r.direction::text = ${param(filters.direction)}`);
+    }
+    if (filters.appealStatus === 'any') {
+      where.push(`(r.appeal_status <> 'none' OR r.appeal_reason IS NOT NULL)`);
+    } else if (filters.appealStatus) {
+      where.push(`r.appeal_status = ${param(filters.appealStatus)}`);
+    }
+    if (filters.personId) {
+      const id = param(filters.personId);
+      where.push(
+        `(r.employee_id = ${id} OR r.driver_id = ${id} OR r.client_id = ${id})`,
+      );
+    }
+    if (filters.maxStars) {
+      where.push(`r.stars <= ${param(filters.maxStars)}`);
+    }
+    const limit = param(filters.limit ?? 50);
+    const offset = param(filters.offset ?? 0);
+    const condicion = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const from = `FROM interaction_ratings r
+       LEFT JOIN viajes v ON v.id = r.trip_id
+       LEFT JOIN empleadas e ON e.id = r.employee_id
+       LEFT JOIN choferes ch ON ch.id = r.driver_id
+       LEFT JOIN clientes c ON c.id = r.client_id`;
+
+    const [items, [total]] = await Promise.all([
+      this.dataSource.query(
+        `SELECT
+           r.id,
+           r.direction,
+           r.stars,
+           r.comment,
+           r.appeal_status AS "appealStatus",
+           r.appeal_reason AS "appealReason",
+           r.created_at AS "createdAt",
+           COALESCE(r.service_id, v.servicio_id) AS "serviceId",
+           ${DisciplineService.NOMBRE_DE_QUIEN_CALIFICA} AS "calificador",
+           ${DisciplineService.NOMBRE_DE_QUIEN_RECIBE} AS "calificado",
+           CASE r.direction::text
+             WHEN 'client_to_employee' THEN r.employee_id
+             WHEN 'employee_to_client' THEN r.client_id
+             WHEN 'driver_to_employee' THEN r.employee_id
+             ELSE r.driver_id END AS "calificadoId",
+           CASE r.direction::text
+             WHEN 'client_to_employee' THEN 'employee'
+             WHEN 'employee_to_client' THEN 'client'
+             WHEN 'driver_to_employee' THEN 'employee'
+             ELSE 'driver' END AS "calificadoTipo"
+         ${from}
+         ${condicion}
+         ORDER BY r.created_at DESC
+         LIMIT ${limit} OFFSET ${offset}`,
+        params,
+      ),
+      this.dataSource.query(
+        `SELECT COUNT(*)::int AS total ${from} ${condicion}`,
+        params.slice(0, params.length - 2),
+      ),
+    ]);
+    return { items, total: total?.total ?? 0 };
+  }
+
+  /**
+   * El promedio de cada persona por sentido. Cuenta lo mismo que el expediente
+   * (`ratingSummary`): las apelaciones pendientes o ganadas no pesan, para que
+   * la cifra de aqui y la de la ficha no discrepen.
+   */
+  async ratingsOverview(direction?: RatingDirection) {
+    return this.dataSource.query(
+      `SELECT
+         t.direction,
+         t.tipo AS "subjectType",
+         t.persona_id AS "subjectId",
+         t.nombre,
+         ROUND(AVG(t.stars)::numeric, 2)::float AS average,
+         COUNT(*)::int AS count,
+         COUNT(*) FILTER (WHERE t.stars <= 2)::int AS "lowCount",
+         (SELECT COUNT(*)::int FROM interaction_ratings p
+           WHERE p.appeal_status = 'pending'
+             AND p.direction::text = t.direction::text
+             AND (CASE t.direction::text
+               WHEN 'client_to_employee' THEN p.employee_id
+               WHEN 'employee_to_client' THEN p.client_id
+               WHEN 'driver_to_employee' THEN p.employee_id
+               ELSE p.driver_id END) = t.persona_id) AS "pendingAppeals"
+       FROM (
+         SELECT r.direction, r.stars,
+           CASE r.direction::text
+             WHEN 'client_to_employee' THEN 'employee'
+             WHEN 'employee_to_client' THEN 'client'
+             WHEN 'driver_to_employee' THEN 'employee'
+             ELSE 'driver' END AS tipo,
+           CASE r.direction::text
+             WHEN 'client_to_employee' THEN r.employee_id
+             WHEN 'employee_to_client' THEN r.client_id
+             WHEN 'driver_to_employee' THEN r.employee_id
+             ELSE r.driver_id END AS persona_id,
+           ${DisciplineService.NOMBRE_DE_QUIEN_RECIBE} AS nombre
+         FROM interaction_ratings r
+         LEFT JOIN empleadas e ON e.id = r.employee_id
+         LEFT JOIN choferes ch ON ch.id = r.driver_id
+         LEFT JOIN clientes c ON c.id = r.client_id
+         WHERE r.appeal_status NOT IN ('pending', 'overturned')
+           AND ($1::text IS NULL OR r.direction::text = $1)
+       ) t
+       WHERE t.persona_id IS NOT NULL
+       GROUP BY t.direction, t.tipo, t.persona_id, t.nombre
+       ORDER BY average ASC, count DESC
+       LIMIT 500`,
+      [direction ?? null],
     );
   }
 

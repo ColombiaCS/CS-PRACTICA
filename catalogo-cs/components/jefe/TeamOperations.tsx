@@ -50,7 +50,9 @@ import ServiceStatusBadge from "@/components/services/service-status-badge";
 import CancelServiceDialog from "@/components/services/cancel-service-dialog";
 import ServiceRescheduleDialog from "@/components/services/service-reschedule-dialog";
 import ServiceLocationDialog from "@/components/services/service-location-dialog";
+import AvisoDeCercania from "@/components/erp/aviso-de-cercania";
 import GaleriaFotos from "@/components/erp/galeria-fotos";
+import { advertenciaPorAprobar } from "@/lib/cobro-por-cercania";
 import CerrarPorOficina from "@/components/services/cerrar-por-oficina";
 import ReasignarModelo from "@/components/services/reasignar-modelo";
 import ManualServiceControls from "@/components/jefe/ManualServiceControls";
@@ -475,6 +477,7 @@ export default function TeamOperations({
     decision: "aceptar" | "rechazar",
     transport: "chofer" | "uber" = "chofer",
     bossNotes?: string,
+    confirmarUbicacionVetada = false,
   ) {
     startTransition(async () => {
       const result = await decidePendingService(
@@ -482,6 +485,7 @@ export default function TeamOperations({
         decision,
         transport,
         bossNotes,
+        confirmarUbicacionVetada,
       );
       if (!result.success) {
         toast.error(result.error);
@@ -787,8 +791,15 @@ export default function TeamOperations({
           )}
           disabled={pending}
           onClose={() => setAcceptingService(null)}
-          onAccept={(transport, notes) =>
-            decide(acceptingService, "aceptar", transport, notes)
+          onReject={() => decide(acceptingService, "rechazar")}
+          onAccept={(transport, notes, confirmarUbicacionVetada) =>
+            decide(
+              acceptingService,
+              "aceptar",
+              transport,
+              notes,
+              confirmarUbicacionVetada,
+            )
           }
         />
       )}
@@ -1233,6 +1244,7 @@ function ServiceCard({
       </dl>
 
       <DestinoDelServicio service={service} />
+      <AvisoDeCercania servicio={service} className="mt-3" />
 
       {service.notasJefe && (
         <div className="mt-3 border-l-2 border-[#C5A55A]/70 bg-black/50 px-4 py-3">
@@ -1764,14 +1776,29 @@ export function AcceptServiceDialog({
   disabled,
   onClose,
   onAccept,
+  onReject,
 }: {
   service: Service;
   previousService?: Service;
   disabled: boolean;
   onClose: () => void;
-  onAccept: (transport: "chofer" | "uber", notes?: string) => void;
+  /** Rechaza el servicio; se ofrece cuando hay una ubicacion vetada por resolver. */
+  onReject?: () => void;
+  onAccept: (
+    transport: "chofer" | "uber",
+    notes?: string,
+    confirmarUbicacionVetada?: boolean,
+  ) => void;
 }) {
   const [notes, setNotes] = useState("");
+  /*
+   * Un pin junto a un lugar vetado no se acepta de corrido: el jefe confirma
+   * que vio la advertencia, y sin esa casilla el boton no avanza. Rechazar el
+   * servicio sigue estando en su tarjeta.
+   */
+  const porAprobar = advertenciaPorAprobar(service);
+  const [apruebaUbicacion, setApruebaUbicacion] = useState(false);
+  const bloqueado = disabled || (porAprobar && !apruebaUbicacion);
   const tituloId = useId();
   const panel = useModalAccesible<HTMLElement>({
     bloqueado: disabled,
@@ -1831,6 +1858,21 @@ export function AcceptServiceDialog({
             </p>
           )}
         </div>
+        <AvisoDeCercania servicio={service} className="mt-4" />
+        {porAprobar && (
+          <label className="mt-3 flex items-start gap-3 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              checked={apruebaUbicacion}
+              onChange={(event) => setApruebaUbicacion(event.target.checked)}
+              className="mt-1 h-4 w-4 accent-[#C5A55A]"
+            />
+            <span>
+              Apruebo esta ubicación. Se cobra la tarifa externa normal, no el
+              cargo del lugar vetado.
+            </span>
+          </label>
+        )}
         <label className="mt-5 block">
           <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C5A55A]">
             Notas para la empleada, opcionales
@@ -1844,12 +1886,22 @@ export function AcceptServiceDialog({
             className="mt-2 w-full resize-none rounded-xl border border-zinc-800 bg-black px-4 py-3 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-[#C5A55A]"
           />
         </label>
+        {porAprobar && onReject && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onReject}
+            className="mt-4 w-full rounded-xl border border-red-500/50 px-4 py-3 text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-500 hover:text-black disabled:opacity-50"
+          >
+            Rechazar servicio
+          </button>
+        )}
         <div className="mt-5">
           {sameLocation ? (
             <button
               type="button"
-              disabled={disabled}
-              onClick={() => onAccept("chofer", notes)}
+              disabled={bloqueado}
+              onClick={() => onAccept("chofer", notes, apruebaUbicacion)}
               className="sm:col-span-2 rounded-xl bg-[#C5A55A] px-4 py-3 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-50"
             >
               Aceptar en la misma ubicación
@@ -1858,8 +1910,8 @@ export function AcceptServiceDialog({
             <>
               <button
                 type="button"
-                disabled={disabled}
-                onClick={() => onAccept("chofer", notes)}
+                disabled={bloqueado}
+                onClick={() => onAccept("chofer", notes, apruebaUbicacion)}
                className="w-full rounded-xl bg-[#C5A55A] px-4 py-3 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-50"
               >
                  Enviar servicio a la empleada

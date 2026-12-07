@@ -30,6 +30,7 @@ import {
 import { ListMessagesDto } from './dto/list-messages.dto';
 import {
   ListStaffConversationsDto,
+  AcceptBookingDraftDto,
   RejectBookingDraftDto,
   ReleaseConversationDto,
   SendStaffMessageDto,
@@ -154,8 +155,13 @@ export class StaffConversationsController {
   accept(
     @GetUser() actor: Usuarios,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AcceptBookingDraftDto,
   ): Promise<DecisionSobreBorrador> {
-    return this.staffService.aceptar(actor, id);
+    return this.staffService.aceptar(
+      actor,
+      id,
+      dto?.confirmarUbicacionVetada === true,
+    );
   }
 
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

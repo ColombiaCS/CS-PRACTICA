@@ -6,6 +6,8 @@ import { motion } from "framer-motion";
 import { ChevronLeft, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 
+import AvisoDeCercania from "@/components/erp/aviso-de-cercania";
+
 import {
   aceptarSolicitudAction,
   devolverControlAction,
@@ -99,6 +101,8 @@ export default function ConversacionChatWeb({
   const [ocupado, setOcupado] = useState(false);
   const [errorDialogo, setErrorDialogo] = useState("");
   const [motivo, setMotivo] = useState("");
+  /* Casilla de la advertencia de lugar vetado: sin ella no se acepta esa solicitud. */
+  const [apruebaUbicacion, setApruebaUbicacion] = useState(false);
   const [imagen, setImagen] = useState<{ url: string; titulo: string } | null>(null);
 
   const mensajesRef = useRef(mensajes);
@@ -350,6 +354,7 @@ export default function ConversacionChatWeb({
   function abrirDialogo(cual: Exclude<Dialogo, null>) {
     setErrorDialogo("");
     setMotivo("");
+    setApruebaUbicacion(false);
     setDialogo(cual);
   }
 
@@ -360,6 +365,10 @@ export default function ConversacionChatWeb({
 
   async function confirmar() {
     if (!dialogo || ocupado) return;
+    if (dialogo === "aceptar" && conversacion.ubicacionCercaDeVetado && !apruebaUbicacion) {
+      setErrorDialogo("Confirma la advertencia de la ubicación para aceptar, o rechaza la solicitud.");
+      return;
+    }
     setOcupado(true);
     setErrorDialogo("");
     try {
@@ -393,7 +402,7 @@ export default function ConversacionChatWeb({
       } else {
         const resultado =
           dialogo === "aceptar"
-            ? await aceptarSolicitudAction(conversationId)
+            ? await aceptarSolicitudAction(conversationId, apruebaUbicacion)
             : await rechazarSolicitudAction(conversationId, motivo);
         if (!resultado.success) {
           setErrorDialogo(resultado.error);
@@ -516,6 +525,14 @@ export default function ConversacionChatWeb({
             {conversacion.comprobanteEnRevision ? (
               <p className="text-xs text-[#E8D5A3]">Hay un comprobante de pago por revisar.</p>
             ) : null}
+            <AvisoDeCercania
+              servicio={{
+                cobradoComoLugarNombre: conversacion.cobradoComo?.name,
+                cobradoComoDistanciaM: conversacion.cobradoComo?.distanciaM,
+                cercaDeVetadoNombre: conversacion.ubicacionCercaDeVetado?.name,
+                cercaDeVetadoDistanciaM: conversacion.ubicacionCercaDeVetado?.distanciaM,
+              }}
+            />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -718,6 +735,20 @@ export default function ConversacionChatWeb({
           <p className="rounded-xl border border-zinc-800 bg-black p-3 text-xs leading-relaxed text-zinc-300">
             {resumen}
           </p>
+        ) : null}
+        {conversacion.ubicacionCercaDeVetado ? (
+          <label className="mt-3 flex items-start gap-3 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              checked={apruebaUbicacion}
+              onChange={(evento) => setApruebaUbicacion(evento.target.checked)}
+              className="mt-1 h-4 w-4 accent-[#C5A55A]"
+            />
+            <span>
+              Apruebo la ubicación junto a {conversacion.ubicacionCercaDeVetado.name}, un lugar
+              vetado. Se cobra la tarifa externa normal.
+            </span>
+          </label>
         ) : null}
       </DialogoConfirmacion>
       <DialogoConfirmacion

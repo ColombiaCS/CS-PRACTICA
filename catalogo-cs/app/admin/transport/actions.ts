@@ -16,6 +16,8 @@ export type PresetLocation = {
   sortOrder: number;
   /** Cargo al cliente por ir a este lugar; 0 es sin cargo. */
   transportCharge: number;
+  /** Metros dentro de los cuales un pin del cliente se cobra como este lugar; 0 lo apaga. */
+  radiusM: number;
   /** Un lugar vetado no recibe servicios aunque siga activo. */
   vetoed: boolean;
   vetoedReason: string | null;

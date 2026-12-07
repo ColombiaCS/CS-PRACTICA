@@ -395,6 +395,7 @@ export class ServicesController {
       dto.bossNotes,
       undefined,
       true,
+      dto.confirmarUbicacionVetada === true,
     );
   }
 

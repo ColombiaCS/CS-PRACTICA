@@ -170,6 +170,15 @@ export type Service = {
   locationNameSnapshot?: string | null;
   habitacion?: string | null;
   locationAddressSnapshot?: string | null;
+  /** Lugar registrado con el que se equiparo el cobro del transporte de un pin cercano. */
+  cobradoComoLugarId?: string | null;
+  cobradoComoLugarNombre?: string | null;
+  cobradoComoDistanciaM?: number | null;
+  /** El pin cayo junto a un lugar vetado: el jefe confirma la advertencia al aceptar. */
+  cercaDeVetadoId?: string | null;
+  cercaDeVetadoNombre?: string | null;
+  cercaDeVetadoDistanciaM?: number | null;
+  cercaDeVetadoAprobadoAt?: string | null;
   horaInicioServicio: string | null;
   horaFinServicio: string | null;
   horaLlegadaCasa: string | null;

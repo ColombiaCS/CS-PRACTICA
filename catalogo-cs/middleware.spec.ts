@@ -456,6 +456,51 @@ describe("middleware: login unico y cambio de contraseña obligatorio", () => {
       },
     );
 
+    const LECTURAS = [
+      "/auditor",
+      "/auditor/reportes",
+      "/auditor/reportes/caso/11111111-1111-4111-8111-111111111111",
+      "/auditor/quejas",
+      "/auditor/calificaciones",
+      "/auditor/calificaciones/employee/11111111-1111-4111-8111-111111111111",
+    ];
+
+    it.each(LECTURAS)("deja pasar al auditor y al admin en %s", async (ruta) => {
+      for (const rol of ["auditor", "admin"]) {
+        backendResponde({ rol, debeCambiarPassword: false });
+        const respuesta = await middleware(peticion(ruta, conSesion));
+        expect(destino(respuesta)).toBeNull();
+      }
+    });
+
+    it.each(LECTURAS)("sin sesion %s manda al login unico", async (ruta) => {
+      global.fetch = jest.fn() as unknown as typeof fetch;
+      const respuesta = await middleware(peticion(ruta));
+      expect(destino(respuesta)).toBe("/ingresar");
+    });
+
+    it.each(["jefe", "empleada", "chofer", "cliente"])(
+      "devuelve a %s de las lecturas de auditoria a su inicio",
+      async (rol) => {
+        backendResponde({ rol, debeCambiarPassword: false });
+        for (const ruta of LECTURAS) {
+          const respuesta = await middleware(peticion(ruta, conSesion));
+          expect(destino(respuesta)).not.toBeNull();
+          expect(destino(respuesta)).not.toMatch(/^\/auditor/);
+        }
+      },
+    );
+
+    it.each([
+      "/admin/reports",
+      "/admin/reports/caso/11111111-1111-4111-8111-111111111111",
+      "/admin/sentiment-alerts",
+    ])("el auditor que pide %s del admin vuelve a /auditor", async (ruta) => {
+      backendResponde({ rol: "auditor", debeCambiarPassword: false });
+      const respuesta = await middleware(peticion(ruta, conSesion));
+      expect(destino(respuesta)).toBe("/auditor");
+    });
+
     it.each(["/admin/dashboard", "/admin/liquidaciones", "/jefe"])(
       "el auditor que pide %s vuelve a /auditor",
       async (ruta) => {

@@ -236,9 +236,12 @@ describe('BookingService (turno web)', () => {
     transportOperations = {
       activeLocations: jest.fn().mockResolvedValue([MOTEL]),
       externalLocationFee: jest.fn().mockResolvedValue(500),
-      cargoDeTransporte: jest
-        .fn()
-        .mockResolvedValue({ precio: 500, zona: null }),
+      cargoDeTransporte: jest.fn().mockResolvedValue({
+        precio: 500,
+        zona: null,
+        lugar: null,
+        cercaDeVetado: null,
+      }),
       coverageArea: jest.fn().mockResolvedValue(QUERETARO),
     };
     cuentasRepository = {
@@ -520,6 +523,94 @@ describe('BookingService (turno web)', () => {
       remitente: 'sistema',
     });
     expect(store.state?.fallosIaSeguidos).toBe(0);
+  });
+
+  it('un pin junto a un lugar registrado se cobra como ese lugar y se anota', async () => {
+    const servicio = crear();
+    transportOperations.cargoDeTransporte.mockResolvedValue({
+      precio: 90,
+      zona: null,
+      lugar: { id: 'loc-1', name: 'Motel Venus', distanciaM: 45 },
+      cercaDeVetado: null,
+    });
+    store.state = {
+      ...estadoInicial(),
+      lifecycle: 'COLLECTING',
+      duracionPactadaHoras: 2,
+      metodoPago: 'efectivo',
+    };
+
+    await turno(servicio, '', {
+      attachments: [{ type: 'location', ...PIN_EN_QUERETARO }],
+    });
+
+    expect(store.state?.customerTransportCharge).toBe(90);
+    expect(store.state?.cobradoComo).toEqual({
+      id: 'loc-1',
+      name: 'Motel Venus',
+      distanciaM: 45,
+    });
+    expect(store.state?.cercaDeVetado).toBeUndefined();
+    const borrador = borradoresRepository.save.mock.calls[0][0];
+    expect(borrador.metadata).toMatchObject({
+      customerTransportCharge: 90,
+      cobradoComo: { id: 'loc-1', name: 'Motel Venus', distanciaM: 45 },
+      cercaDeVetado: null,
+    });
+    // El cliente ve el traslado de 90 en su resumen.
+    expect(canal.avisos.at(-1)?.mensajeAlCliente).toContain('$90.00');
+  });
+
+  it('un pin junto a un lugar vetado deja la reserva para el jefe sin revelar el motivo', async () => {
+    const servicio = crear();
+    transportOperations.cargoDeTransporte.mockResolvedValue({
+      precio: 500,
+      zona: null,
+      lugar: null,
+      cercaDeVetado: { id: 'loc-v', name: 'Motel Vetado', distanciaM: 60 },
+    });
+    store.state = {
+      ...estadoInicial(),
+      lifecycle: 'COLLECTING',
+      duracionPactadaHoras: 2,
+      metodoPago: 'efectivo',
+    };
+
+    await turno(servicio, '', {
+      attachments: [{ type: 'location', ...PIN_EN_QUERETARO }],
+    });
+
+    // La tarifa es la externa de siempre y el servicio no se cobra como el vetado.
+    expect(store.state?.customerTransportCharge).toBe(500);
+    expect(store.state?.cobradoComo).toBeUndefined();
+    expect(store.state?.cercaDeVetado).toEqual({
+      id: 'loc-v',
+      name: 'Motel Vetado',
+      distanciaM: 60,
+    });
+    const aviso = canal.avisos.at(-1);
+    expect(aviso?.detalle).toContain('Motel Vetado');
+    expect(aviso?.mensajeAlCliente).toContain('coordinador');
+    expect(aviso?.mensajeAlCliente).not.toMatch(/vetad|Motel Vetado/i);
+    const borrador = borradoresRepository.save.mock.calls[0][0];
+    expect(borrador.metadata.cercaDeVetado).toMatchObject({ id: 'loc-v' });
+    expect(textosSinEmojis()).toBe(true);
+  });
+
+  it('elegir un motel de la lista despues de un pin cercano a un vetado limpia la advertencia', async () => {
+    const servicio = crear();
+    store.state = {
+      ...estadoInicial(),
+      lifecycle: 'COLLECTING',
+      cercaDeVetado: { id: 'loc-v', name: 'Motel Vetado', distanciaM: 60 },
+    };
+    bookingAi.callModel.mockResolvedValue('Perfecto, ahi te veo.');
+
+    await turno(servicio, 'mejor en el motel montecarlo');
+
+    expect(store.state?.presetLocationId).toBe('motel-1');
+    expect(store.state?.cercaDeVetado).toBeUndefined();
+    expect(store.state?.cobradoComo).toBeUndefined();
   });
 
   it('rechaza un pin fuera de Queretaro sin guardarlo ni cotizar', async () => {

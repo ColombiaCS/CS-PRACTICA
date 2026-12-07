@@ -71,7 +71,7 @@ export default function LugaresPreestablecidos({
         <div>
           <h2 className="font-heading text-3xl">Moteles y hoteles</h2>
           <p className="mt-1 text-sm text-zinc-500">
-            Cada lugar lleva su cargo de transporte al cliente; con cargo 0 no se cobra. Un lugar vetado no recibe servicios.
+            Cada lugar lleva su cargo de transporte al cliente; con cargo 0 no se cobra. Una ubicación compartida a pocos metros de un lugar se cobra como ese lugar. Un lugar vetado no recibe servicios.
           </p>
         </div>
         <button onClick={onNuevo} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#C5A55A] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#C5A55A]">
@@ -115,6 +115,11 @@ export default function LugaresPreestablecidos({
             </div>
             <p className="mt-3 text-sm text-[#C5A55A]">
               {Number(lugar.transportCharge) > 0 ? `Transporte $${formatCurrency(lugar.transportCharge)}` : "Sin cargo de transporte"}
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              {Number(lugar.radiusM) > 0
+                ? `Cobro por cercanía: hasta ${Number(lugar.radiusM)} m`
+                : "Sin cobro por cercanía"}
             </p>
             {lugar.vetoed && lugar.vetoedReason && <p className="mt-2 text-xs text-red-300/80">Motivo: {lugar.vetoedReason}</p>}
 
