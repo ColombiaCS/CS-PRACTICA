@@ -2417,3 +2417,13 @@ Decisiones del usuario: avisar durante toda la jornada (`usuarios.en_jornada`), 
 - Pruebas: specs junto a cada archivo y `test/telegram-ubicacion.e2e-spec.ts` (PostgreSQL real, Bot API falsa: vinculacion por /start, ubicacion en vivo por HTTP con secreto que actualiza `ultima_ubicacion_at` y el reparto la usa, chat no vinculado sin efecto, edicion vieja descartada, avisos en jornada y ninguno fuera, enfriamiento, maximo y reinicio de episodio).
 - Pendiente (nada se probo con un bot real): confirmar el formato real de los updates de una ubicacion en vivo, en especial que la edicion final al detenerla llega sin `live_period` (si no, `detenida` nunca se detecta y solo queda `vencida` o `sin_noticias`); calibrar silencio y reaviso; una modelo parada con la ubicacion en vivo puede dejar de mandar ediciones y recibir el aviso aunque siga compartiendo (el boton "Enviar ubicacion actual" es el remedio).
 
+
+## Moteles y hoteles: cargo de transporte y veto
+
+- Migracion `1900000000032-VetoYCargoEnLugares`: `preset_service_locations` gana `transport_charge` (numeric 12,2, default 0), `vetoed`, `vetoed_reason` y `vetoed_at`, con indice parcial de vetados. El default conserva el comportamiento anterior (sin cargo).
+- `TransportOperationsService`: `activeLocations()` excluye vetados; `lugarElegible(id)` lee de base y responde 400 claro si el lugar esta vetado, inactivo o no existe; `vetarLugar` y `quitarVetoDeLugar` (admin, motivo de 10 a 240 caracteres) invalidan el cache. No hay bitacora de configuracion: el motivo y la fecha quedan en la fila y el actor en el log.
+- Servicios: `create` toma el cargo del lugar si no llega `customerTransportCharge`; `reserveNext` (por donde pasa el chat de reserva) valida el lugar; `cambiarUbicacion` aplica el cargo del lugar nuevo; el servicio grupal cobra el cargo del lugar por vehiculo y rechaza vetados. El pago del chofer sigue en 60 para lugares predefinidos.
+- Chat de reserva: el prompt lista cada lugar con su cargo y `fijarMotel` fija ese cargo.
+- Panel: `components/admin/lugares-preestablecidos.tsx` (cargo, insignia, filtro, vetar/quitar con `ConfirmarConMotivo`); el cargo se edita en el modal de la ubicacion.
+- Carga: `backend/src/scripts/sembrar-moteles.ts` (`pnpm db:moteles -- --archivo=... [--dry-run]`), formato en el propio archivo y ejemplo en `src/scripts/datos/moteles.ejemplo.json`.
+- Pendiente: `manual-services` guarda la ubicacion como texto libre, sin id de lugar, por lo que no puede validar el veto (solo la lista que sugiere ya excluye vetados).

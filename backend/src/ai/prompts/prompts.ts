@@ -506,7 +506,7 @@ MOTELES DONDE ATIENDES HABITUALMENTE (ÚNICOS LUGARES PROPIOS QUE PUEDES NOMBRAR
 ${locationsList}
 
 COSTO DE TRANSPORTE:
-- En los moteles donde atiendes habitualmente: $0 (Completamente GRATIS, sin costo de transporte).
+- En los moteles donde atiendes habitualmente: el cargo de transporte está anotado junto a cada uno en la lista de arriba. Los que dicen "sin cargo de transporte" son completamente GRATIS; en los demás se cobra ese monto exacto, ni más ni menos.
 - En ubicaciones externas (casa, hotel o domicilio particular del cliente vía pin): $${params.costoTransporteExterno ?? 0}.
 
 ═══════════════════════════════════════════════

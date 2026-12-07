@@ -40,7 +40,7 @@ describe('AI Prompts Generation (prompts.ts)', () => {
 
     expect(prompt).toContain('COSTO DE TRANSPORTE:');
     expect(prompt).toContain(
-      'En los moteles donde atiendes habitualmente: $0 (Completamente GRATIS',
+      'el cargo de transporte está anotado junto a cada uno',
     );
     expect(prompt).toContain('$120');
   });

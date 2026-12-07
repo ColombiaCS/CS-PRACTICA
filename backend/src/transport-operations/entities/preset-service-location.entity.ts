@@ -2,6 +2,9 @@ import { Column, Entity, Index } from 'typeorm';
 import { ColumnNumericTransformer } from '../../common/transformers/column-numeric.transformer';
 
 @Index('idx_preset_service_locations_active_order', ['active', 'sortOrder'])
+@Index('idx_preset_service_locations_vetoed', ['vetoed'], {
+  where: '"vetoed" = true',
+})
 @Entity('preset_service_locations')
 export class PresetServiceLocation {
   @Column('uuid', { primary: true, default: () => 'gen_random_uuid()' })
@@ -21,6 +24,21 @@ export class PresetServiceLocation {
   })
   longitude: number;
   @Column('boolean', { default: true }) active: boolean;
+  /** Cargo al cliente por ir a este lugar; 0 es sin cargo. */
+  @Column('numeric', {
+    name: 'transport_charge',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: new ColumnNumericTransformer(),
+  })
+  transportCharge: number;
+  /** Un lugar vetado no recibe servicios aunque siga activo. */
+  @Column('boolean', { default: false }) vetoed: boolean;
+  @Column('varchar', { name: 'vetoed_reason', length: 240, nullable: true })
+  vetoedReason: string | null;
+  @Column('timestamptz', { name: 'vetoed_at', nullable: true })
+  vetoedAt: Date | null;
   @Column('integer', { name: 'sort_order', default: 0 }) sortOrder: number;
   @Column('timestamptz', { name: 'created_at', default: () => 'now()' })
   createdAt: Date;

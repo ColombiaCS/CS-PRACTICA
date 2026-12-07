@@ -1,0 +1,270 @@
+[
+  {
+    "nombre": "Motel Cimatario",
+    "direccion": "Motel Cimatario, 1201, Carretera Libramiento Surponiente de Querétaro, Mirador del Cimatario, Delegación Josefa Vergara y Hernández, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76087, México",
+    "lat": 20.5451262,
+    "lng": -100.3820398,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel One Aeropuerto",
+    "direccion": "One Queretaro Aeropuerto, Carretera México - Querétaro (Cuota), El Paraíso, El Marqués, Querétaro, México",
+    "lat": 20.5562593,
+    "lng": -100.2199313,
+    "cargo": 900
+  },
+  {
+    "nombre": "Hotel Ibis",
+    "direccion": "Ibis, Boulevard Bernardo Quintana, Delegación Josefa Vergara y Hernández, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76047, México",
+    "lat": 20.5792472,
+    "lng": -100.3620785,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel DoubleTree",
+    "direccion": "DoubleTree by Hilton, 410, Avenida Luis Vega y Monroy, Plazas del Sol Primera Sección, Delegación Josefa Vergara y Hernández, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76030, México",
+    "lat": 20.5771782,
+    "lng": -100.3724955,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Mirage",
+    "direccion": "Hotel Mirage, Avenida Luis Pasteur, Mercurio, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76040, México",
+    "lat": 20.5809453,
+    "lng": -100.3829277,
+    "cargo": 500
+  },
+  {
+    "nombre": "Motel Pagano Pasteur",
+    "direccion": "Motel Pagano Pasteur, Calle Monte Albán, Valle Alameda, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76040, México",
+    "lat": 20.5829676,
+    "lng": -100.385318,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Oliver Inn",
+    "direccion": "Hotel Oliver Inn, Calle Ingeniero Luis Manuel Vega, Cimatario, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76070, México",
+    "lat": 20.5778444,
+    "lng": -100.3895903,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Mercury Inn",
+    "direccion": "Hotel Mercury Inn, Lateral Carretera México Querétaro, Cimatario, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76070, México",
+    "lat": 20.5770998,
+    "lng": -100.3884168,
+    "cargo": 500
+  },
+  {
+    "nombre": "Comfort Inn",
+    "direccion": "Comfort Inn, 73B Pte, Avenida Constituyentes, Casa Blanca, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76030, México",
+    "lat": 20.5810927,
+    "lng": -100.3976843,
+    "cargo": 500
+  },
+  {
+    "nombre": "Motel Las Vegas",
+    "direccion": "Las Vegas, 634, Boulevard Bernardo Quintana, Residencial Bellavista, Delegación Epigmenio González, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 73130, México",
+    "lat": 20.6202402,
+    "lng": -100.4119048,
+    "cargo": 500
+  },
+  {
+    "nombre": "Motel Magno",
+    "direccion": "Motel Magno, Lateral Bernardo Quintana, Residencial Bellavista, Delegación Epigmenio González, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76130, México",
+    "lat": 20.6187934,
+    "lng": -100.4073042,
+    "cargo": 500
+  },
+  {
+    "nombre": "Luxor",
+    "direccion": "Auto hotel Luxor, Boulevard Bernardo Quintana, Industrial, Delegación Félix Osores, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76089, México",
+    "lat": 20.622055,
+    "lng": -100.4249396,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel NH",
+    "direccion": "Hotel NH Queretaro, Avenida 5 de Febrero, Delegación Felipe Carrillo Puerto, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76154, México",
+    "lat": 20.606769,
+    "lng": -100.4189728,
+    "cargo": 500
+  },
+  {
+    "nombre": "Motel Deseo",
+    "direccion": "Motel Deseo, Calle Tonatiuh, Rancho Bellavista, Santa María Magdalena, Delegación Felipe Carrillo Puerto, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76113, México",
+    "lat": 20.6164945,
+    "lng": -100.4511868,
+    "cargo": 600
+  },
+  {
+    "nombre": "Holiday Inn Express",
+    "direccion": "Holiday Inn Express, Avenida 5 de Febrero, Niños Héroes, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76176, México",
+    "lat": 20.5836236,
+    "lng": -100.4083552,
+    "cargo": 500
+  },
+  {
+    "nombre": "Holiday Inn Diamante",
+    "direccion": "Holiday Inn Queretaro Zona Diamante, 1500-A, Calle Paseo de la Colina, Delegación Epigmenio González, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76140, México",
+    "lat": 20.6195287,
+    "lng": -100.3841949,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Plaza Camelinas",
+    "direccion": "Plaza Camelinas, Avenida 5 de Febrero, Virreyes, Delegación Felipe Carrillo Puerto, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76176, México",
+    "lat": 20.5805504,
+    "lng": -100.4063732,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Real de Minas",
+    "direccion": "Hotel Real De Minas Tradicional, 124, Calle El Jacal, Lomas de Querétaro, Delegación Josefa Vergara y Hernández, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76180, México",
+    "lat": 20.5726163,
+    "lng": -100.4076791,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Florencia",
+    "direccion": "Hotel Florencia, Prolongación Zaragoza, Mansiones del Valle, Delegación Josefa Vergara y Hernández, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76180, México",
+    "lat": 20.5706432,
+    "lng": -100.4149384,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Mirabel",
+    "direccion": "Mirabel, Avenida Corregidora, Centro, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76000, México",
+    "lat": 20.5856333,
+    "lng": -100.3884079,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Amberes",
+    "direccion": "Amberes, Calzada Colón, Centro, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76000, México",
+    "lat": 20.5868986,
+    "lng": -100.3893594,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Impala",
+    "direccion": "Hotel Impala, 1, Calzada Colón, Centro, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76000, México",
+    "lat": 20.5885395,
+    "lng": -100.3900762,
+    "cargo": 500
+  },
+  {
+    "nombre": "Bora Bora",
+    "direccion": "Bora Bora, Carretera México - Querétaro (Cuota), San Isidro Miranda, El Carmen, El Marqués, Querétaro, 76246, México",
+    "lat": 20.5706901,
+    "lng": -100.3122495,
+    "cargo": 500
+  },
+  {
+    "nombre": "City Express",
+    "direccion": "City Express Querétaro, Lateral Carretera México Querétaro, Cimatario, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76070, México",
+    "lat": 20.5771714,
+    "lng": -100.3880453,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Fairfield",
+    "direccion": "Fairfield Inn & Suites Querétaro Juriquilla, Calle Anillo Vial Fray Junípero Serra, Cuitláhuac, El Salitre, Delegación Epigmenio González, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76127, México",
+    "lat": 20.6767913,
+    "lng": -100.4301948,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Encore",
+    "direccion": "Ramada Encore, Paseo de la República, Delegación Félix Osores, Municipio de Querétaro, Querétaro, 11101, México",
+    "lat": 20.6697029,
+    "lng": -100.434765,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Four Points",
+    "direccion": "Four Points by Sheraton, Calle 16 de Septiembre, Delegación Félix Osores, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 11101, México",
+    "lat": 20.6827727,
+    "lng": -100.4358937,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Hacienda Jurica",
+    "direccion": "Hacienda Jurica, Paseo de Jurica, Delegación Félix Osores, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76230, México",
+    "lat": 20.6751891,
+    "lng": -100.4551591,
+    "cargo": 600
+  },
+  {
+    "nombre": "Hotel Misión Gran Juriquilla",
+    "direccion": "Mision Grand Juriquilla, Avenida Mesón del Prado, Delegación Santa Rosa Jáuregui, Juriquilla, Municipio de Querétaro, Querétaro, 76226, México",
+    "lat": 20.7088122,
+    "lng": -100.4600924,
+    "cargo": 600
+  },
+  {
+    "nombre": "Hotel Zar",
+    "direccion": "Hotel Zar, 5 de Febrero, Barrio de la Cruz, Delegación Centro Histórico, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76020, México",
+    "lat": 20.6682756,
+    "lng": -100.4348116,
+    "cargo": 500
+  },
+  {
+    "nombre": "Hotel Fujitaya",
+    "direccion": "Fujitaya, Avenida Santa Rosa, Delegación Santa Rosa Jáuregui, Juriquilla, Municipio de Querétaro, Querétaro, 11101, México",
+    "lat": 20.6903794,
+    "lng": -100.441392,
+    "cargo": 600
+  },
+  {
+    "nombre": "Hotel Casa Inn",
+    "direccion": "Casa Inn, Carretera México - Querétaro (Cuota), Delegación Josefa Vergara y Hernández, La Cañada, El Marqués, Querétaro, 76240, México",
+    "lat": 20.5867893,
+    "lng": -100.3474468,
+    "cargo": 500
+  },
+  {
+    "nombre": "Motel Lisboa",
+    "direccion": "Lisboa, 2, Avenida Peñuelas, Lomas de San Pablo, Delegación Epigmenio González, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76130, México",
+    "lat": 20.6174588,
+    "lng": -100.4021247,
+    "cargo": 500
+  },
+  {
+    "nombre": "Motel Sky",
+    "direccion": "SKY, Calle Fernando Montes de Oca, Doctores, Colinas de Balvanera, Niños Heroes, El Pueblito, Corregidora, Querétaro, 76927, México",
+    "lat": 20.5241779,
+    "lng": -100.4737922,
+    "cargo": 0
+  },
+  {
+    "nombre": "Montecarlo",
+    "direccion": "Montecarlo, Calle Josefa Ortiz de Domínguez, Villas EL Roble, Condominio El Pueblito, El Pueblito, Corregidora, Querétaro, 76900, México",
+    "lat": 20.5381971,
+    "lng": -100.4345219,
+    "cargo": 0
+  },
+  {
+    "nombre": "Majestic",
+    "direccion": "MAJESTIC, Calle Josefa Ortiz de Domínguez, Villas EL Roble, Condominio El Pueblito, El Pueblito, Corregidora, Querétaro, 76900, México",
+    "lat": 20.5399904,
+    "lng": -100.4335143,
+    "cargo": 0
+  },
+  {
+    "nombre": "Real de Querétaro",
+    "direccion": "Motel Real de Querétaro, Carretera Libramiento Surponiente de Querétaro, Mirador del Cimatario, Delegación Josefa Vergara y Hernández, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76087, México",
+    "lat": 20.5461163,
+    "lng": -100.3803825,
+    "cargo": 0
+  },
+  {
+    "nombre": "Motel Danés",
+    "direccion": "Danés, Avenida 5 de Febrero, La Capilla, Delegación Felipe Carrillo Puerto, Santiago de Querétaro, Municipio de Querétaro, Querétaro, 76010, México",
+    "lat": 20.5840572,
+    "lng": -100.4102699,
+    "cargo": 0,
+    "vetado": true,
+    "motivoVeto": "Motel vetado por la operacion"
+  }
+]

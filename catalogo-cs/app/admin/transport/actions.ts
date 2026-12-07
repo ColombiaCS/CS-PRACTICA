@@ -14,6 +14,12 @@ export type PresetLocation = {
   longitude: number;
   active: boolean;
   sortOrder: number;
+  /** Cargo al cliente por ir a este lugar; 0 es sin cargo. */
+  transportCharge: number;
+  /** Un lugar vetado no recibe servicios aunque siga activo. */
+  vetoed: boolean;
+  vetoedReason: string | null;
+  vetoedAt: string | null;
 };
 
 export type CoverageArea = {
@@ -28,7 +34,7 @@ export type TransportConfiguration = CoverageArea & {
   locations: PresetLocation[];
 };
 
-export type PresetLocationInput = Omit<PresetLocation, "id">;
+export type PresetLocationInput = Omit<PresetLocation, "id" | "vetoed" | "vetoedReason" | "vetoedAt">;
 export type CashObligation = { id: string; serviceId: string; employeeId: string; amount: number; paidAmount: number; status: "pending" | "paid"; calculationStatus: "provisional" | "ready" | "paid"; pendingReason: string | null; customerTotal: number; uberDeduction: number; createdAt: string };
 export type CashSummary = { obligations: CashObligation[]; employees: Array<{ id: string; name: string }>; total: number };
 export type DriverTripSettlement = { id: string; choferId: string; tipo: "ida" | "regreso"; driverPayout: number; horaFinViaje: string; driverSettlementId?: string | null; chofer?: { nombre: string }; servicio?: { id: string } };
@@ -69,6 +75,22 @@ export async function savePresetLocation(id: string | null, input: PresetLocatio
   );
   revalidatePath("/admin/transport");
   return result;
+}
+
+/**
+ * Veta un lugar o le quita el veto. Los dos piden motivo: el veto saca el lugar
+ * de toda reserva, y quitarlo lo vuelve a abrir, asi que ninguno es una
+ * preferencia de visualizacion.
+ */
+export async function cambiarVetoDeLugar(id: string, vetar: boolean, motivo: string) {
+  return ejecutarAccion(async () => {
+    const lugar = await apiFetch<PresetLocation>(
+      `/transport-operations/locations/${id}/${vetar ? "veto" : "quitar-veto"}`,
+      { method: "POST", body: JSON.stringify({ motivo }) },
+    );
+    revalidatePath("/admin/transport");
+    return lugar;
+  }, vetar ? "No se pudo vetar el lugar." : "No se pudo quitar el veto.");
 }
 
 export async function deletePresetLocation(id: string) {

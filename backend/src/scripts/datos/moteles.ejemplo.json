@@ -1,0 +1,25 @@
+[
+  {
+    "nombre": "Motel Ejemplo Uno",
+    "direccion": "Calle Ejemplo 100, Querétaro",
+    "lat": 20.5888,
+    "lng": -100.3899,
+    "cargo": 600
+  },
+  {
+    "nombre": "Motel Ejemplo Local",
+    "direccion": "Avenida Ejemplo 200, Querétaro",
+    "lat": 20.6,
+    "lng": -100.4,
+    "cargo": 0
+  },
+  {
+    "nombre": "Motel Ejemplo Vetado",
+    "direccion": "Camino Ejemplo 300, Querétaro",
+    "lat": 20.61,
+    "lng": -100.41,
+    "cargo": 800,
+    "vetado": true,
+    "motivoVeto": "Vetado por la operación; ejemplo de motivo"
+  }
+]

@@ -37,6 +37,7 @@
     "db:demo:prod": "node dist/scripts/sembrar-datos-demo.js",
     "db:demo:prod:run": "node dist/scripts/sembrar-datos-demo.js --confirmar --en-produccion",
     "db:demo:prod:limpiar": "node dist/scripts/sembrar-datos-demo.js --limpiar --confirmar --en-produccion",
+    "db:moteles": "corepack pnpm build && node dist/scripts/sembrar-moteles.js",
     "db:qa:seed": "corepack pnpm build && node dist/scripts/sembrar-operacion-qa.js --confirmar"
   },
   "dependencies": {

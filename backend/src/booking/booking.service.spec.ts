@@ -404,6 +404,18 @@ describe('BookingService (turno web)', () => {
     ).toBe(false);
   });
 
+  it('el motel que nombra el cliente lleva su propio cargo de transporte', async () => {
+    transportOperations.activeLocations.mockResolvedValue([
+      { ...MOTEL, transportCharge: 800 },
+    ]);
+    const servicio = crear();
+
+    await turno(servicio, 'mejor en el Montecarlo');
+
+    expect(store.state?.presetLocationId).toBe(MOTEL.id);
+    expect(store.state?.customerTransportCharge).toBe(800);
+  });
+
   it('no aplica una marca que el cliente no corrobora', async () => {
     const servicio = crear();
     bookingAi.callModel.mockResolvedValueOnce(

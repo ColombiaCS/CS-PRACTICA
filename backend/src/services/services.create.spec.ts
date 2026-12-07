@@ -117,11 +117,13 @@ describe('ServicesService.create', () => {
     );
   });
   it('guarda el nombre y la direccion del motel del sistema que eligio el panel', async () => {
-    const moteles = [
-      { id: 'motel-1', name: 'Motel Majestic', address: 'Av. Central 10' },
-    ];
-    const activeLocations = jest.fn().mockResolvedValue(moteles);
-    Object.assign(service, { transportOperations: { activeLocations } });
+    const lugarElegible = jest.fn().mockResolvedValue({
+      id: 'motel-1',
+      name: 'Motel Majestic',
+      address: 'Av. Central 10',
+      transportCharge: 600,
+    });
+    Object.assign(service, { transportOperations: { lugarElegible } });
 
     await service.create({
       empleadaId: 'employee',
@@ -135,8 +137,50 @@ describe('ServicesService.create', () => {
       expect.objectContaining({
         locationNameSnapshot: 'Motel Majestic',
         locationAddressSnapshot: 'Av. Central 10',
+        // Sin cargo mandado, el lugar pone el suyo.
+        customerTransportCharge: 600,
       }),
     );
+  });
+
+  it('respeta el cargo que manda el panel aunque el lugar lleve otro', async () => {
+    const lugarElegible = jest.fn().mockResolvedValue({
+      id: 'motel-1',
+      name: 'Motel Majestic',
+      address: 'Av. Central 10',
+      transportCharge: 600,
+    });
+    Object.assign(service, { transportOperations: { lugarElegible } });
+
+    await service.create({
+      empleadaId: 'employee',
+      jefeId: 'boss',
+      clienteId: 'client',
+      presetLocationId: 'motel-1',
+      customerTransportCharge: 0,
+    });
+
+    expect(manager.create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ customerTransportCharge: 0 }),
+    );
+  });
+
+  it('no crea el servicio si el lugar esta vetado', async () => {
+    const lugarElegible = jest
+      .fn()
+      .mockRejectedValue(new BadRequestException('Motel Venus está vetado'));
+    Object.assign(service, { transportOperations: { lugarElegible } });
+
+    await expect(
+      service.create({
+        empleadaId: 'employee',
+        jefeId: 'boss',
+        clienteId: 'client',
+        presetLocationId: 'motel-1',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(serviciosRepository.manager.transaction).not.toHaveBeenCalled();
   });
 
   describe('quien es el cliente (SRV-09)', () => {

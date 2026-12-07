@@ -8,6 +8,7 @@ import {
   changeServiceLocationAction,
   getActiveLocationsAction,
 } from "@/lib/data/services";
+import { formatCurrency } from "@/lib/calculations";
 import type { PresetServiceLocation } from "@/lib/types";
 import LocationPickerMapDynamic from "@/components/admin/LocationPickerMapDynamic";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
@@ -213,6 +214,11 @@ export default function ServiceLocationDialog({
                       {lugar.address}
                     </span>
                   )}
+                  <span className="mt-0.5 block text-xs text-[#C5A55A]">
+                    {Number(lugar.transportCharge) > 0
+                      ? `Transporte $${formatCurrency(lugar.transportCharge)}`
+                      : "Sin cargo de transporte"}
+                  </span>
                 </span>
                 {elegido === lugar.id && (
                   <Check size={16} className="mt-0.5 shrink-0 text-[#C5A55A]" />

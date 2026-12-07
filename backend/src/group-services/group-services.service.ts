@@ -744,8 +744,14 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
             Math.abs(Number(location.longitude) - Number(request.locationLng)) <
               0.000001,
         );
+        if (presetLocation?.vetoed) {
+          throw new BadRequestException(
+            `${presetLocation.name} está vetado: no se envían servicios a ese lugar.`,
+          );
+        }
+        // Un lugar de la lista cobra su propio cargo (0 si es de los locales).
         const fee = presetLocation
-          ? 0
+          ? Number(presetLocation.transportCharge ?? 0)
           : Number(setting?.externalLocationFee ?? 0);
         const internalDriverPayout = presetLocation ? 60 : fee / 2;
         const vehicleCount = this.billableVehicleCount(dto.transportUnits);

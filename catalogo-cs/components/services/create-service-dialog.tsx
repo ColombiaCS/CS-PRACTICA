@@ -554,6 +554,7 @@ export default function CreateServiceDialog({
                     {(Array.isArray(locations) ? locations : []).map((loc) => (
                       <option key={loc.id} value={loc.id}>
                         {loc.name} {loc.address ? `(${loc.address})` : ""}
+                        {Number(loc.transportCharge) > 0 ? ` - transporte $${formatCurrency(loc.transportCharge)}` : ""}
                       </option>
                     ))}
                   </select>

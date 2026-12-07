@@ -24,6 +24,7 @@ import {
   SaveZoneDto,
   UpdateCoverageAreaDto,
   UpdateTransportSettingDto,
+  VetoLocationDto,
 } from './dto/transport-operation.dto';
 import { TransportOperationsService } from './transport-operations.service';
 import {
@@ -109,6 +110,20 @@ export class TransportOperationsController {
     @Body() dto: SavePresetLocationDto,
   ) {
     return this.service.updateLocation(id, dto);
+  }
+  @Post('locations/:id/veto') vetar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VetoLocationDto,
+    @Req() req: any,
+  ) {
+    return this.service.vetarLugar(id, dto.motivo, req.user.id);
+  }
+  @Post('locations/:id/quitar-veto') quitarVeto(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VetoLocationDto,
+    @Req() req: any,
+  ) {
+    return this.service.quitarVetoDeLugar(id, dto.motivo, req.user.id);
   }
   @Delete('locations/:id') remove(@Param('id') id: string) {
     return this.service.removeLocation(id);

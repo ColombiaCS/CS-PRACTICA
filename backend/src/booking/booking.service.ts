@@ -671,7 +671,8 @@ export class BookingService {
     estado.presetLocationId = motel.id;
     estado.locationNameSnapshot = motel.name;
     estado.locationAddressSnapshot = motel.address;
-    estado.customerTransportCharge = 0;
+    // Cada lugar de la lista lleva su cargo; los locales lo llevan en 0.
+    estado.customerTransportCharge = Number(motel.transportCharge ?? 0);
     estado.fueraDeCobertura = false;
   }
 
@@ -1094,9 +1095,13 @@ export class BookingService {
       trioConfirmado: null,
       trioEnConsulta: null,
       tieneFotosExclusivas: false,
-      ubicacionesPreestablecidas: contexto.activas.map(
-        (l) => `${l.name}${l.address ? ` (${l.address})` : ''}`,
-      ),
+      // El cargo va junto a cada lugar para que el bot cotice el correcto.
+      ubicacionesPreestablecidas: contexto.activas.map((l) => {
+        const cargo = Number(l.transportCharge ?? 0);
+        return `${l.name}${l.address ? ` (${l.address})` : ''} - ${
+          cargo > 0 ? `transporte $${cargo}` : 'sin cargo de transporte'
+        }`;
+      }),
       ciudadOperacion: contexto.ciudad,
       clienteFueraDeCobertura: Boolean(estado.fueraDeCobertura),
       clienteInseguro,

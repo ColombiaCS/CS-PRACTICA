@@ -53,6 +53,18 @@ export class SavePresetLocationDto {
   @Type(() => Number) @IsLongitude() longitude: number;
   @IsOptional() @IsBoolean() active?: boolean;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) sortOrder?: number;
+  /** Cargo de transporte al cliente por ir a este lugar; 0 es sin cargo. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100000)
+  transportCharge?: number;
+}
+
+/** Vetar o quitar el veto de un lugar: el motivo no es opcional. */
+export class VetoLocationDto {
+  @IsString() @MinLength(10) @MaxLength(240) motivo: string;
 }
 
 /** Una zona con precio de traslado. */

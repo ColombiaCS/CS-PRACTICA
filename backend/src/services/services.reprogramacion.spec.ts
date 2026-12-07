@@ -23,7 +23,7 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
   const conversationNotifier = { notifyClient: jest.fn() };
   const notificationsService = { notificar: jest.fn().mockResolvedValue(1) };
   const transportOperations = {
-    activeLocations: jest.fn(),
+    lugarElegible: jest.fn(),
     externalLocationFee: jest.fn().mockResolvedValue(150),
     cargoDeTransporte: jest.fn().mockResolvedValue({ precio: 150, zona: null }),
     coverageArea: jest.fn().mockResolvedValue({
@@ -225,15 +225,14 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
 
   describe('cambiarUbicacion', () => {
     it('mueve el servicio a un lugar registrado y le quita el cargo de transporte', async () => {
-      transportOperations.activeLocations.mockResolvedValue([
-        {
-          id: 'loc-1',
-          name: 'Majestic',
-          address: 'Dirección de Majestic',
-          latitude: 20.6,
-          longitude: -100.4,
-        },
-      ]);
+      transportOperations.lugarElegible.mockResolvedValue({
+        id: 'loc-1',
+        name: 'Majestic',
+        address: 'Dirección de Majestic',
+        latitude: 20.6,
+        longitude: -100.4,
+        transportCharge: 0,
+      });
 
       await service.cambiarUbicacion(
         'svc-1',
@@ -251,8 +250,32 @@ describe('ServicesService reprogramar y cambiarUbicacion', () => {
       });
     });
 
-    it('rechaza un lugar que ya no está activo', async () => {
-      transportOperations.activeLocations.mockResolvedValue([]);
+    it('aplica el cargo del lugar nuevo', async () => {
+      transportOperations.lugarElegible.mockResolvedValue({
+        id: 'loc-2',
+        name: 'Motel Lejano',
+        address: 'Carretera 57',
+        latitude: 20.7,
+        longitude: -100.3,
+        transportCharge: 800,
+      });
+
+      await service.cambiarUbicacion(
+        'svc-1',
+        { presetLocationId: 'loc-2' },
+        actor,
+      );
+
+      expect(serviciosRepository.update).toHaveBeenCalledWith(
+        'svc-1',
+        expect.objectContaining({ customerTransportCharge: 800 }),
+      );
+    });
+
+    it('rechaza un lugar vetado o que ya no está activo', async () => {
+      transportOperations.lugarElegible.mockRejectedValue(
+        new BadRequestException('Motel Venus está vetado'),
+      );
 
       await expect(
         service.cambiarUbicacion('svc-1', { presetLocationId: 'loc-1' }, actor),

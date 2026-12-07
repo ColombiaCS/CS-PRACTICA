@@ -1089,6 +1089,8 @@ export type PresetServiceLocation = {
   longitude: number | string;
   active: boolean;
   sortOrder?: number;
+  /** Cargo al cliente por ir a este lugar; 0 o ausente es sin cargo. */
+  transportCharge?: number;
 };
 
 export type CreateManualServiceInput = {

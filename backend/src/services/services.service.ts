@@ -552,6 +552,10 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         'La empleada esta inactiva y no puede recibir servicios',
       );
     }
+    // Ultima barrera: el chat de reserva llega aqui sin pasar por `create`.
+    if (createData.presetLocationId) {
+      await this.transportOperations.lugarElegible(createData.presetLocationId);
+    }
     await this.disciplineService.assertOperationallyAllowed(
       'employee',
       createData.empleadaId,
@@ -822,12 +826,27 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
      * El cargo de transporte lo fija quien crea el servicio: el chat de reserva y
      * el cambio de destino ya lo hacian, pero el formulario del jefe lo dejaba en
      * cero, asi que al cliente de un domicilio no se le cobraba el traslado y el
-     * chofer cobraba 0. Un lugar predefinido no lleva cargo; una direccion
-     * externa lleva la tarifa configurada.
+     * chofer cobraba 0. Un lugar predefinido lleva su propio cargo (0 si es de
+     * los locales); una direccion externa lleva la tarifa configurada.
      */
-    if (
+    if (createServiceDto.presetLocationId) {
+      /*
+       * Lanza 400 si el lugar esta vetado o inactivo. El formulario manda solo
+       * el id del motel; sin su nombre y direccion en la fila, los paneles lo
+       * mostraban como "ubicacion compartida por el cliente".
+       */
+      const lugar = await this.transportOperations.lugarElegible(
+        createServiceDto.presetLocationId,
+      );
+      createServiceDto.customerTransportCharge ??= Number(
+        lugar.transportCharge ?? 0,
+      );
+      if (!createServiceDto.locationNameSnapshot) {
+        createServiceDto.locationNameSnapshot = lugar.name;
+        createServiceDto.locationAddressSnapshot ??= lugar.address;
+      }
+    } else if (
       createServiceDto.customerTransportCharge === undefined &&
-      !createServiceDto.presetLocationId &&
       createServiceDto.ubicacionClienteLat != null &&
       createServiceDto.ubicacionClienteLng != null
     ) {
@@ -838,29 +857,6 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         )
         .then((cargo) => cargo.precio)
         .catch(() => 0);
-    }
-
-    /*
-     * El formulario manda solo el id del motel del sistema; sin su nombre y
-     * direccion en la fila, los paneles lo mostraban como "ubicacion compartida
-     * por el cliente" y el nombre del motel solo quedaba en las notas.
-     */
-    if (
-      createServiceDto.presetLocationId &&
-      !createServiceDto.locationNameSnapshot
-    ) {
-      const lugar = await this.transportOperations
-        .activeLocations()
-        .then((activas) =>
-          activas.find(
-            (candidata) => candidata.id === createServiceDto.presetLocationId,
-          ),
-        )
-        .catch(() => undefined);
-      if (lugar) {
-        createServiceDto.locationNameSnapshot = lugar.name;
-        createServiceDto.locationAddressSnapshot ??= lugar.address;
-      }
     }
 
     const servicioGuardado = await this.reserveNext(createServiceDto);
@@ -1850,8 +1846,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    * el servicio seguia apuntando al punto viejo y el chofer salia hacia alli.
    *
    * El cargo por transporte se recalcula con la misma regla que al reservar:
-   * un motel de la casa no le cuesta transporte al cliente; una direccion suya
-   * si, y lleva la tarifa configurada.
+   * un lugar de la lista lleva su propio cargo (0 si es de los locales); una
+   * direccion del cliente lleva la tarifa configurada.
    */
   async cambiarUbicacion(
     id: string,
@@ -1879,15 +1875,10 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     let cambios: Partial<Servicios>;
 
     if (destino.presetLocationId) {
-      const activas = await this.transportOperations.activeLocations();
-      const lugar = activas.find(
-        (candidata) => candidata.id === destino.presetLocationId,
+      // 400 claro si el lugar no existe, esta inactivo o esta vetado.
+      const lugar = await this.transportOperations.lugarElegible(
+        destino.presetLocationId,
       );
-      if (!lugar) {
-        throw new BadRequestException(
-          'Ese lugar no existe o ya no está disponible para nuevas reservas.',
-        );
-      }
 
       cambios = {
         ubicacionClienteLat: Number(lugar.latitude),
@@ -1895,7 +1886,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         presetLocationId: lugar.id,
         locationNameSnapshot: lugar.name,
         locationAddressSnapshot: lugar.address,
-        customerTransportCharge: 0,
+        customerTransportCharge: Number(lugar.transportCharge ?? 0),
       };
     } else {
       const latitud = destino.latitud!;

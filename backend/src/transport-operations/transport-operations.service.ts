@@ -75,11 +75,35 @@ export class TransportOperationsService {
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.value;
 
     const value = await this.locations.find({
-      where: { active: true },
+      where: { active: true, vetoed: false },
       order: { sortOrder: 'ASC', name: 'ASC' },
     });
     this.locationsCache = { at: Date.now(), value };
     return value;
+  }
+
+  /**
+   * El lugar al que se puede mandar un servicio, o un 400 que dice por que no.
+   *
+   * Lee de la base y no del cache: un veto recien puesto tiene que cortar la
+   * reserva en el acto, no cuando caduque la copia en memoria.
+   */
+  async lugarElegible(id: string): Promise<PresetServiceLocation> {
+    const lugar = await this.locations.findOneBy({ id });
+    if (!lugar) {
+      throw new BadRequestException('Ese lugar no existe.');
+    }
+    if (lugar.vetoed) {
+      throw new BadRequestException(
+        `${lugar.name} está vetado: no se envían servicios a ese lugar.`,
+      );
+    }
+    if (!lugar.active) {
+      throw new BadRequestException(
+        `${lugar.name} ya no está disponible para nuevas reservas.`,
+      );
+    }
+    return lugar;
   }
 
   /**
@@ -305,6 +329,40 @@ export class TransportOperationsService {
       updatedAt: new Date(),
     });
     this.invalidateCache();
+    return saved;
+  }
+
+  async vetarLugar(id: string, motivo: string, actorId: string) {
+    const lugar = await this.locations.findOneBy({ id });
+    if (!lugar) throw new NotFoundException('Ubicación no encontrada');
+    const saved = await this.locations.save({
+      ...lugar,
+      vetoed: true,
+      vetoedReason: motivo.trim(),
+      vetoedAt: new Date(),
+      updatedAt: new Date(),
+    });
+    this.invalidateCache();
+    // No hay bitacora de configuracion; la fila guarda motivo y fecha y el log
+    // deja quien lo hizo.
+    this.logger.warn(`Lugar ${lugar.name} (${id}) vetado por ${actorId}.`);
+    return saved;
+  }
+
+  async quitarVetoDeLugar(id: string, motivo: string, actorId: string) {
+    const lugar = await this.locations.findOneBy({ id });
+    if (!lugar) throw new NotFoundException('Ubicación no encontrada');
+    const saved = await this.locations.save({
+      ...lugar,
+      vetoed: false,
+      vetoedReason: null,
+      vetoedAt: null,
+      updatedAt: new Date(),
+    });
+    this.invalidateCache();
+    this.logger.warn(
+      `Veto de ${lugar.name} (${id}) retirado por ${actorId}: ${motivo.trim()}`,
+    );
     return saved;
   }
 
