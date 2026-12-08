@@ -37,7 +37,7 @@ export default async function ClienteFichaPage({
       >
         Volver a clientes
       </Link>
-      <FichaCliente ficha={ficha} />
+      <FichaCliente ficha={ficha} puedeCambiarAcceso={user.rol === "admin"} />
     </div>
   );
 }

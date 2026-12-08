@@ -11,6 +11,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { SinExigirAccesoDeCliente } from '../auth/decorators/sin-exigir-acceso-de-cliente.decorator';
 import { SesionActual } from '../auth/decorators/sesion-actual.decorator';
 import { CsrfGuard } from '../auth/guards/csrf.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -33,8 +34,12 @@ import {
  * El registro vive en `AuthController` (`POST /auth/register`) porque abre
  * sesion y las cookies se emiten alli. Aqui queda lo que hace la cuenta ya
  * creada.
+ *
+ * Todo el controller queda abierto al cliente sin acceso concedido: es donde
+ * ve el estado de su solicitud y donde verifica su telefono y su correo.
  */
 @Controller('client-accounts')
+@SinExigirAccesoDeCliente()
 export class ClientAccountsController {
   constructor(
     private readonly clientAccountsService: ClientAccountsService,

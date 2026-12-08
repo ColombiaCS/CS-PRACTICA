@@ -4,6 +4,8 @@ import { ChevronRight } from "lucide-react";
 import SeccionSeguridad from "@/components/cuenta/SeccionSeguridad";
 import PaginaDeAvisos from "@/components/ui/PaginaDeAvisos";
 import { getCurrentUser } from "@/lib/auth";
+import VerTutorialDeNuevo from "@/components/tutorial/VerTutorialDeNuevo";
+import PanelDeAyuda from "@/components/ayuda/PanelDeAyuda";
 
 export const metadata = {
   title: "Avisos -- Panel de jefe",
@@ -23,6 +25,12 @@ export default async function JefeAjustesPage() {
         Reglamento y cuestionario
         <ChevronRight size={16} aria-hidden />
       </Link>
+      {usuario?.rol === "jefe" ? <VerTutorialDeNuevo rol="jefe" /> : null}
+      <PanelDeAyuda
+        conRotulo
+        etiqueta="Abrir la ayuda"
+        className="flex min-h-11 w-full items-center justify-center rounded-xl border border-white/10 px-4 text-gray-300 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A]"
+      />
       {usuario ? <SeccionSeguridad email={usuario.email} /> : null}
     </PaginaDeAvisos>
   );

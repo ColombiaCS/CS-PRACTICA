@@ -6,6 +6,7 @@ import { isRedirectError } from "@/lib/auth";
 import type { Client, Service, ServiceRecord } from "@/lib/types";
 import type { CancellationReason } from "@/lib/cancellation-reasons";
 import { asList } from "@/lib/paginated";
+import type { ServicioPorAceptar } from "@/lib/por-aceptar";
 
 function revalidateAdminViews() {
   try {
@@ -61,6 +62,14 @@ export async function getServicesAction() {
   return getServices();
 }
 
+/**
+ * Servicios por aceptar para el centro de mando del admin: una sola lectura
+ * ligera y ya ordenada por el backend (el que mas espera, primero).
+ */
+export async function getServiciosPorAceptar() {
+  return apiFetch<ServicioPorAceptar[]>("/services/por-aceptar");
+}
+
 export async function getPendingServices() {
   return apiFetch<Service[]>("/services/pendientes");
 }
@@ -111,6 +120,8 @@ export async function decideServiceAction(
   decision: "aceptar" | "rechazar",
   transportType: "chofer" | "uber" = "chofer",
   bossNotes?: string,
+  /** Confirma la advertencia de ubicacion cerca de un lugar vetado. */
+  confirmarUbicacionVetada = false,
 ) {
   try {
     const result = await apiFetch(`/services/${serviceId}/${decision}`, {
@@ -120,6 +131,9 @@ export async function decideServiceAction(
           ? JSON.stringify({
               transportType,
               bossNotes: bossNotes?.trim() || undefined,
+              ...(confirmarUbicacionVetada
+                ? { confirmarUbicacionVetada: true }
+                : {}),
             })
           : undefined,
     });
@@ -560,6 +574,45 @@ export async function reasignarEmpleadaAction(
     return {
       success: false,
       error: error instanceof Error ? error.message : "No se pudo reasignar",
+    };
+  }
+}
+
+/** Detiene la busqueda de chofer de un viaje sin cancelarlo. */
+export async function detenerBusquedaAction(tripId: string, motivo?: string) {
+  try {
+    await apiFetch(`/services/trips/${tripId}/stop-dispatch`, {
+      method: "POST",
+      body: JSON.stringify(motivo ? { motivo } : {}),
+    });
+    revalidateAdminViews();
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo detener la búsqueda de chofer",
+    };
+  }
+}
+
+/** Reanuda una busqueda detenida (o agotada): reparte de nuevo. */
+export async function reanudarBusquedaAction(tripId: string) {
+  try {
+    await apiFetch(`/services/trips/${tripId}/retry-dispatch`, {
+      method: "POST",
+    });
+    revalidateAdminViews();
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo volver a buscar chofer",
     };
   }
 }

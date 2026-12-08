@@ -70,6 +70,12 @@ export const TEXTOS_DEL_GRUPO_WEB = {
     'No pude validar tu comprobante. Mándame uno nuevo por aquí, por favor.',
   pagoCompleto:
     'Ya recibí tu pago completo, mi vida. Tu servicio queda confirmado.',
+  servicioFinalizado:
+    'Tu servicio grupal terminó. Gracias por confiar en nosotras, mi cielo.',
+  servicioCancelado:
+    'Tu servicio grupal quedó cancelado. Si ya habías hecho un pago, lo revisamos contigo por aquí para devolvértelo.',
+  reservaVencida:
+    'Tu reserva venció porque no recibimos el pago a tiempo y el servicio grupal quedó cancelado. Escríbeme y lo armamos de nuevo cuando quieras.',
 } as const;
 
 const FORMATO_MONEDA = new Intl.NumberFormat(APP_LOCALE, {
@@ -179,7 +185,16 @@ export function textoDeCotizacion(
 
   const cuerpo = lineas.join('\n');
   if (servicio.metodoPago !== 'transferencia' || saldo <= 0) return cuerpo;
-  return `${cuerpo}\n\n${textoDeSaldo(saldo, cuentas)}`;
+  // El plazo se dice aqui, con el primer cobro: el cliente no tiene por que
+  // adivinar cuanto tiempo se le guarda el lugar.
+  return `${cuerpo}\n\n${textoDelPlazo()}\n\n${textoDeSaldo(saldo, cuentas)}`;
+}
+
+/** Lo que dura la reserva tras cotizar; debe coincidir con `HOLD_MS`. */
+export const PLAZO_DE_PAGO_MINUTOS = 30;
+
+function textoDelPlazo(): string {
+  return `Tu lugar queda reservado ${PLAZO_DE_PAGO_MINUTOS} minutos. Si ya enviaste el comprobante, lo seguimos revisando y la reserva no se pierde.`;
 }
 
 /** El saldo por transferir y a donde. Sin cuentas no se inventan. */
@@ -432,6 +447,32 @@ export class GrupoEnChatWebService {
     );
   }
 
+  /**
+   * Una conversacion sigue un solo servicio. `enlazarServicio` no pisa uno que
+   * ya existe, y entonces el comprobante del cliente iba al otro servicio: aqui
+   * se corta antes de crear el grupo.
+   */
+  async assertConversacionSinOtroServicio(
+    manager: EntityManager,
+    conversationId: string,
+  ): Promise<void> {
+    const filas: unknown[] = await manager.query(
+      `SELECT 1
+         FROM conversations c
+         JOIN servicios s ON s.id = c.service_id
+        WHERE c.id = $1
+          AND s.estado IN ('pendiente', 'agendado', 'en_curso')
+          AND s.deleted_at IS NULL
+        LIMIT 1`,
+      [conversationId],
+    );
+    if (filas.length > 0) {
+      throw new ConflictException(
+        'La conversación del cliente ya sigue otro servicio abierto',
+      );
+    }
+  }
+
   /** La cotizacion, con las cuentas si hay saldo por transferir. Nunca lanza. */
   async avisarCotizacion(
     request: Pick<GroupServiceRequest, 'conversationId'>,
@@ -470,6 +511,35 @@ export class GrupoEnChatWebService {
     await this.escribirSinFallar(
       request.conversationId,
       textoDeSaldo(saldo, await this.cuentas()),
+    );
+  }
+
+  /** El servicio termino: el cliente no se entera de otro modo. Nunca lanza. */
+  async avisarCierre(
+    request: Pick<GroupServiceRequest, 'conversationId'>,
+  ): Promise<void> {
+    if (!request.conversationId) return;
+    await this.escribirSinFallar(
+      request.conversationId,
+      TEXTOS_DEL_GRUPO_WEB.servicioFinalizado,
+    );
+  }
+
+  /**
+   * El servicio se cancelo (a mano o porque la reserva vencio). El cliente
+   * esperaba a un grupo: sin este aviso seguia creyendo que iba en camino.
+   * Nunca lanza.
+   */
+  async avisarCancelacion(
+    request: Pick<GroupServiceRequest, 'conversationId'>,
+    opciones: { porVencimiento?: boolean } = {},
+  ): Promise<void> {
+    if (!request.conversationId) return;
+    await this.escribirSinFallar(
+      request.conversationId,
+      opciones.porVencimiento
+        ? TEXTOS_DEL_GRUPO_WEB.reservaVencida
+        : TEXTOS_DEL_GRUPO_WEB.servicioCancelado,
     );
   }
 

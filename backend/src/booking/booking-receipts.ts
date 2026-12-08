@@ -229,6 +229,9 @@ export function estadoDeValidacion(
  * el analisis se quedo a medias --el proceso murio, o la foto se guardo sin
  * llegar a analizarse-- y tratarlo como "ya lo tengo" dejaba al cliente
  * atrapado sin poder mandar otro mientras su reserva no avanzaba nunca.
+ *
+ * `DUPLICADO_POR_REVISAR` cuenta como en curso: al cliente no se le delata el
+ * duplicado, asi que el reenvio se rechaza igual que con una revision normal.
  */
 export function comprobanteEnCurso(
   validacion: Pick<PaymentReceiptValidations, 'estado' | 'createdAt'> | null,
@@ -237,7 +240,13 @@ export function comprobanteEnCurso(
 ): boolean {
   if (!validacion) return false;
   const estado = validacion.estado ?? '';
-  if (estado === 'PENDIENTE_REVISION' || estado === 'APROBADO') return true;
+  if (
+    estado === 'PENDIENTE_REVISION' ||
+    estado === 'APROBADO' ||
+    estado === 'DUPLICADO_POR_REVISAR'
+  ) {
+    return true;
+  }
   return (
     estado === 'PROCESANDO' &&
     ahora - new Date(validacion.createdAt).getTime() < ventanaDeAnalisisMs

@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -34,10 +35,16 @@ import {
   RemoveGroupParticipantDto,
   VoidGroupPaymentDto,
   ReserveGroupSelectionDto,
+  ResolveGroupRefundDto,
+  RevertPendingDurationDto,
   ReviewReceiptDto,
   UpdateGroupRequestDto,
   StartGroupServiceDto,
 } from './dto/group-service.dto';
+import {
+  CancelServiceDto,
+  CerrarPorOficinaDto,
+} from '../services/dto/cancel-service.dto';
 import { GroupServicesService } from './group-services.service';
 
 /*
@@ -92,18 +99,18 @@ export class GroupServicesController {
   }
 
   @Get('requests/:id')
-  findOne(@Param('id') id: string, @Req() req: any) {
+  findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.groupServices.findOne(id, req.user);
   }
 
   @Get('requests/:id/messages')
-  messages(@Param('id') id: string, @Req() req: any) {
+  messages(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.groupServices.requestMessages(id, req.user);
   }
 
   @Post('requests/:id/messages')
   sendMessage(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: GroupRequestMessageDto,
     @Req() req: any,
   ) {
@@ -112,7 +119,7 @@ export class GroupServicesController {
 
   @Patch('requests/:id')
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateGroupRequestDto,
     @Req() req: any,
   ) {
@@ -120,18 +127,18 @@ export class GroupServicesController {
   }
 
   @Post('requests/:id/catalog')
-  openCatalog(@Param('id') id: string, @Req() req: any) {
+  openCatalog(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.groupServices.openCatalog(id, req.user);
   }
 
   @Post('requests/:id/request-location')
-  requestLocation(@Param('id') id: string, @Req() req: any) {
+  requestLocation(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.groupServices.requestClientLocation(id, req.user);
   }
 
   @Put('requests/:id/selections')
   reserve(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReserveGroupSelectionDto,
     @Req() req: any,
   ) {
@@ -139,13 +146,13 @@ export class GroupServicesController {
   }
 
   @Post('requests/:id/extend-hold')
-  extendHold(@Param('id') id: string, @Req() req: any) {
+  extendHold(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.groupServices.extendHold(id, req.user);
   }
 
   @Post('requests/:id/confirm-quote')
   confirmQuote(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ConfirmGroupQuoteDto,
     @Req() req: any,
   ) {
@@ -153,18 +160,21 @@ export class GroupServicesController {
   }
 
   @Delete('requests/:id')
-  cancel(@Param('id') id: string, @Req() req: any) {
+  cancel(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     return this.groupServices.cancelRequest(id, req.user);
   }
 
   @Get('services/:serviceId')
-  findService(@Param('serviceId') serviceId: string, @Req() req: any) {
+  findService(
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
+    @Req() req: any,
+  ) {
     return this.groupServices.findService(serviceId, req.user);
   }
 
   @Post('services/:serviceId/payments')
   registerPayment(
-    @Param('serviceId') serviceId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Body() dto: RegisterGroupPaymentDto,
     @Req() req: any,
   ) {
@@ -188,9 +198,27 @@ export class GroupServicesController {
     );
   }
 
+  /** Reembolsos que la oficina le debe a los clientes de grupos cancelados o reducidos. */
+  @Get('refunds')
+  @Roles('admin')
+  refunds(@Query('estado') estado?: string) {
+    return this.groupServices.listRefunds(estado);
+  }
+
+  @Post('refunds/:refundId/resolve')
+  @Roles('admin')
+  @HttpCode(HttpStatus.OK)
+  resolveRefund(
+    @Param('refundId', ParseUUIDPipe) refundId: string,
+    @Body() dto: ResolveGroupRefundDto,
+    @Req() req: any,
+  ) {
+    return this.groupServices.resolveRefund(refundId, dto, req.user);
+  }
+
   @Patch('receipts/:validationId/review')
   reviewReceipt(
-    @Param('validationId') validationId: string,
+    @Param('validationId', ParseUUIDPipe) validationId: string,
     @Body() dto: ReviewReceiptDto,
     @Req() req: any,
   ) {
@@ -204,7 +232,7 @@ export class GroupServicesController {
 
   @Post('services/:serviceId/start')
   start(
-    @Param('serviceId') serviceId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Body() dto: StartGroupServiceDto,
     @Req() req: any,
   ) {
@@ -215,20 +243,52 @@ export class GroupServicesController {
     );
   }
 
+  /**
+   * Cierre de la oficina: el grupo termina aunque la responsable no lo cierre
+   * o quede saldo por transferencia. Exige un motivo; el saldo queda como deuda
+   * del cliente y asentado en la auditoria.
+   */
+  @Post('services/:serviceId/finish')
+  @HttpCode(HttpStatus.OK)
+  finishByOffice(
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
+    @Body() dto: CerrarPorOficinaDto,
+    @Req() req: any,
+  ) {
+    return this.groupServices.finishByOffice(serviceId, dto, req.user);
+  }
+
+  /** Devuelve las horas de una ampliacion que el cliente no pago. */
+  @Delete('services/:serviceId/pending-duration')
+  revertPendingDuration(
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
+    @Body() dto: RevertPendingDurationDto,
+    @Req() req: any,
+  ) {
+    return this.groupServices.revertPendingDuration(serviceId, dto, req.user);
+  }
+
   @Post('services/:serviceId/aprobar-ubicacion')
   @HttpCode(HttpStatus.OK)
-  aprobarUbicacion(@Param('serviceId') serviceId: string, @Req() req: any) {
+  aprobarUbicacion(
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
+    @Req() req: any,
+  ) {
     return this.groupServices.aprobarUbicacion(serviceId, req.user);
   }
 
   @Post('services/:serviceId/cancel')
-  cancelService(@Param('serviceId') serviceId: string, @Req() req: any) {
-    return this.groupServices.cancelService(serviceId, req.user);
+  cancelService(
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
+    @Body() dto: CancelServiceDto,
+    @Req() req: any,
+  ) {
+    return this.groupServices.cancelService(serviceId, dto, req.user);
   }
 
   @Post('services/:serviceId/participants')
   addParticipant(
-    @Param('serviceId') serviceId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Body() dto: AddGroupParticipantDto,
     @Req() req: any,
   ) {
@@ -237,8 +297,8 @@ export class GroupServicesController {
 
   @Delete('services/:serviceId/participants/:employeeId')
   removeParticipant(
-    @Param('serviceId') serviceId: string,
-    @Param('employeeId') employeeId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
+    @Param('employeeId', ParseUUIDPipe) employeeId: string,
     @Body() dto: RemoveGroupParticipantDto,
     @Req() req: any,
   ) {
@@ -252,7 +312,7 @@ export class GroupServicesController {
 
   @Put('services/:serviceId/responsible')
   changeResponsible(
-    @Param('serviceId') serviceId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Body() dto: ChangeGroupResponsibleDto,
     @Req() req: any,
   ) {
@@ -261,7 +321,7 @@ export class GroupServicesController {
 
   @Patch('services/:serviceId/duration')
   changeDuration(
-    @Param('serviceId') serviceId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Body() dto: ChangeGroupDurationDto,
     @Req() req: any,
   ) {
@@ -270,7 +330,7 @@ export class GroupServicesController {
 
   @Put('services/:serviceId/transports')
   configureTransports(
-    @Param('serviceId') serviceId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Body() dto: ConfigureGroupTransportDto,
     @Req() req: any,
   ) {
@@ -279,7 +339,7 @@ export class GroupServicesController {
 
   @Post('services/:serviceId/manual-transport-charge')
   addManualTransportCharge(
-    @Param('serviceId') serviceId: string,
+    @Param('serviceId', ParseUUIDPipe) serviceId: string,
     @Body() dto: ManualTransportChargeDto,
     @Req() req: any,
   ) {

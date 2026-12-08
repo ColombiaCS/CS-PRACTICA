@@ -11,6 +11,7 @@ import {
 import {
   assignInternalTransport,
   retryTripDispatch,
+  stopTripDispatch,
 } from "@/lib/actions/jefe-panel";
 import type { Service, Trip } from "@/lib/types";
 import { TransportPanel } from "@/components/jefe/TeamOperations";
@@ -19,6 +20,8 @@ jest.mock("@/lib/actions/jefe-panel", () => ({
   assignInternalTransport: jest.fn().mockResolvedValue({ success: true }),
   assignExternalTransport: jest.fn().mockResolvedValue({ success: true }),
   retryTripDispatch: jest.fn().mockResolvedValue({ success: true }),
+  stopTripDispatch: jest.fn().mockResolvedValue({ success: true }),
+  changeTripTransport: jest.fn().mockResolvedValue({ success: true }),
 }));
 jest.mock("@/lib/data/services", () => ({
   getActiveLocationsAction: jest.fn().mockResolvedValue({
@@ -220,6 +223,78 @@ describe("asignación de transporte desde Hoy", () => {
     expect(
       screen.getByText("Viaje enviado a los choferes disponibles."),
     ).toBeDefined();
+  });
+
+  describe("detener la busqueda de chofer", () => {
+    const buscando: Trip = {
+      id: "trip-buscando",
+      servicioId: "service-transport",
+      choferId: "driver-offered",
+      tipo: "ida",
+      estado: "notificado",
+      proveedorTransporte: "interno",
+      tarifa: 100,
+    };
+
+    it("ofrece detener mientras se busca y llama a la accion con el viaje", async () => {
+      renderPanel(service({ viajes: [buscando] }));
+
+      fireEvent.click(screen.getByRole("button", { name: /Detener búsqueda/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Detener" }));
+
+      await waitFor(() =>
+        expect(jest.mocked(stopTripDispatch)).toHaveBeenCalledWith(
+          "trip-buscando",
+          undefined,
+        ),
+      );
+    });
+
+    it("con la busqueda detenida muestra quien la detuvo y las salidas", () => {
+      renderPanel(
+        service({
+          viajes: [
+            {
+              ...buscando,
+              choferId: null,
+              repartoDetenidoAt: "2026-12-07T20:05:00.000Z",
+              repartoDetenidoPorNombre: "Ana Jefa",
+            },
+          ],
+        }),
+      );
+
+      expect(
+        screen.getByText("Búsqueda detenida por Ana Jefa a las 14:05"),
+      ).toBeDefined();
+      expect(screen.queryByText("Buscando chofer...")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: /Volver a buscar/ }),
+      ).toBeDefined();
+      expect(
+        screen.getByRole("button", { name: "Cambiar a Uber" }),
+      ).toBeDefined();
+    });
+
+    it("Volver a buscar usa la misma accion que reanuda en el servidor", async () => {
+      renderPanel(
+        service({
+          viajes: [
+            {
+              ...buscando,
+              choferId: null,
+              repartoDetenidoAt: "2026-12-07T20:05:00.000Z",
+            },
+          ],
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /Volver a buscar/ }));
+
+      await waitFor(() =>
+        expect(mockedRetryTripDispatch).toHaveBeenCalledWith("trip-buscando"),
+      );
+    });
   });
 
   describe("reparto agotado sin chofer", () => {

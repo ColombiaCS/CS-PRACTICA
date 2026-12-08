@@ -1,3 +1,4 @@
+import type { EstadoDeAcceso } from "@/lib/acceso-cliente";
 import { APP_LOCALE, APP_TIME_ZONE } from "@/lib/locale";
 
 /*
@@ -24,6 +25,8 @@ export type PerfilCliente = {
   calificacion: { promedio: number | null; cantidad: number };
   nivel: { codigo: string; nombre: string };
   estado: "activa" | "restringida";
+  /** Acceso exclusivo: con un estado distinto de `concedido` solo ve su cuenta. */
+  acceso?: { estado: EstadoDeAcceso };
 };
 
 /**

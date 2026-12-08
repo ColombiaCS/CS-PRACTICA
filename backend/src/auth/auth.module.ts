@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ClientAccountsModule } from '../client-accounts/client-accounts.module';
+import { Clientes } from '../clients/entities/client.entity';
 import { Usuarios } from '../users/entities/user.entity';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -15,7 +16,7 @@ import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Usuarios, AuthSession]),
+    TypeOrmModule.forFeature([Usuarios, AuthSession, Clientes]),
     ClientAccountsModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     // registerAsync + getOrThrow: sin JWT_SECRET el proceso falla al arrancar,

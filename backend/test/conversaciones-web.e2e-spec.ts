@@ -187,8 +187,8 @@ describe('conversaciones web (PostgreSQL)', () => {
       ],
     );
     await dataSource.query(
-      `INSERT INTO "clientes" (id, usuario_id, nombre)
-       VALUES ($1, $2, 'Cliente Web'), ($3, $4, 'Otro Cliente')`,
+      `INSERT INTO "clientes" (id, usuario_id, nombre, acceso_estado)
+       VALUES ($1, $2, 'Cliente Web', 'concedido'), ($3, $4, 'Otro Cliente', 'concedido')`,
       [IDS.client, IDS.clientUser, IDS.otherClient, IDS.otherClientUser],
     );
   }

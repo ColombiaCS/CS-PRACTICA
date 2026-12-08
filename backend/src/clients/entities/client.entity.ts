@@ -7,6 +7,10 @@ import {
   OneToMany,
   OneToOne,
 } from 'typeorm';
+import {
+  ESTADOS_DE_ACCESO,
+  EstadoDeAcceso,
+} from '../../client-access/acceso-del-cliente.constants';
 import { Usuarios } from '../../users/entities/user.entity';
 import { AlertasClientes } from '../../client-alerts/entities/client-alert.entity';
 import { Servicios } from '../../services/entities/service.entity';
@@ -67,6 +71,36 @@ export class Clientes {
   })
   @ApiPropertyOptional({ type: String, format: 'date-time' })
   terminosAceptadosAt: Date | null;
+
+  /**
+   * Acceso exclusivo. El DEFAULT de la base es `en_espera` a proposito: una via
+   * de alta que se olvide de fijarlo nace cerrada. El registro lo fija de forma
+   * explicita segun el modo; las fichas anteriores a la migracion son
+   * `concedido` con origen `historico`.
+   */
+  @Column('enum', {
+    name: 'acceso_estado',
+    enum: ESTADOS_DE_ACCESO,
+    enumName: 'acceso_cliente_estado',
+    default: 'en_espera',
+  })
+  accesoEstado: EstadoDeAcceso;
+
+  @Column('character varying', {
+    name: 'acceso_origen',
+    length: 30,
+    default: 'solicitud',
+  })
+  accesoOrigen: string;
+
+  @Column('timestamp with time zone', {
+    name: 'acceso_actualizado_at',
+    nullable: true,
+  })
+  accesoActualizadoAt: Date | null;
+
+  @Column('uuid', { name: 'acceso_actualizado_por', nullable: true })
+  accesoActualizadoPor: string | null;
 
   @Column('integer', { name: 'ai_calls_today', default: 0 })
   @ApiProperty({ description: 'AI calls made today', example: 0 })

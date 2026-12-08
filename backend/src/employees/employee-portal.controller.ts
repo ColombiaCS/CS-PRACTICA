@@ -211,11 +211,11 @@ export class EmployeePortalController {
      * la aplicacion.
      */
     if (await this.esGrupal(servicioId)) {
-      const cerrado = await this.groupServicesService.finishByResponsibleUser(
+      const resumen = await this.groupServicesService.finishByResponsibleUser(
         servicioId,
         userId,
       );
-      return { servicioId, grupal: true, resumen: cerrado };
+      return { servicioId, grupal: true, ...resumen };
     }
 
     const cierre = await this.servicesService.finishByEmployee(

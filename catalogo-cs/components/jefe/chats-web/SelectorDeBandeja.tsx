@@ -20,7 +20,7 @@ export default function SelectorDeBandeja({
   actual: (typeof BANDEJAS)[number]["clave"];
 }) {
   return (
-    <nav aria-label="Bandejas de Hoy">
+    <nav aria-label="Bandejas de Hoy" data-tutorial="jefe-bandejas">
       <ul className="flex gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
         {BANDEJAS.map(({ clave, href, etiqueta }) => {
           const activa = clave === actual;

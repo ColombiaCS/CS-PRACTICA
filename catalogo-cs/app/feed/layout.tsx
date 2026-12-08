@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import AvisoDeNotificaciones from "@/components/pwa/AvisoDeNotificaciones";
 
+import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import AnuncioDeInstalacion from "@/components/cliente/AnuncioDeInstalacion";
 
 /*
@@ -20,8 +22,11 @@ export const metadata: Metadata = {
 export default function ClienteLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
+      <AvisoDeNotificaciones conAreaSegura />
       {children}
       <AnuncioDeInstalacion />
+      {/* Sin esto los avisos de la tarjeta de notificaciones no se verian. */}
+      <ToasterDelPanel />
     </>
   );
 }

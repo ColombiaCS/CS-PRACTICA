@@ -78,7 +78,7 @@ describe('ConversationReceiptsService', () => {
   let mensajeExistente: Message | null;
   let servicioPendiente: Partial<Servicios> | null;
   let ultimoComprobante: Array<{ estado: string; created_at: Date }>;
-  let claveConfirmada: unknown[];
+  let duplicados: { buscarOriginal: jest.Mock; registrar: jest.Mock };
   let validaciones: { create: jest.Mock; save: jest.Mock; update: jest.Mock };
   let manager: {
     findOne: jest.Mock;
@@ -117,6 +117,7 @@ describe('ConversationReceiptsService', () => {
       uploadService as any,
       aiProvider as any,
       realtime as any,
+      duplicados as any,
     );
   }
 
@@ -125,7 +126,10 @@ describe('ConversationReceiptsService', () => {
     mensajeExistente = null;
     servicioPendiente = null;
     ultimoComprobante = [];
-    claveConfirmada = [];
+    duplicados = {
+      buscarOriginal: jest.fn().mockResolvedValue(null),
+      registrar: jest.fn().mockResolvedValue({ id: 'incidente-1' }),
+    };
     validaciones = {
       create: jest.fn((datos: object) => ({ ...datos })),
       save: jest.fn((v: object) =>
@@ -157,7 +161,7 @@ describe('ConversationReceiptsService', () => {
       ),
     };
     dataSource = {
-      query: jest.fn(() => Promise.resolve(claveConfirmada)),
+      query: jest.fn(() => Promise.resolve([])),
       transaction: jest.fn((cb: (m: typeof manager) => unknown) => cb(manager)),
     };
     conversationsRepository = {
@@ -630,32 +634,78 @@ describe('ConversationReceiptsService', () => {
       );
     });
 
-    it('una clave de rastreo que ya confirmo otro pago pide otro comprobante', async () => {
-      claveConfirmada = [{ '?column?': 1 }];
+    it('una clave de rastreo repetida se acepta en silencio y se retiene', async () => {
+      duplicados.buscarOriginal.mockResolvedValue('original-1');
 
-      await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
-      const [sql, params] = dataSource.query.mock.calls[0] as [
-        string,
-        unknown[],
-      ];
-      expect(sql).toContain('pago_confirmado_at IS NOT NULL');
-      expect(params).toEqual(['MBAN01002611160001', 'validacion-1']);
-      expect(validaciones.save).toHaveBeenCalledWith(
+      // Lo que ve el cliente es lo mismo que con un comprobante bueno.
+      await expect(
+        crear().analizar(
+          recibido({ montoEsperado: 2500, servicioId: 'servicio-1' }),
+        ),
+      ).resolves.toBe('recibido');
+      expect(duplicados.buscarOriginal).toHaveBeenCalledWith(
+        'MBAN01002611160001',
+        'validacion-1',
+      );
+      expect(duplicados.registrar).toHaveBeenCalledWith(
         expect.objectContaining({
-          estado: 'RECHAZADO',
-          observaciones: TEXTOS_DEL_COMPROBANTE.duplicado,
+          validationId: 'validacion-1',
+          originalReceiptId: 'original-1',
+          claveRastreo: 'MBAN01002611160001',
+          estadoPrevio: 'APROBADO',
+          clienteId: CLIENTE,
+          jefeId: 'jefe-1',
         }),
       );
-      expect(notificar).not.toHaveBeenCalled();
-      const [, texto, opciones] = enviar.mock.calls[0] as [
-        unknown,
-        string,
-        { sender: string },
-      ];
-      expect(opciones.sender).toBe('sistema');
-      expect(texto).toContain('clave de rastreo ya se usó');
-      expect(texto).toContain('Envía otro comprobante');
-      expect(estadoEmitido()).toBe('rechazado');
+      expect(enviar).not.toHaveBeenCalled();
+      expect(notificar).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          mensajeAlCliente: TEXTOS_DEL_COMPROBANTE.recibido,
+        }),
+      );
+      expect(estadoEmitido()).toBe('recibido');
+      // Retenido: no se enlaza al servicio ni avisa de un comprobante nuevo.
+      expect(serviciosRepository.findOne).not.toHaveBeenCalled();
+      expect(validaciones.update).not.toHaveBeenCalled();
+    });
+
+    it('un duplicado en revision conserva el estado previo y el mensaje de revision', async () => {
+      duplicados.buscarOriginal.mockResolvedValue('original-1');
+      aiProvider.analyzeReceipt.mockResolvedValue({
+        ...ANALISIS_BUENO,
+        cuentaDestino: undefined,
+        titularDestino: undefined,
+      });
+
+      await expect(crear().analizar(recibido())).resolves.toBe('en_revision');
+      expect(duplicados.registrar).toHaveBeenCalledWith(
+        expect.objectContaining({ estadoPrevio: 'PENDIENTE_REVISION' }),
+      );
+      expect(notificar).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          mensajeAlCliente: TEXTOS_DEL_COMPROBANTE.enRevision,
+        }),
+      );
+    });
+
+    it('un comprobante ya rechazado no busca duplicado', async () => {
+      aiProvider.analyzeReceipt.mockResolvedValue({
+        ...ANALISIS_BUENO,
+        monto: '1000',
+      });
+
+      await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
+      expect(duplicados.buscarOriginal).not.toHaveBeenCalled();
+      expect(duplicados.registrar).not.toHaveBeenCalled();
+    });
+
+    it('si no se pudo abrir el incidente el comprobante sigue su camino', async () => {
+      duplicados.buscarOriginal.mockResolvedValue('original-1');
+      duplicados.registrar.mockResolvedValue(null);
+
+      await expect(crear().analizar(recibido())).resolves.toBe('recibido');
     });
 
     it('un monto menor que el acordado pide otro comprobante', async () => {
@@ -664,7 +714,7 @@ describe('ConversationReceiptsService', () => {
         monto: '1000',
       });
       await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
-      expect(dataSource.query).not.toHaveBeenCalled();
+      expect(duplicados.buscarOriginal).not.toHaveBeenCalled();
     });
 
     it('un fallo del analizador deja la validacion en error sin lanzar', async () => {

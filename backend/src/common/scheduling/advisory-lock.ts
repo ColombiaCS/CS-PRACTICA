@@ -117,4 +117,11 @@ export const ADVISORY_LOCKS = {
   // Telegram del modo local (un getUpdates a la vez entre replicas).
   telegramUbicacionAviso: 811_027,
   telegramPolling: 811_028,
+  // Lock de transaccion del script de reinicio de la base: dos reinicios
+  // simultaneos no deben intercalar sus borrados.
+  reinicioDeBase: 811_029,
+  // Purga diaria de solicitudes de acceso de clientes sin atender (90 dias).
+  accesoDeClientes: 811_030,
+  // Purga diaria del texto de las consultas al asistente del personal (30 dias).
+  asistentePersonalPurga: 811_031,
 } as const;

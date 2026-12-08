@@ -1,3 +1,4 @@
+import type { EstadoDeAcceso } from "@/lib/acceso-cliente";
 import type { CancellationReason } from "@/lib/cancellation-reasons";
 
 export type AuthUser = {
@@ -11,6 +12,11 @@ export type AuthUser = {
    * tiene que poner la suya antes de usar la aplicacion. Solo el personal.
    */
   debeCambiarPassword?: boolean;
+  /**
+   * Solo clientes: estado de su acceso exclusivo. `null` es un cliente sin
+   * ficha; ausente, un backend anterior o un rol del personal.
+   */
+  accesoCliente?: EstadoDeAcceso | null;
 };
 
 export type LoginResponse = {
@@ -26,6 +32,9 @@ export type ApiUser = AuthUser & {
   jornadaActualizadaAt?: string | null;
   /** Por qué cerró, si lo dijo o si se lo preguntaron. */
   jornadaMotivo?: string | null;
+  /** Cuando se dio de baja la cuenta; con fecha, `activo` es falso y se puede reactivar. */
+  dadoDeBajaAt?: string | null;
+  dadoDeBajaMotivo?: string | null;
 };
 
 export type EmployeePhoto = {
@@ -158,6 +167,8 @@ export type Service = {
   totalFinal: string;
   totalPaid?: number;
   pendingBalance?: number;
+  /** Lo pagado de mas: el trigger lo calcula junto al saldo. */
+  saldoAFavor?: number;
   transportFeeSnapshot?: number;
   manualTransportAdjustment?: number;
   pendingDurationHours?: number | null;
@@ -259,6 +270,14 @@ export type Trip = {
    * solo y el jefe debe reintentar o pasarlo a Uber. Lo deriva el backend.
    */
   sinChoferDisponible?: boolean;
+  /**
+   * El jefe o el admin detuvieron la busqueda de chofer: el viaje sigue sin
+   * chofer y el reparto no lo toca hasta que se reanude, pase a Uber o se
+   * asigne a mano.
+   */
+  repartoDetenidoAt?: string | null;
+  repartoDetenidoPorNombre?: string | null;
+  repartoDetenidoMotivo?: string | null;
   externalPlatform?: string | null;
   externalSharedLink?: string | null;
   zona?: TripZone;
@@ -886,6 +905,10 @@ export type EmployeePortalActiveService = {
   esperandoAlistado?: boolean;
   /** Cuándo avisó de que estaba lista, si ya lo hizo. */
   empleadaListaAt?: string | null;
+  /** Es un grupal de otra: ve lo suyo y quién es la responsable. */
+  esParticipante?: boolean;
+  /** Nombre artístico de la responsable del grupal. */
+  responsable?: string | null;
   transporte?: {
     /** Id del viaje: es lo que el portal necesita para marcar el avance. */
     id: string;
@@ -1211,6 +1234,9 @@ export interface ClienteResumen {
   nombre: string | null;
   primerContactoAt: string;
   createdAt: string;
+  /** Acceso exclusivo; solo significa algo si el cliente tiene cuenta web. */
+  accesoEstado?: EstadoDeAcceso;
+  usuarioId?: string | null;
 }
 
 export interface ClientesPage {
@@ -1258,6 +1284,22 @@ export interface ClientDossier {
     premiosGanados: number;
     referidoPor: string | null;
   };
+  /** Acceso exclusivo: estado vigente y ultimos cambios con quien y por que. */
+  acceso: {
+    tieneCuenta: boolean;
+    estado: EstadoDeAcceso;
+    origen: string;
+    actualizadoAt: string | null;
+    actualizadoPor: string | null;
+    eventos: Array<{
+      estadoAnterior: EstadoDeAcceso | null;
+      estadoNuevo: EstadoDeAcceso;
+      origen: string;
+      motivo: string;
+      actor: string | null;
+      createdAt: string;
+    }>;
+  };
   porMes: Array<{ mes: string; servicios: number; gasto: number }>;
   porMetodoPago: Array<{ metodo: string; servicios: number; gasto: number }>;
   porEmpleada: Array<{
@@ -1292,6 +1334,18 @@ export interface ClientDossier {
     estado: string;
     startsAt: string;
     endsAt: string | null;
+  }>;
+  /** Comprobantes con clave de rastreo repetida; el cliente no lo sabe. */
+  comprobantesDuplicados: Array<{
+    id: string;
+    estado: "pendiente" | "aprobado" | "descartado";
+    claveRastreo: string;
+    servicioId: string | null;
+    monto: number | null;
+    nota: string | null;
+    resueltoPor: string | null;
+    createdAt: string;
+    resueltoAt: string | null;
   }>;
   alertas: Array<{
     id: string;

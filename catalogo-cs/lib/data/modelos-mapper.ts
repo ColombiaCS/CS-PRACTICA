@@ -38,6 +38,8 @@ export function mapToModelo(emp: any): Modelo {
     jefeSecundarioId: emp.jefeSecundarioId || null,
     apartmentId: emp.apartmentId || null,
     usuarioId: emp.usuarioId || null,
+    dadoDeBajaAt: emp.usuario?.dadoDeBajaAt ?? null,
+    dadoDeBajaMotivo: emp.usuario?.dadoDeBajaMotivo ?? null,
     trustScore: typeof emp.trustScore === "number" ? emp.trustScore : null,
     clientRatingAverage:
       emp.clientRatingAverage == null ? null : Number(emp.clientRatingAverage),

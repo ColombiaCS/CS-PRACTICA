@@ -32,8 +32,19 @@ function esActual(ruta: string, href: string): boolean {
  * alto completo con la barra de escritura al pie, y otra barra fija encima se
  * la taparia. Desde el chat se vuelve a la bandeja con la flecha de su cabecera.
  */
-export default function NavegacionCliente() {
+export default function NavegacionCliente({
+  soloCuenta = false,
+}: {
+  /**
+   * Cliente sin acceso concedido: solo ve su perfil. Ocultar los otros dos
+   * destinos evita enlaces que el middleware devolveria a esta misma pantalla.
+   */
+  soloCuenta?: boolean;
+}) {
   const ruta = usePathname() ?? "";
+  const destinos = soloCuenta
+    ? DESTINOS.filter(({ href }) => href === "/cuenta")
+    : DESTINOS;
 
   return (
     <nav
@@ -42,7 +53,7 @@ export default function NavegacionCliente() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/80 bg-[#050505]/95 pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] backdrop-blur-md md:sticky md:top-0 md:bottom-auto md:border-b md:border-t-0 md:pb-0 md:pt-[env(safe-area-inset-top,0px)]"
     >
       <ul className="mx-auto grid max-w-xl grid-cols-3 md:flex md:max-w-3xl md:justify-center md:gap-2">
-        {DESTINOS.map(({ href, etiqueta, Icono }) => {
+        {destinos.map(({ href, etiqueta, Icono }) => {
           const actual = esActual(ruta, href);
           return (
             <li key={href} className="flex">

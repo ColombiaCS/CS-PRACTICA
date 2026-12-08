@@ -4,9 +4,11 @@ import { PassportStrategy } from '@nestjs/passport';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Repository } from 'typeorm';
+import { Clientes } from '../../clients/entities/client.entity';
 import { Usuarios } from '../../users/entities/user.entity';
 import { AuthSession } from '../entities/auth-session.entity';
 import { ACCESS_COOKIE } from '../auth.constants';
+import type { UsuarioAutenticado } from '../guards/acceso-del-cliente';
 
 const cookieExtractor = (request: { signedCookies?: Record<string, string> }) =>
   request?.signedCookies?.[ACCESS_COOKIE] ?? null;
@@ -40,6 +42,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly usuariosRepository: Repository<Usuarios>,
     @InjectRepository(AuthSession)
     private readonly sessionsRepository: Repository<AuthSession>,
+    @InjectRepository(Clientes)
+    private readonly clientesRepository: Repository<Clientes>,
     configService: ConfigService,
   ) {
     super({
@@ -83,6 +87,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
     if (!user) {
       throw new UnauthorizedException('Usuario no válido o inactivo');
+    }
+
+    // Solo el cliente paga esta consulta (por indice unico): el estado de su
+    // acceso se lee en cada peticion para que revocar corte de inmediato aunque
+    // el token siga vigente. Sin ficha queda en null, que tampoco es concedido.
+    if (user.rol === 'cliente') {
+      const ficha = await this.clientesRepository.findOne({
+        where: { usuarioId: user.id },
+        select: { id: true, accesoEstado: true },
+      });
+      (user as UsuarioAutenticado).accesoCliente = ficha?.accesoEstado ?? null;
     }
     return user;
   }

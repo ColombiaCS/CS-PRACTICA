@@ -64,6 +64,7 @@ describe('ServicesService.aceptar (concurrencia)', () => {
       findOne: jest.fn().mockResolvedValue(servicioPendiente()),
       save: jest.fn((row: unknown) => Promise.resolve(row)),
       manager: {
+        query: jest.fn().mockResolvedValue([]),
         transaction: jest.fn((callback: any) => callback(manager)),
         getRepository: jest.fn().mockReturnValue({
           findOne: jest.fn().mockResolvedValue({ id: 'jefe-1', rol: 'jefe' }),
@@ -193,6 +194,22 @@ describe('ServicesService.aceptar (concurrencia)', () => {
 
     await expect(service.aceptar('srv-1', 'jefe-1')).rejects.toThrow(
       /ya está atendiendo otro servicio/,
+    );
+    expect(viajesRepository.save).not.toHaveBeenCalled();
+    expect(empleadasRepository.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Una modelo apartada en un grupo vivo no recibe un individual: luego el
+   * grupo no podia iniciar ("ya esta reservada").
+   */
+  it('rechaza aceptar un individual de una modelo reservada en un grupo', async () => {
+    serviciosRepository.manager.query.mockResolvedValueOnce([
+      { '?column?': 1 },
+    ]);
+
+    await expect(service.aceptar('srv-1', 'jefe-1')).rejects.toThrow(
+      /reservada en un servicio grupal/,
     );
     expect(viajesRepository.save).not.toHaveBeenCalled();
     expect(empleadasRepository.update).not.toHaveBeenCalled();

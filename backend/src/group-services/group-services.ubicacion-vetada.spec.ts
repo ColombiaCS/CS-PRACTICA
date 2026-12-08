@@ -85,6 +85,7 @@ describe('pagos de un grupo con ubicacion por aprobar', () => {
     estado: 'pendiente',
     metodoPago: 'transferencia',
     jefeId: 'jefe-1',
+    pendingBalance: 5000,
     cercaDeVetadoId: 'lugar-1',
     cercaDeVetadoNombre: 'Motel Vetado',
     cercaDeVetadoAprobadoAt: null,
@@ -93,6 +94,7 @@ describe('pagos de un grupo con ubicacion por aprobar', () => {
   function armar(servicio: Record<string, unknown>) {
     const manager = {
       find: jest.fn().mockResolvedValue([]),
+      findOne: jest.fn(),
       findOneBy: jest.fn(),
       findOneByOrFail: jest.fn(),
       save: jest.fn(),
@@ -125,7 +127,7 @@ describe('pagos de un grupo con ubicacion por aprobar', () => {
 
   it('aprobar un comprobante pendiente responde 409', async () => {
     const { instancia, manager } = armar({ ...porAprobar });
-    manager.findOneBy.mockResolvedValue({
+    manager.findOne.mockResolvedValue({
       id: 'v1',
       estado: 'PENDIENTE_REVISION',
       servicioId: 's1',
@@ -140,7 +142,7 @@ describe('pagos de un grupo con ubicacion por aprobar', () => {
     const { instancia, manager } = armar({ ...porAprobar });
     instancia.grupoWeb = { avisarComprobanteRechazado: jest.fn() };
     instancia.origenWeb = jest.fn().mockResolvedValue(null);
-    manager.findOneBy.mockResolvedValue({
+    manager.findOne.mockResolvedValue({
       id: 'v1',
       estado: 'PENDIENTE_REVISION',
       servicioId: 's1',
@@ -170,13 +172,20 @@ describe('pagos de un grupo con ubicacion por aprobar', () => {
     ).rejects.toThrow(/requiere un CEP/);
   });
 
-  it('cancelar el servicio no pasa por el bloqueo', async () => {
+  it('rechazar la ubicacion (cancelar) no pasa por el bloqueo de pagos', async () => {
     const { instancia } = armar({ ...porAprobar });
-    instancia.audit = jest.fn();
-    await expect(instancia.cancelService('s1', actor)).resolves.toEqual({
-      cancelled: true,
+    instancia.cancelarGrupo = jest.fn().mockResolvedValue({
+      reembolsoPendiente: 0,
     });
-    expect(instancia.lockGroupService).not.toHaveBeenCalled();
+    instancia.despuesDeCancelar = jest.fn();
+    await expect(
+      instancia.cancelService('s1', { reason: 'rechazado_por_jefe' }, actor),
+    ).resolves.toEqual({ cancelled: true, reembolsoPendiente: 0 });
+    expect(instancia.cancelarGrupo).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: 's1' }),
+      expect.objectContaining({ reason: 'rechazado_por_jefe' }),
+    );
   });
 
   it('aprobarUbicacion deja quien y cuando, audita y avisa, con saldo pendiente', async () => {

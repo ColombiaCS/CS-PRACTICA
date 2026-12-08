@@ -90,11 +90,17 @@ describe('VigilanteDeSesion.estaVigente: mismas reglas que la validacion normal'
 
   function crear(
     sesion: Record<string, unknown> | null,
-    usuario: { id: string } | null = { id: 'u-1' },
+    usuario: { id: string; rol?: string } | null = { id: 'u-1' },
+    ficha: { accesoEstado: string } | null = { accesoEstado: 'concedido' },
   ) {
     const sesiones = { findOne: jest.fn().mockResolvedValue(sesion) };
     const usuarios = { findOne: jest.fn().mockResolvedValue(usuario) };
-    return new VigilanteDeSesion(sesiones as any, usuarios as any);
+    const clientes = { findOne: jest.fn().mockResolvedValue(ficha) };
+    return new VigilanteDeSesion(
+      sesiones as any,
+      usuarios as any,
+      clientes as any,
+    );
   }
 
   it('vale una sesion vigente de un usuario activo', async () => {
@@ -134,6 +140,29 @@ describe('VigilanteDeSesion.estaVigente: mismas reglas que la validacion normal'
 
     await expect(reciente.estaVigente('u-1', 'sid')).resolves.toBe(true);
     await expect(vieja.estaVigente('u-1', 'sid')).resolves.toBe(false);
+  });
+
+  it('corta el flujo de un cliente cuyo acceso ya no esta concedido', async () => {
+    const sesion = { expiresAt: futuro, revokedAt: null };
+    const cliente = { id: 'u-1', rol: 'cliente' };
+    const concedido = crear(sesion, cliente, { accesoEstado: 'concedido' });
+    const revocado = crear(sesion, cliente, { accesoEstado: 'revocado' });
+    const enEspera = crear(sesion, cliente, { accesoEstado: 'en_espera' });
+    const sinFicha = crear(sesion, cliente, null);
+
+    await expect(concedido.estaVigente('u-1', 'sid')).resolves.toBe(true);
+    await expect(revocado.estaVigente('u-1', 'sid')).resolves.toBe(false);
+    await expect(enEspera.estaVigente('u-1', 'sid')).resolves.toBe(false);
+    await expect(sinFicha.estaVigente('u-1', 'sid')).resolves.toBe(false);
+  });
+
+  it('no consulta la ficha del personal', async () => {
+    const v = crear(
+      { expiresAt: futuro, revokedAt: null },
+      { id: 'u-1', rol: 'jefe' },
+      null,
+    );
+    await expect(v.estaVigente('u-1', 'sid')).resolves.toBe(true);
   });
 
   it('no vale si el usuario esta desactivado', async () => {

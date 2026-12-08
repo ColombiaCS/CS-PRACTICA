@@ -1,5 +1,9 @@
 import { elegirServicioActivo } from './servicio-activo-del-portal';
 import {
+  grupalVigenteParaParticipante,
+  servicioDeParticipante,
+} from './servicio-grupal-de-participante';
+import {
   APP_LOCALE,
   APP_TIME_ZONE,
   mismaSemanaOperativa,
@@ -952,42 +956,6 @@ export class EmployeesService {
     return kpis;
   }
 
-  async remove(id: string): Promise<{ deleted: boolean }> {
-    const empleada = await this.findOne(id);
-
-    // 1. Eliminar foto principal de R2
-    if (empleada.fotoPerfilUrl) {
-      try {
-        await this.uploadService.deleteFile(empleada.fotoPerfilUrl);
-      } catch (err) {
-        this.logger.error(
-          'Error al eliminar fotoPerfilUrl de R2 en borrado:',
-          err,
-        );
-      }
-    }
-
-    // 2. Eliminar fotos extras de R2
-    if (empleada.empleadaFotos && empleada.empleadaFotos.length > 0) {
-      for (const foto of empleada.empleadaFotos) {
-        if (foto.url) {
-          try {
-            await this.uploadService.deleteFile(foto.url);
-          } catch (err) {
-            this.logger.error(
-              'Error al eliminar foto extra de R2 en borrado:',
-              err,
-            );
-          }
-        }
-      }
-    }
-
-    // Eliminar el usuario, lo cual cascada y borra el perfil y fotos en la base de datos
-    await this.usuariosRepository.delete(empleada.usuarioId);
-    return { deleted: true };
-  }
-
   async getEmployeePortalData(identifier: string): Promise<EmployeePortalData> {
     const empleada = await this.empleadasRepository.findOne({
       where: [{ usuarioId: identifier }, { id: identifier }],
@@ -1108,6 +1076,38 @@ export class EmployeesService {
 
     const finishedServices = services.filter((s) => s.estado === 'finalizado');
     const now = new Date();
+
+    /*
+     * Los grupales donde va de participante, que no cuelgan de ella sino de la
+     * responsable. Solo alimentan la tarjeta del servicio activo: sus horas y
+     * ganancias salen de los registros de la oficina como siempre.
+     */
+    const comoParticipante = (
+      await this.dataSource
+        .getRepository(Servicios)
+        .createQueryBuilder('s')
+        .innerJoin('s.participantes', 'mia', 'mia.employeeId = :empleadaId', {
+          empleadaId: empleada.id,
+        })
+        .leftJoinAndSelect('s.participantes', 'participantes')
+        .leftJoinAndSelect('participantes.employee', 'participanteEmpleada')
+        .leftJoinAndSelect('s.viajes', 'viajes')
+        .leftJoinAndSelect('viajes.chofer', 'chofer')
+        .leftJoinAndSelect('viajes.passengers', 'pasajeras')
+        .leftJoinAndSelect('s.extrasServicios', 'extrasServicios')
+        .where('s.serviceType = :tipo', { tipo: 'grupal' })
+        .andWhere('s.empleadaId <> :empleadaId', { empleadaId: empleada.id })
+        .andWhere('s.estado IN (:...estados)', {
+          estados: ['en_curso', 'finalizado'],
+        })
+        .andWhere('s.deletedAt IS NULL')
+        .getMany()
+    ).filter((s) =>
+      grupalVigenteParaParticipante(s, empleada.id, (servicio) =>
+        this.regresoSinCerrar(servicio),
+      ),
+    );
+    const idsComoParticipante = new Set(comoParticipante.map((s) => s.id));
 
     const isSameDay = (d1: Date, d2: Date) => {
       return (
@@ -1247,10 +1247,15 @@ export class EmployeesService {
         operationalState,
       );
     });
-    const activeOrUpcoming = elegirServicioActivo(candidatosActivos);
+    const activeOrUpcoming = elegirServicioActivo([
+      ...candidatosActivos,
+      ...comoParticipante,
+    ]);
 
     let activeServiceDto: EmployeePortalActiveService | null = null;
-    if (activeOrUpcoming) {
+    if (activeOrUpcoming && idsComoParticipante.has(activeOrUpcoming.id)) {
+      activeServiceDto = servicioDeParticipante(activeOrUpcoming, empleada.id);
+    } else if (activeOrUpcoming) {
       const duration = Number(activeOrUpcoming.duracionPactadaHoras || 1);
       const baseHourly = Number(
         activeOrUpcoming.precioBaseHoraPactado ||

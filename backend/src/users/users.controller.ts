@@ -1,3 +1,5 @@
+import { StaffDepartureService } from '../staff-departure/staff-departure.service';
+import { MotivoDeBajaDto } from '../staff-departure/dto/staff-departure.dto';
 import {
   Controller,
   Get,
@@ -56,6 +58,7 @@ export class UsersController {
     private readonly cuentaDelPersonal: CuentaDelPersonalService,
     private readonly dataSource: DataSource,
     private readonly historyService: StaffHistoryService,
+    private readonly salidaDelPersonal: StaffDepartureService,
   ) {}
 
   @Post()
@@ -206,8 +209,33 @@ export class UsersController {
   @ApiRemoveDocs({ tag: 'users', protected: true })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  remove(@Param('id') id: string) {
-    return this.usersService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MotivoDeBajaDto,
+    @GetUser() actor: Usuarios,
+  ) {
+    return this.salidaDelPersonal.eliminarOBaja(
+      'usuario',
+      id,
+      dto.motivo,
+      actor.id,
+    );
+  }
+
+  @Post(':id/reactivar')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  reactivar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MotivoDeBajaDto,
+    @GetUser() actor: Usuarios,
+  ) {
+    return this.salidaDelPersonal.reactivar(
+      'usuario',
+      id,
+      dto.motivo,
+      actor.id,
+    );
   }
 
   /**

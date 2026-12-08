@@ -273,6 +273,19 @@ export class Servicios {
   })
   pendingBalance: number;
 
+  /**
+   * Lo pagado de mas en un grupal (retiros, horas menos, un pago mayor que el
+   * saldo). La calcula el trigger junto al saldo: `GREATEST(..., 0)` lo escondia.
+   */
+  @Column('numeric', {
+    name: 'saldo_a_favor',
+    precision: 12,
+    scale: 2,
+    default: 0,
+    transformer: new ColumnNumericTransformer(),
+  })
+  saldoAFavor: number;
+
   @Column('numeric', {
     name: 'transport_fee_snapshot',
     precision: 10,

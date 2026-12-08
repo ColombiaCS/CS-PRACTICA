@@ -62,7 +62,7 @@ describe('servicio grupal: el total es la suma de los participantes', () => {
         (id, empleada_id, jefe_id, metodo_pago, duracion_pactada_horas,
          ubicacion_cliente_lat, ubicacion_cliente_lng,
          precio_base_hora_pactado, estado, estado_operativo, service_type)
-       VALUES ($1, $2, $4, 'efectivo', 4, 4.7, -74.0, 3000, 'agendado',
+       VALUES ($1, $2, $4, 'efectivo', 4, 4.7, -74.0, 3000, 'pendiente',
                'preparado', 'grupal'),
               ($3, $5, $4, 'efectivo', 2, 4.7, -74.0, 1800, 'agendado',
                'preparado', 'individual')`,
@@ -130,7 +130,89 @@ describe('servicio grupal: el total es la suma de los participantes', () => {
     });
   });
 
+  async function saldos(id: string) {
+    const [fila] = await dataSource.query(
+      `SELECT total_final::float AS final, total_paid::float AS pagado,
+              pending_balance::float AS saldo, saldo_a_favor::float AS favor
+         FROM servicios WHERE id = $1`,
+      [id],
+    );
+    return fila as {
+      final: number;
+      pagado: number;
+      saldo: number;
+      favor: number;
+    };
+  }
+
+  /*
+   * Un extra cobrado con tarjeta (o efectivo) en la terminal ya esta pagado:
+   * no es saldo por transferir. Solo los de transferencia lo son.
+   */
+  it('un extra con tarjeta no abre saldo y uno por transferencia si', async () => {
+    const catalogo = '88888888-8888-4888-8888-8888888888d1';
+    await dataSource.query(
+      `INSERT INTO "extras_catalogo" (id, empleada_id, nombre, precio, activo)
+       VALUES ($1, $2, 'Extra E2E', 800, true)`,
+      [catalogo, IDS.empB],
+    );
+    const antes = await saldos(IDS.grupal);
+    expect(antes).toEqual({
+      final: 27500,
+      pagado: 10000,
+      saldo: 17500,
+      favor: 0,
+    });
+
+    await dataSource.query(
+      `INSERT INTO extras_servicio
+        (servicio_id, extra_catalogo_id, precio_cobrado, metodo_pago,
+         employee_net_snapshot, registrado_por)
+       VALUES ($1, $2, 800, 'tarjeta', 800, $3)`,
+      [IDS.grupal, catalogo, IDS.admin],
+    );
+    // El total sube con el extra, el saldo por transferir no.
+    expect(await saldos(IDS.grupal)).toEqual({
+      final: 28300,
+      pagado: 10000,
+      saldo: 17500,
+      favor: 0,
+    });
+
+    await dataSource.query(
+      `INSERT INTO extras_servicio
+        (servicio_id, extra_catalogo_id, precio_cobrado, metodo_pago,
+         employee_net_snapshot, registrado_por)
+       VALUES ($1, $2, 200, 'transferencia', 200, $3)`,
+      [IDS.grupal, catalogo, IDS.admin],
+    );
+    expect(await saldos(IDS.grupal)).toEqual({
+      final: 28500,
+      pagado: 10000,
+      saldo: 17700,
+      favor: 0,
+    });
+  });
+
+  it('lo pagado de mas ya no se esconde: queda como saldo a favor', async () => {
+    await dataSource.query(
+      `INSERT INTO service_payments (service_id, amount, status)
+       VALUES ($1, 20000, 'aprobado')`,
+      [IDS.grupal],
+    );
+    // Se debia 28,500 - 800 (tarjeta) = 27,700; se pagaron 30,000.
+    expect(await saldos(IDS.grupal)).toEqual({
+      final: 28500,
+      pagado: 30000,
+      saldo: 0,
+      favor: 2300,
+    });
+  });
+
   it('el servicio individual sigue calculando horas por tarifa y sin saldo', async () => {
+    expect(await saldos(IDS.individual)).toEqual(
+      expect.objectContaining({ saldo: 0, favor: 0 }),
+    );
     expect(await totales(IDS.individual)).toEqual({
       base: 3600,
       final: 3600,

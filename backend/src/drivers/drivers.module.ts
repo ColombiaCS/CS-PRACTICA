@@ -1,3 +1,4 @@
+import { StaffDepartureModule } from '../staff-departure/staff-departure.module';
 import { Module, forwardRef } from '@nestjs/common';
 import { LocationsModule } from '../locations/locations.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -21,6 +22,7 @@ import { ConversationNotifierModule } from '../conversations/conversation-notifi
 
 @Module({
   imports: [
+    StaffDepartureModule,
     LocationsModule,
     DisciplineModule,
     TypeOrmModule.forFeature([Choferes, Usuarios, Viajes, Servicios]),

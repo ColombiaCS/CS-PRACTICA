@@ -33,6 +33,7 @@ import type { RetoDelPersonal } from "@/lib/retos-del-personal";
 import ServicioAhora from "@/components/empleada/ServicioAhora";
 import UbicacionPorTelegram from "@/components/empleada/UbicacionPorTelegram";
 import SolicitarServicio from "@/components/empleada/SolicitarServicio";
+import PanelDeAyuda from "@/components/ayuda/PanelDeAyuda";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -108,7 +109,10 @@ export default function EmployeePortalView({
   };
 
   return (
-    <div className="min-h-dvh bg-[#0B0D13] text-gray-100 flex flex-col font-sans selection:bg-[#C5A55A]/30">
+    <div
+      data-tutorial-portal="empleada"
+      className="min-h-dvh bg-[#0B0D13] text-gray-100 flex flex-col font-sans selection:bg-[#C5A55A]/30"
+    >
       {/* HEADER / HERO BAR */}
       {/* Con la app instalada en la pantalla de inicio la pagina empieza
           debajo de la barra de estado del telefono, asi que el relleno de
@@ -197,12 +201,16 @@ export default function EmployeePortalView({
                     salir fuera de la pantalla. */}
                 <Link
                   href="/empleada/ajustes"
+                  data-tutorial="empleada-ajustes"
                   aria-label="Ajustes: avisos y seguridad"
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A] sm:px-3"
                 >
                   <Bell size={14} />
                   <span className="hidden sm:inline">Ajustes</span>
                 </Link>
+                <PanelDeAyuda
+                  className="inline-flex shrink-0 items-center rounded-lg border border-white/10 px-2.5 py-2 text-gray-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A] sm:px-3"
+                />
                 <CerrarSesion />
               </>
           </div>
@@ -291,18 +299,24 @@ export default function EmployeePortalView({
             render: lo que autoriza el jefe no llegaba nunca. */}
         <ActualizarEnVivo canal="empleada" />
         {/* Lo primero para recibir viajes: compartir la ubicacion. */}
-        <UbicacionPorTelegram estado={ubicacionTelegram} />
+        <div data-tutorial="empleada-telegram" className="empty:hidden">
+          <UbicacionPorTelegram estado={ubicacionTelegram} />
+        </div>
         {/*
           El servicio sigue asomando aqui --es lo primero que hay que ver al
           abrir-- pero su sitio de trabajo es `/empleada/servicio`, donde no
           compite con las ganancias ni con el ranking.
         */}
-        <ServicioAhora
-          servicio={data.activeService}
-          enlaceAPantallaPropia
-        />
+        <div data-tutorial="empleada-servicio" className="empty:hidden">
+          <ServicioAhora
+            servicio={data.activeService}
+            enlaceAPantallaPropia
+          />
+        </div>
         {/* Alternativa a Telegram: mientras esta pantalla siga abierta, el panel la ve en el mapa. */}
-        <CompartirUbicacion registrar={registrarMiUbicacion} />
+        <div data-tutorial="empleada-ubicacion" className="empty:hidden">
+          <CompartirUbicacion registrar={registrarMiUbicacion} />
+        </div>
         {/*
           Va aqui arriba, fuera de las pestañas, por el mismo motivo que el
           servicio: es algo que hay que hacer, no algo que se consulta, y
@@ -319,7 +333,10 @@ export default function EmployeePortalView({
               no se dibuja: el interruptor necesita el valor inicial.
             */}
             {workShift && (
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+              <div
+                data-tutorial="empleada-jornada"
+                className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+              >
                 <WorkShiftToggle initialStatus={workShift} />
               </div>
             )}

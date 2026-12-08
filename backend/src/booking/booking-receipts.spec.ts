@@ -85,7 +85,7 @@ describe('comprobanteEnCurso', () => {
     ).toBe(false);
   });
 
-  it.each(['PENDIENTE_REVISION', 'APROBADO'])(
+  it.each(['PENDIENTE_REVISION', 'APROBADO', 'DUPLICADO_POR_REVISAR'])(
     'cuenta el que esta en %s aunque sea viejo',
     (estado) => {
       expect(

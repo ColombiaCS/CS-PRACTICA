@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { SinExigirAccesoDeCliente } from '../auth/decorators/sin-exigir-acceso-de-cliente.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { Usuarios } from '../users/entities/user.entity';
@@ -37,6 +38,8 @@ import { UserPreferencesService } from '../user-preferences/user-preferences.ser
 @Controller('push')
 @ApiControllerDocs('push', true)
 @UseGuards(JwtAuthGuard)
+// Avisos y ajustes de pantalla de quien trae la sesion: no dan acceso a nada.
+@SinExigirAccesoDeCliente()
 export class NotificationsController {
   constructor(
     private readonly notifications: NotificationsService,

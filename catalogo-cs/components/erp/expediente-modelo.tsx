@@ -22,6 +22,7 @@ import {
   type BadgeTone,
 } from "@/components/erp/primitives";
 import GaleriaFotos from "@/components/erp/galeria-fotos";
+import BandaDeBaja from "@/components/admin/banda-de-baja";
 import DesvincularTelegram from "@/components/empleada/DesvincularTelegram";
 import {
   Relaciones,
@@ -438,6 +439,13 @@ export default function ExpedienteModelo({
     <Panel title="Operación" subtitle="Estado en vivo">
       <div className="flex flex-col">
         <Dato label="Estado" value={estado.label} />
+        {/* El correo es el usuario con el que la modelo entra; solo lo ve el admin. */}
+        {esAdmin ? (
+          <Dato
+            label="Correo de acceso"
+            value={employee.usuario?.email ?? "Sin usuario"}
+          />
+        ) : null}
         {employee.estimatedAvailableAt ? (
           <Dato
             label="Disponible estimada"
@@ -621,6 +629,14 @@ export default function ExpedienteModelo({
 
   return (
     <div className="flex flex-col gap-6">
+      <BandaDeBaja
+        tipo="empleada"
+        id={employee.id}
+        nombre={employee.nombreArtistico}
+        dadoDeBajaAt={employee.usuario?.dadoDeBajaAt}
+        dadoDeBajaMotivo={employee.usuario?.dadoDeBajaMotivo}
+        esAdmin={esAdmin}
+      />
       {/* Cabecera con foto, identidad, estado y las senales: lo unico fijo. */}
       <section className="flex flex-col gap-5 rounded-2xl border border-zinc-800 bg-black/40 p-5 sm:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

@@ -5,6 +5,7 @@ import {
   CSRF_COOKIE,
   REFRESH_COOKIE,
 } from "@/lib/auth-constants";
+import type { EstadoDeAcceso } from "@/lib/acceso-cliente";
 import { BACKEND_API_PREFIX } from "@/lib/api-constants";
 import {
   buildCookieHeader,
@@ -20,6 +21,7 @@ import {
 import { inicioParaRol, puedeEntrarEn } from "@/lib/roles";
 import {
   esPrecarga,
+  redireccionPorAccesoDeCliente,
   redireccionPorCambioForzado,
   RUTA_CAMBIO_FORZADO,
   RUTA_LOGIN,
@@ -129,6 +131,16 @@ function conCookies(
  * La marca del cambio obligatorio viaja en la misma respuesta, asi que
  * imponerlo no cuesta una peticion mas en las rutas que ya preguntaban el rol.
  */
+function estadoDeAccesoDe(valor: unknown): EstadoDeAcceso | null | undefined {
+  if (valor === null) return null;
+  return valor === "concedido" ||
+    valor === "en_espera" ||
+    valor === "rechazado" ||
+    valor === "revocado"
+    ? valor
+    : undefined;
+}
+
 async function rolDeLaSesion(cookieHeader: string): Promise<SesionDeAcceso> {
   if (!cookieHeader) return { estado: "sin-sesion" };
   const destino = new URL(`${BACKEND_API_PREFIX}/auth/me`, backendUrl());
@@ -141,6 +153,7 @@ async function rolDeLaSesion(cookieHeader: string): Promise<SesionDeAcceso> {
     const data = (await response.json()) as {
       rol?: unknown;
       debeCambiarPassword?: unknown;
+      accesoCliente?: unknown;
     };
     return typeof data?.rol === "string"
       ? {
@@ -149,6 +162,8 @@ async function rolDeLaSesion(cookieHeader: string): Promise<SesionDeAcceso> {
           // Solo un `true` explicito obliga: un backend sin el campo no
           // encierra a nadie en la pantalla del cambio.
           debeCambiarPassword: data.debeCambiarPassword === true,
+          // Solo un estado conocido cuenta; cualquier otra cosa es "no mandado".
+          accesoCliente: estadoDeAccesoDe(data.accesoCliente),
         }
       : { estado: "sin-sesion" };
   } catch {
@@ -422,6 +437,9 @@ export async function middleware(request: NextRequest) {
     if (sesion.estado === "ok" && sesion.rol !== "cliente") {
       return redirectFromRequest(request, inicioParaRol(sesion.rol));
     }
+    // Sin acceso concedido, el feed y los chats llevan a la cuenta.
+    const alEstado = redireccionPorAccesoDeCliente(pathname, sesion);
+    if (alEstado) return conCookies(redirectFromRequest(request, alEstado), renovadas);
     return conCookies(
       NextResponse.next({ request: { headers: request.headers } }),
       renovadas,

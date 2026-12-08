@@ -26,3 +26,15 @@ describe("RegistroForm y el codigo de invitacion", () => {
     expect(screen.queryByText(/no es válido/)).toBeNull();
   });
 });
+
+describe("RegistroForm en modo exclusivo", () => {
+  it("usa el texto del boton que recibe", () => {
+    render(<RegistroForm textoDelBoton="Solicitar acceso" textoPendiente="Enviando solicitud" />);
+    expect(screen.getByRole("button", { name: "Solicitar acceso" })).toBeTruthy();
+  });
+
+  it("sin texto propio mantiene Crear cuenta", () => {
+    render(<RegistroForm />);
+    expect(screen.getByRole("button", { name: "Crear cuenta" })).toBeTruthy();
+  });
+});

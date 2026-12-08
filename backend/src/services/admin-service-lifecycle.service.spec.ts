@@ -333,6 +333,14 @@ describe('AdminServiceLifecycleService', () => {
       expect.stringContaining('UPDATE service_participants'),
       [current.id],
     );
+    // Solo pasan a cancelada las que siguen vivas: las retiradas conservan su
+    // importe historico (el trigger rehace el total sin las canceladas).
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /UPDATE service_participants[\s\S]*status IN \('reservada', 'pendiente_pago', 'activa'\)/,
+      ),
+      [current.id],
+    );
     expect(manager.query).toHaveBeenCalledWith(
       expect.stringContaining('UPDATE group_service_requests'),
       [current.id],

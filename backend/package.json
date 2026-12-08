@@ -31,6 +31,8 @@
     "db:clean:run": "corepack pnpm build && node dist/scripts/limpiar-base-datos.js --confirmar",
     "db:clean:prod": "node dist/scripts/limpiar-base-datos.js",
     "db:clean:prod:run": "node dist/scripts/limpiar-base-datos.js --confirmar",
+    "db:reset:ensayo": "corepack pnpm build && node dist/scripts/reiniciar-base-datos.js",
+    "db:reset:prod": "node dist/scripts/reiniciar-base-datos.js",
     "db:demo": "corepack pnpm build && node dist/scripts/sembrar-datos-demo.js",
     "db:demo:run": "corepack pnpm build && node dist/scripts/sembrar-datos-demo.js --confirmar",
     "db:demo:limpiar": "corepack pnpm build && node dist/scripts/sembrar-datos-demo.js --limpiar --confirmar",
@@ -38,6 +40,7 @@
     "db:demo:prod:run": "node dist/scripts/sembrar-datos-demo.js --confirmar --en-produccion",
     "db:demo:prod:limpiar": "node dist/scripts/sembrar-datos-demo.js --limpiar --confirmar --en-produccion",
     "db:moteles": "corepack pnpm build && node dist/scripts/sembrar-moteles.js",
+    "asistente:evaluar": "corepack pnpm build && node dist/scripts/evaluar-asistente-personal.js",
     "db:qa:seed": "corepack pnpm build && node dist/scripts/sembrar-operacion-qa.js --confirmar"
   },
   "dependencies": {

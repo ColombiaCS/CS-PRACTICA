@@ -227,6 +227,7 @@ export default function SolicitarServicio() {
       <button
         type="button"
         onClick={() => setAbierto(true)}
+        data-tutorial="empleada-solicitar"
         aria-label="Solicitar un servicio"
         /*
          * Se levanta por encima de la barra inferior y del indicador del

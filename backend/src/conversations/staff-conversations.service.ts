@@ -98,8 +98,6 @@ const INTENTOS_DE_ESTADO = 3;
  * modelo, y sin el aviso parecería que sigue hablando la asistente virtual.
  */
 export const TEXTOS_DEL_EQUIPO = {
-  solicitudAprobadaGenerica:
-    'Todo listo, mi cielo. En cuanto confirme mi llegada te aviso por aquí.',
   solicitudRechazada:
     'Mi amor, esta vez no me va a ser posible. Si quieres, lo intentamos de nuevo más tarde.',
 } as const;
@@ -717,11 +715,14 @@ export class StaffConversationsService {
       };
     }
 
+    /*
+     * Aqui no se le escribe al cliente. Que el jefe acepte no es lo que el
+     * cliente espera: falta que la modelo confirme, y entonces le llega el
+     * aviso `service_accepted`. Con los dos mensajes juntos el cliente leia lo
+     * mismo dos veces, "todo listo" y "si puedo ir contigo". El resumen de la
+     * reserva ya le dijo que se le confirma por el chat.
+     */
     await this.anunciarEstado(conversation, 'con_servicio', [actor.id]);
-    await this.avisarAlCliente(
-      conversation,
-      TEXTOS_DEL_EQUIPO.solicitudAprobadaGenerica,
-    );
     return {
       conversationId,
       status: 'con_servicio',

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AvisoDeNotificaciones from "@/components/pwa/AvisoDeNotificaciones";
 import { redirect } from "next/navigation";
 import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import AuditorLayoutClient from "@/components/auditor/AuditorLayoutClient";
@@ -22,6 +23,7 @@ export default async function AuditorLayout({ children }: { children: React.Reac
 
   return (
     <AuditorLayoutClient>
+      <AvisoDeNotificaciones className="max-w-none px-0" />
       {children}
       <ToasterDelPanel />
     </AuditorLayoutClient>

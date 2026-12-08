@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import {
   Bell,
   BellOff,
@@ -12,193 +12,35 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
-import { pedirConSesion } from "@/lib/client-fetch";
+import { useAvisosPush, type EstadoDeAvisos } from "@/hooks/useAvisosPush";
 import { usePwa } from "@/components/pwa/PwaProvider";
 import { APP_LOCALE, APP_TIME_ZONE } from "@/lib/locale";
 
-type Estado =
-  | "cargando"
-  | "sin-soporte"
-  | "requiere-instalacion"
-  | "sin-activar"
-  | "activo"
-  | "denegado";
-
-type DeviceStatus = {
-  id: string;
-  userAgent: string | null;
-  enabled: boolean;
-  lastSeenAt: string;
-  lastSentAt: string | null;
-  failureCount: number;
-};
-
-type ServerStatus = {
-  configured: boolean;
-  devices: DeviceStatus[];
-};
-
-function keyToBytes(base64: string): Uint8Array {
-  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
-  const normalized = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(normalized);
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
+type Estado = EstadoDeAvisos;
 
 export default function AvisosPush() {
   const pwa = usePwa();
-  const [state, setState] = useState<Estado>("cargando");
-  const [busy, setBusy] = useState(false);
+  const {
+    estado: state,
+    ocupado: busy,
+    estadoDelServidor: serverStatus,
+    activar,
+    desactivar: unsubscribe,
+    enviarPrueba: sendTest,
+  } = useAvisosPush({ conEstadoDelServidor: true });
   const [permissionExplanation, setPermissionExplanation] = useState(false);
   const tituloPermisoId = useId();
-  const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null);
   const panelPermiso = useModalAccesible<HTMLElement>({
     activo: permissionExplanation,
     bloqueado: busy,
     onCerrar: () => setPermissionExplanation(false),
   });
 
-  const refresh = useCallback(async () => {
-    const capabilities = pwa?.capabilities;
-    if (!capabilities || !capabilities.pushSupported) {
-      setState(capabilities ? "sin-soporte" : "cargando");
-      return;
-    }
-    if (capabilities.platform === "ios" && !capabilities.installed) {
-      setState("requiere-instalacion");
-    } else if (Notification.permission === "denied") {
-      setState("denegado");
-    } else {
-      try {
-        const registration = await navigator.serviceWorker.getRegistration("/");
-        const subscription = await registration?.pushManager.getSubscription();
-        setState(subscription ? "activo" : "sin-activar");
-        if (subscription) {
-          await pedirConSesion("/api/push/suscripciones/vista", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ endpoint: subscription.endpoint }),
-          });
-        }
-      } catch {
-        setState("sin-activar");
-      }
-    }
-
-    try {
-      const response = await pedirConSesion("/api/push/estado");
-      if (response.ok) setServerStatus((await response.json()) as ServerStatus);
-    } catch {
-      // Device actions still work if the summary endpoint is temporarily down.
-    }
-  }, [pwa?.capabilities]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
   const subscribe = useCallback(async () => {
     setPermissionExplanation(false);
-    setBusy(true);
-    try {
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setState(permission === "denied" ? "denegado" : "sin-activar");
-        return;
-      }
-
-      const keyResponse = await pedirConSesion("/api/push/clave-publica");
-      if (keyResponse.status === 401) {
-        toast.error("Tu sesión caducó. Vuelve a entrar y reintenta.");
-        return;
-      }
-      if (!keyResponse.ok) throw new Error("No se pudo obtener la clave pública");
-      const { clavePublica, activo } = (await keyResponse.json()) as {
-        clavePublica: string;
-        activo: boolean;
-      };
-      if (!activo || !clavePublica) {
-        toast.error("Los avisos push no están configurados en el servidor.");
-        return;
-      }
-
-      const registration = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyToBytes(clavePublica) as BufferSource,
-      });
-      const data = subscription.toJSON() as {
-        endpoint?: string;
-        keys?: { p256dh?: string; auth?: string };
-      };
-      const response = await pedirConSesion("/api/push/suscripciones", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: data.endpoint,
-          keys: { p256dh: data.keys?.p256dh, auth: data.keys?.auth },
-        }),
-      });
-      if (!response.ok) throw new Error("El servidor rechazó la suscripción");
-      toast.success("Notificaciones activadas en este dispositivo.");
-      await refresh();
-    } catch (error) {
-      toast.error("No se pudieron activar las notificaciones.");
-      console.error(error);
-    } finally {
-      setBusy(false);
-    }
-  }, [refresh]);
-
-  const unsubscribe = useCallback(async () => {
-    setBusy(true);
-    try {
-      const registration = await navigator.serviceWorker.getRegistration("/");
-      const subscription = await registration?.pushManager.getSubscription();
-      if (subscription) {
-        const response = await pedirConSesion("/api/push/suscripciones", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: subscription.endpoint }),
-        });
-        if (!response.ok) throw new Error("No se pudo desactivar en el servidor");
-        await subscription.unsubscribe();
-      }
-      toast.success("Este dispositivo ya no recibirá notificaciones.");
-      await refresh();
-    } catch (error) {
-      toast.error("No se pudo desactivar. Intenta de nuevo.");
-      console.error(error);
-    } finally {
-      setBusy(false);
-    }
-  }, [refresh]);
-
-  const sendTest = useCallback(async () => {
-    setBusy(true);
-    try {
-      const response = await pedirConSesion("/api/push/prueba", { method: "POST" });
-      if (!response.ok) throw new Error("El servidor rechazó la prueba");
-      const { enviados } = (await response.json()) as { enviados: number };
-      if (enviados < 1) {
-        toast.error("No se encontró ningún dispositivo activo.");
-      } else {
-        toast.success(
-          enviados === 1
-            ? "Notificación enviada a tu dispositivo."
-            : `Notificación enviada a tus ${enviados} dispositivos.`,
-        );
-      }
-    } catch (error) {
-      toast.error("No se pudo enviar la notificación de prueba.");
-      console.error(error);
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+    await activar();
+  }, [activar]);
 
   const activeDevices = useMemo(
     () => serverStatus?.devices.filter((device) => device.enabled) ?? [],

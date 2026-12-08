@@ -93,7 +93,11 @@ describe("iniciar un grupo junto a un lugar vetado", () => {
     jest.spyOn(window, "confirm").mockReturnValue(true);
     montar(VETADO);
     fireEvent.click(screen.getByText("Rechazar servicio"));
-    expect(cancelGroupService).toHaveBeenCalledWith("serv-1");
+    expect(cancelGroupService).toHaveBeenCalledWith(
+      "serv-1",
+      "rechazado_por_jefe",
+      expect.any(String),
+    );
     expect(startGroupService).not.toHaveBeenCalled();
   });
 

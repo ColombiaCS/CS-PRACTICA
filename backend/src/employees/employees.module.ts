@@ -1,3 +1,4 @@
+import { StaffDepartureModule } from '../staff-departure/staff-departure.module';
 import { GroupServicesModule } from '../group-services/group-services.module';
 import { DisciplineModule } from '../discipline/discipline.module';
 import { LocationsModule } from '../locations/locations.module';
@@ -21,6 +22,7 @@ import { TelegramUbicacionModule } from '../telegram-ubicacion/telegram-ubicacio
 
 @Module({
   imports: [
+    StaffDepartureModule,
     // Por el cierre de un grupal desde el portal: lo hace la responsable y
     // tiene su propio reparto entre participantes.
     forwardRef(() => GroupServicesModule),

@@ -67,6 +67,14 @@ export interface EmployeePortalActiveService {
   esperandoAlistado?: boolean;
   /** Cuando aviso que estaba lista, si ya lo hizo. */
   empleadaListaAt?: string | null;
+  /**
+   * Es un grupal de otra: ella va de participante. Lo que ve es lo suyo (su
+   * viaje, sus horas, su ganancia) y quien es la responsable, nunca el total
+   * del cliente.
+   */
+  esParticipante?: boolean;
+  /** Nombre artistico de la responsable del grupal. */
+  responsable?: string | null;
   transporte?: {
     /** Id del viaje: es lo que el portal necesita para marcar el avance. */
     id: string;

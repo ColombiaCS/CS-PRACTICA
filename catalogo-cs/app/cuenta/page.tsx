@@ -10,12 +10,14 @@ import FormNombre from "@/components/cliente/FormNombre";
 import NavegacionCliente from "@/components/cliente/NavegacionCliente";
 import TransicionDePestana from "@/components/cliente/TransicionDePestana";
 import TarjetaCalificacion from "@/components/cliente/TarjetaCalificacion";
+import TarjetaDeAcceso from "@/components/cliente/TarjetaDeAcceso";
 import TarjetaDePerfil from "@/components/cliente/TarjetaDePerfil";
 import TarjetaEstado from "@/components/cliente/TarjetaEstado";
 import TarjetaDeReferidos from "@/components/cliente/TarjetaDeReferidos";
 import TarjetaNivel from "@/components/cliente/TarjetaNivel";
 import VerificarTelefono from "@/components/cliente/VerificarTelefono";
 import CerrarSesion from "@/components/ui/CerrarSesion";
+import { tieneAccesoDeCliente, type EstadoDeAcceso } from "@/lib/acceso-cliente";
 import { getCurrentUser } from "@/lib/auth";
 import { getPerfilCliente } from "@/lib/data/perfil-cliente";
 import { getMisReferidos } from "@/lib/data/referidos";
@@ -55,19 +57,23 @@ export default async function CuentaPage() {
   // Cada rol tiene su sitio: el personal no tiene nada que hacer aqui.
   if (usuario.rol !== "cliente") redirect(inicioParaRol(usuario.rol));
 
+  // Sin acceso concedido el backend responde 403 a los referidos: ni se piden.
+  const conAcceso = tieneAccesoDeCliente(usuario.accesoCliente);
   const [perfil, referidos] = await Promise.all([
     optionalSource<PerfilCliente | null>(getPerfilCliente(), null, "cuenta"),
     // Sin el resumen la tarjeta de invitaciones simplemente no se pinta.
-    optionalSource<ResumenDeReferidos | null>(
-      getMisReferidos(),
-      null,
-      "referidos",
-    ),
+    conAcceso
+      ? optionalSource<ResumenDeReferidos | null>(
+          getMisReferidos(),
+          null,
+          "referidos",
+        )
+      : Promise.resolve(null),
   ]);
 
   return (
     <>
-      <NavegacionCliente />
+      <NavegacionCliente soloCuenta={!conAcceso} />
       <TransicionDePestana>
         <main className="min-h-dvh bg-[#050505] px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] md:pt-8">
           <div className="mx-auto w-full max-w-xl space-y-6">
@@ -89,16 +95,26 @@ export default async function CuentaPage() {
             </header>
 
             {perfil ? (
-              <Perfil perfil={perfil} referidos={referidos} />
+              <Perfil
+                perfil={perfil}
+                referidos={referidos}
+                conAcceso={conAcceso}
+                acceso={usuario.accesoCliente}
+              />
             ) : (
               <PerfilNoDisponible />
             )}
 
             <div className="flex flex-wrap gap-3">
-              <Link href="/chats" className={enlacePrimario}>
-                Mis chats
-              </Link>
-              <Link href="/" className={enlaceSecundario}>
+              {conAcceso ? (
+                <Link href="/chats" className={enlacePrimario}>
+                  Mis chats
+                </Link>
+              ) : null}
+              <Link
+                href="/"
+                className={conAcceso ? enlaceSecundario : enlacePrimario}
+              >
                 Ver el catálogo
               </Link>
             </div>
@@ -121,14 +137,20 @@ function PerfilNoDisponible() {
 function Perfil({
   perfil,
   referidos,
+  conAcceso,
+  acceso,
 }: {
   perfil: PerfilCliente;
   referidos: ResumenDeReferidos | null;
+  conAcceso: boolean;
+  acceso: EstadoDeAcceso | null | undefined;
 }) {
   const miembroDesde = textoMiembroDesde(perfil.miembroDesde);
 
   return (
     <>
+      {conAcceso ? null : <TarjetaDeAcceso acceso={acceso} />}
+
       {perfil.correoVerificado ? null : (
         <AvisoCorreoPendiente email={perfil.email} />
       )}
@@ -137,7 +159,7 @@ function Perfil({
         <VerificarTelefono telefonoEnmascarado={perfil.telefono} />
       )}
 
-      <TarjetaEstado estado={perfil.estado} />
+      {conAcceso ? <TarjetaEstado estado={perfil.estado} /> : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <TarjetaCalificacion calificacion={perfil.calificacion} />

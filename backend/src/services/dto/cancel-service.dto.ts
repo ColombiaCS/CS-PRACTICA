@@ -66,6 +66,14 @@ export class ReasignarEmpleadaDto {
   motivo: string;
 }
 
+/** Motivo opcional y corto al detener la busqueda de chofer de un viaje. */
+export class DetenerBusquedaDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  motivo?: string;
+}
+
 /** A que chofer pasa el viaje y por que. */
 export class ReasignarChoferDto {
   @IsUUID()

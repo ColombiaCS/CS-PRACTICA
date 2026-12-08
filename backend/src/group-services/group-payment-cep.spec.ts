@@ -30,6 +30,8 @@ describe('GroupServicesService.registerPayment con transferencia', () => {
     };
     service.lockGroupService = jest.fn().mockResolvedValue({
       id: 'service-1',
+      estado: 'pendiente',
+      pendingBalance: 5000,
       metodoPago: 'transferencia',
     });
   });

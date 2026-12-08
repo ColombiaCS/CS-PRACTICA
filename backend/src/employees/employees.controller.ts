@@ -1,3 +1,5 @@
+import { StaffDepartureService } from '../staff-departure/staff-departure.service';
+import { MotivoDeBajaDto } from '../staff-departure/dto/staff-departure.dto';
 import {
   Controller,
   Get,
@@ -39,6 +41,7 @@ export class EmployeesController {
     private readonly employeesService: EmployeesService,
     private readonly historyService: EmployeeHistoryService,
     private readonly dataSource: DataSource,
+    private readonly salidaDelPersonal: StaffDepartureService,
   ) {}
 
   @Post()
@@ -101,9 +104,38 @@ export class EmployeesController {
     return empleada;
   }
 
+  /**
+   * Borra a la modelo si no dejó historial y, si lo dejó, la da de baja: la
+   * respuesta dice cuál de las dos cosas pasó. Solo admin, con motivo.
+   */
   @Delete(':id')
+  @Roles('admin')
   @ApiRemoveDocs({ tag: 'employees', protected: true })
-  remove(@Param('id') id: string) {
-    return this.employeesService.remove(id);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MotivoDeBajaDto,
+    @GetUser() actor: Usuarios,
+  ) {
+    return this.salidaDelPersonal.eliminarOBaja(
+      'empleada',
+      id,
+      dto.motivo,
+      actor.id,
+    );
+  }
+
+  @Post(':id/reactivar')
+  @Roles('admin')
+  reactivar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: MotivoDeBajaDto,
+    @GetUser() actor: Usuarios,
+  ) {
+    return this.salidaDelPersonal.reactivar(
+      'empleada',
+      id,
+      dto.motivo,
+      actor.id,
+    );
   }
 }

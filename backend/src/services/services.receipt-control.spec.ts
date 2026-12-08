@@ -137,6 +137,16 @@ describe('ServicesService.markReceipt', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('un posible duplicado se resuelve desde su alerta, no con la marca manual', async () => {
+    const { servicio, guardados } = armar({
+      receipt: { estado: 'DUPLICADO_POR_REVISAR' },
+    });
+    await expect(
+      servicio.markReceipt('r1', { estado: 'RECHAZADO' }, ACTOR),
+    ).rejects.toThrow(ConflictException);
+    expect(guardados).toHaveLength(0);
+  });
+
   it('un comprobante inexistente es 404', async () => {
     const { servicio } = armar({ receipt: null });
     await expect(

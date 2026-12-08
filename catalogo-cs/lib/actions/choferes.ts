@@ -20,6 +20,8 @@ export async function getChoferesAction(): Promise<
     disponible: boolean;
     ubicacionVieja?: boolean;
     ultimaUbicacionAt?: string | null;
+    dadoDeBajaAt?: string | null;
+    dadoDeBajaMotivo?: string | null;
   }[]
 > {
   try {
@@ -45,6 +47,8 @@ export async function getChoferesAction(): Promise<
       disponible: Boolean(d.disponible),
       ubicacionVieja: d.ubicacionVieja,
       ultimaUbicacionAt: d.ultimaUbicacionAt ?? null,
+      dadoDeBajaAt: d.usuario?.dadoDeBajaAt ?? null,
+      dadoDeBajaMotivo: d.usuario?.dadoDeBajaMotivo ?? null,
     }));
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -171,26 +175,6 @@ export async function updateChoferAction(
   } catch (error: any) {
     if (isRedirectError(error)) throw error;
     console.error("updateChoferAction error:", error);
-    return {
-      success: false,
-      error: error.message || "Error de conexión con el servidor",
-    };
-  }
-}
-
-export async function deleteChoferAction(
-  id: string,
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    await apiFetch(`/drivers/${id}`, {
-      method: "DELETE",
-      authenticated: true,
-    });
-
-    return { success: true };
-  } catch (error: any) {
-    if (isRedirectError(error)) throw error;
-    console.error("deleteChoferAction error:", error);
     return {
       success: false,
       error: error.message || "Error de conexión con el servidor",

@@ -27,7 +27,9 @@ import {
   getDebtSummary,
   getWeeklySummary,
 } from "@/app/admin/liquidations/actions";
-import { getServices } from "@/lib/data/services";
+import { getServices, getServiciosPorAceptar } from "@/lib/data/services";
+import ServiciosPorAceptar from "@/components/erp/servicios-por-aceptar";
+import { getSolicitudesManuales } from "@/lib/actions/servicios-manuales";
 import { getMoneyOverview } from "@/app/admin/dinero/actions";
 import { quienAtender } from "@/lib/a-quien-atender";
 import { getConciliacion } from "@/lib/data/conciliacion";
@@ -89,6 +91,8 @@ export default async function DashboardPage() {
     conciliacion,
     transferencias,
     dineroPersonal,
+    porAceptar,
+    solicitudesManuales,
   ] = await Promise.all([
     optionalSource(getGodEyeOverviewAction(), OVERVIEW_VACIO, contexto),
     optionalSource(
@@ -119,6 +123,9 @@ export default async function DashboardPage() {
     ),
     // Un fallo aqui solo deja vacio el bloque "A quien atender".
     optionalSource(getMoneyOverview(startDate, endDate), [], contexto),
+    // Lo que espera un si o un no del admin: va arriba de todo, no en el tablero.
+    optionalSource(getServiciosPorAceptar(), [], contexto),
+    optionalSource(getSolicitudesManuales("pendiente"), [], contexto),
   ]);
 
   const { contadores, ahora, dinero } = bloquesDeCentroDeMando({
@@ -277,6 +284,16 @@ export default async function DashboardPage() {
       <ErpPageHeader
         title="Centro de Mando"
         description="Estado de la operación, alertas y accesos a cada módulo"
+      />
+
+      {/*
+        Servicios por aceptar: antes de todo y fuera del tablero personalizable,
+        asi que no se oculta ni se reordena. Sin ninguno no ocupa espacio.
+      */}
+      <ServiciosPorAceptar
+        servicios={porAceptar ?? []}
+        solicitudesManuales={solicitudesManuales?.length ?? 0}
+        ahoraInicial={Date.now()}
       />
 
       {/*

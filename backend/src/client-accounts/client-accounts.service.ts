@@ -16,6 +16,9 @@ import { describeError } from '../common/errors/error-message';
 import { Mailer } from '../common/mail/mailer';
 import { ReferralsService } from '../referrals/referrals.service';
 import { enmascararTelefono, normalizarTelefono } from './telefono';
+import { resolverAccesoDeRegistro } from '../client-access/acceso-de-registro';
+import { AccesoDeCliente } from '../client-access/entities/client-access-log.entity';
+import { EstadoDeAcceso } from '../client-access/acceso-del-cliente.constants';
 import { Clientes } from '../clients/entities/client.entity';
 import { Usuarios } from '../users/entities/user.entity';
 import { ChangeClientPasswordDto } from './dto/change-client-password.dto';
@@ -40,6 +43,7 @@ export type CuentaCliente = {
   nombre: string | null;
   correoVerificado: boolean;
   telefonoVerificado: boolean;
+  acceso: { estado: EstadoDeAcceso };
 };
 
 /**
@@ -59,6 +63,7 @@ export type PerfilDelCliente = {
   calificacion: { promedio: number | null; cantidad: number };
   nivel: { codigo: string; nombre: string };
   estado: 'activa' | 'restringida';
+  acceso: { estado: EstadoDeAcceso };
 };
 
 /**
@@ -113,6 +118,7 @@ export class ClientAccountsService {
     try {
       ({ usuario, token } = await this.dataSource.transaction(
         async (manager) => {
+          const acceso = await resolverAccesoDeRegistro(manager);
           const existente = await manager
             .createQueryBuilder(Usuarios, 'u')
             .where('LOWER(u.email) = :email', { email: dto.email })
@@ -137,16 +143,43 @@ export class ClientAccountsService {
               correoVerificadoAt: null,
               telefono,
               telefonoVerificadoAt: null,
+              accesoEstado: acceso.estado,
+              accesoOrigen: acceso.origen,
+              accesoActualizadoAt: ahora,
             }),
           );
           // Un codigo malo o sin cupo no impide registrarse: se ignora.
           if (dto.codigoReferido?.trim() && this.referrals) {
-            await this.referrals.vincular(
+            const vinculo = await this.referrals.vincular(
               manager,
               clienteCreado.id,
               dto.codigoReferido,
             );
+            // Un referido no concede acceso: en modo exclusivo solo sube en la
+            // bandeja de solicitudes, donde el admin decide. Se marca con el
+            // origen para que la prioridad no dependa de otra tabla.
+            if (vinculo === 'vinculado' && acceso.estado === 'en_espera') {
+              acceso.origen = 'referido';
+              await manager.update(
+                Clientes,
+                { id: clienteCreado.id },
+                { accesoOrigen: 'referido' },
+              );
+            }
           }
+          await manager.save(
+            manager.create(AccesoDeCliente, {
+              clienteId: clienteCreado.id,
+              estadoAnterior: null,
+              estadoNuevo: acceso.estado,
+              origen: acceso.origen,
+              motivo:
+                acceso.origen === 'referido'
+                  ? 'Solicitud de acceso recibida con un codigo de referido'
+                  : acceso.motivo,
+              actorUserId: null,
+            }),
+          );
           const nuevoToken = await this.crearToken(manager, creado.id);
           return { usuario: creado, token: nuevoToken };
         },
@@ -237,6 +270,7 @@ export class ClientAccountsService {
       nombre: cliente.usuario.nombre,
       correoVerificado: cliente.correoVerificadoAt !== null,
       telefonoVerificado: cliente.telefonoVerificadoAt !== null,
+      acceso: { estado: cliente.accesoEstado },
     };
   }
 
@@ -274,6 +308,7 @@ export class ClientAccountsService {
       },
       nivel: { codigo: nivel.codigo, nombre: nivel.nombre },
       estado: restringida ? 'restringida' : 'activa',
+      acceso: { estado: cliente.accesoEstado },
     };
   }
 

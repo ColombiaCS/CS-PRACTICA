@@ -19,6 +19,11 @@ describe('ClientDossierService', () => {
     nombre: 'Carlos',
     primerContactoAt: new Date('2026-01-01T00:00:00Z'),
     createdAt: new Date('2026-01-01T00:00:00Z'),
+    usuarioId: 'usr-1',
+    accesoEstado: 'en_espera',
+    accesoOrigen: 'referido',
+    accesoActualizadoAt: null,
+    accesoActualizadoPor: null,
   };
 
   /** Devuelve por orden lo que pide cada bloque de la ficha. */
@@ -130,6 +135,35 @@ describe('ClientDossierService', () => {
     await expect(service.build('cli-x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('muestra el estado de acceso y los ultimos cambios con quien y por que', async () => {
+    dataSource.query.mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes('FROM accesos_de_cliente l') && sql.includes('LIMIT 5')
+          ? [
+              {
+                estadoAnterior: null,
+                estadoNuevo: 'en_espera',
+                origen: 'referido',
+                motivo: 'Solicitud de acceso recibida',
+                actor: null,
+                createdAt: new Date('2026-01-01T00:00:00Z'),
+              },
+            ]
+          : respuestas()(sql),
+      ),
+    );
+
+    const ficha = await service.build('cli-1');
+
+    expect(ficha.acceso).toMatchObject({
+      tieneCuenta: true,
+      estado: 'en_espera',
+      origen: 'referido',
+      actualizadoPor: null,
+    });
+    expect(ficha.acceso.eventos).toHaveLength(1);
   });
 
   it('resume el gasto, los servicios y las calificaciones', async () => {

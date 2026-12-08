@@ -28,6 +28,7 @@ import { roundMoney } from '../common/money';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { ubicacionVetadaPorAprobar } from '../transport-operations/cobro-por-cercania';
 import { RealtimeEventsService } from '../realtime/realtime.service';
+import { ReceiptDuplicatesService } from '../receipt-duplicates/receipt-duplicates.service';
 import { AuthorizedBankAccounts } from '../services/entities/authorized-bank-account.entity';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
 import { Servicios } from '../services/entities/service.entity';
@@ -66,7 +67,6 @@ export const TEXTOS_DEL_COMPROBANTE = {
     'Ya recibí tu comprobante, mi cielo. Déjame confirmarlo y te aviso por aquí en cuanto esté.',
   error:
     'No alcancé a ver bien tu comprobante, mi amor. Si quieres, mándalo otra vez en unos minutos.',
-  duplicado: 'Esta clave de rastreo ya se usó para confirmar otro pago.',
   sinMontoEsperado:
     'No hay un monto acordado con el que comparar el comprobante; requiere revisión del equipo.',
 } as const;
@@ -133,6 +133,7 @@ export class ConversationReceiptsService {
     private readonly uploadService: UploadService,
     private readonly aiProvider: AiProviderService,
     private readonly realtime: RealtimeEventsService,
+    private readonly duplicados: ReceiptDuplicatesService,
   ) {}
 
   /**
@@ -288,6 +289,7 @@ export class ConversationReceiptsService {
     const { conversation, cobro } = recibido;
     let validation = recibido.validation;
     let resultado: ResultadoDeComprobante | null = null;
+    let originalDelDuplicado: string | null = null;
     const empleada = await this.empleadasRepository.findOne({
       where: { id: conversation.employeeId },
       select: { id: true, jefeId: true, jefeSecundarioId: true },
@@ -318,18 +320,15 @@ export class ConversationReceiptsService {
           reason: TEXTOS_DEL_COMPROBANTE.sinMontoEsperado,
         };
       }
-      if (
-        estadoDeValidacion(resultado) !== 'RECHAZADO' &&
-        (await this.claveYaConfirmada(claveSpeiDe(analysis), validation.id))
-      ) {
-        // Una clave de rastreo que ya confirmo un pago no puede confirmar
-        // otro (indice `uq_receipt_confirmed_spei_key`): es una captura
-        // reutilizada, y se le pide otro comprobante.
-        resultado = {
-          valid: false,
-          amount: resultado.amount,
-          reason: TEXTOS_DEL_COMPROBANTE.duplicado,
-        };
+      // Una clave de rastreo ya usada es una captura reutilizada. No se le
+      // dice nada al cliente --ni mensaje ni estado distinto--: el comprobante
+      // sigue su camino aparente y el equipo lo decide desde el incidente.
+      const claveRastreo = claveSpeiDe(analysis);
+      if (estadoDeValidacion(resultado) !== 'RECHAZADO') {
+        originalDelDuplicado = await this.duplicados.buscarOriginal(
+          claveRastreo,
+          validation.id,
+        );
       }
 
       validation = await guardarAnalisis(
@@ -349,6 +348,20 @@ export class ConversationReceiptsService {
           },
         },
       );
+      if (originalDelDuplicado) {
+        const incidente = await this.duplicados.registrar({
+          validationId: validation.id,
+          originalReceiptId: originalDelDuplicado,
+          claveRastreo: claveRastreo ?? '',
+          estadoPrevio: validation.estado ?? 'PENDIENTE_REVISION',
+          clienteId: conversation.clientId,
+          servicioId: cobro.servicioId,
+          jefeId: cobro.jefeId ?? empleada?.jefeId ?? null,
+          jefeSecundarioId: empleada?.jefeSecundarioId ?? null,
+        });
+        if (incidente) validation.estado = 'DUPLICADO_POR_REVISAR';
+        else originalDelDuplicado = null;
+      }
     } catch (error) {
       await marcarErrorDeValidacion(
         this.validacionesRepository,
@@ -369,7 +382,13 @@ export class ConversationReceiptsService {
       cobro.servicioId ?? (await this.servicioDeLaConversacion(conversation));
     // El servicio que lo esperaba se entera en cuanto la foto no esta
     // descartada; asi el equipo puede confirmar el CEP desde el panel.
-    if (servicioId && (estado === 'recibido' || estado === 'en_revision')) {
+    // Un duplicado retenido no se enlaza: la foto no debe aparecer como
+    // comprobante del servicio hasta que el equipo la apruebe.
+    if (
+      servicioId &&
+      !originalDelDuplicado &&
+      (estado === 'recibido' || estado === 'en_revision')
+    ) {
       await enlazarComprobanteAServicio(
         {
           servicios: this.serviciosRepository,
@@ -587,23 +606,6 @@ export class ConversationReceiptsService {
         : null,
       ConversationReceiptsService.VENTANA_ANALISIS_MS,
     );
-  }
-
-  /** Mismo criterio que el indice `uq_receipt_confirmed_spei_key`. */
-  private async claveYaConfirmada(
-    clave: string | undefined,
-    validationId: string,
-  ): Promise<boolean> {
-    if (!clave) return false;
-    const filas: unknown[] = await this.dataSource.query(
-      `SELECT 1 FROM payment_receipt_validations
-       WHERE UPPER(id_spei) = UPPER($1)
-         AND pago_confirmado_at IS NOT NULL
-         AND id <> $2
-       LIMIT 1`,
-      [clave.trim(), validationId],
-    );
-    return filas.length > 0;
   }
 
   private mensajePrevio(

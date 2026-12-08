@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
+import AvisoDeNotificaciones from "@/components/pwa/AvisoDeNotificaciones";
 import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import JefeLayoutClient from "@/components/jefe/JefeLayoutClient";
+import TurnoDePrimerUso from "@/components/tutorial/TurnoDePrimerUso";
+import AvisosDeDuplicados from "@/components/erp/duplicados/avisos-de-duplicados";
+import BloqueDeDuplicados from "@/components/erp/duplicados/bloque-de-duplicados";
+import { getCurrentUser } from "@/lib/auth";
 
 /*
  * El manifiesto se declara aqui y no en el layout raiz: el catalogo publico no
@@ -15,6 +20,25 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Panel CS", statusBarStyle: "black-translucent" },
 };
 
-export default function JefeLayout({ children }: { children: React.ReactNode }) {
-  return <JefeLayoutClient>{children}<ToasterDelPanel /></JefeLayoutClient>;
+export default async function JefeLayout({ children }: { children: React.ReactNode }) {
+  const usuario = await getCurrentUser();
+  // El admin que entra a /jefe ve todo y resuelve desde su propia ruta.
+  const base = usuario?.rol === "admin" ? "/admin" : "/jefe";
+  const panel = (
+    <JefeLayoutClient>
+      <AvisoDeNotificaciones className="max-w-none px-0" />
+      <BloqueDeDuplicados base={base} />
+      <AvisosDeDuplicados base={base} />
+      {children}
+      <ToasterDelPanel />
+    </JefeLayoutClient>
+  );
+  // El admin tambien entra a /jefe, pero el tutorial es solo del jefe.
+  return usuario?.rol === "jefe" ? (
+    <TurnoDePrimerUso rol="jefe" usuarioId={usuario.id}>
+      {panel}
+    </TurnoDePrimerUso>
+  ) : (
+    panel
+  );
 }

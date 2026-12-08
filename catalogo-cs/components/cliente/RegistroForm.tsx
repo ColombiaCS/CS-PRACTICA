@@ -16,6 +16,8 @@ export default function RegistroForm({
   siguiente,
   codigoReferido,
   codigoInvalido = false,
+  textoDelBoton = "Crear cuenta",
+  textoPendiente = "Creando cuenta",
 }: {
   /** Pantalla del cliente a la que volver; la accion la valida otra vez. */
   siguiente?: string | null;
@@ -23,6 +25,9 @@ export default function RegistroForm({
   codigoReferido?: string | null;
   /** El enlace traia un codigo, pero no tiene el formato de uno valido. */
   codigoInvalido?: boolean;
+  /** En modo exclusivo el boton dice "Solicitar acceso". */
+  textoDelBoton?: string;
+  textoPendiente?: string;
 }) {
   const [mostrar, setMostrar] = useState(false);
   const [errorServidor, setErrorServidor] = useState("");
@@ -158,7 +163,7 @@ export default function RegistroForm({
         aria-busy={pendiente}
         className={botonPrimario}
       >
-        {pendiente ? "Creando cuenta" : "Crear cuenta"}
+        {pendiente ? textoPendiente : textoDelBoton}
       </button>
 
       <p className="text-center text-xs text-zinc-500">

@@ -169,13 +169,4 @@ export class UsersService {
     }
     return this.findOne(id);
   }
-
-  async remove(id: string) {
-    const resultado = await this.usuariosRepository.delete(id);
-    // Antes respondia `deleted: true` aunque el usuario no existiera.
-    if (!resultado.affected) {
-      throw new NotFoundException('Usuario no encontrado');
-    }
-    return { deleted: true };
-  }
 }

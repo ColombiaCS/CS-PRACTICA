@@ -137,8 +137,8 @@ describe('servicio completo (PostgreSQL)', () => {
       [IDS.employee, IDS.employeeUser, IDS.boss],
     );
     await dataSource.query(
-      `INSERT INTO "clientes" (id, usuario_id, nombre)
-       VALUES ($1, $2, 'Cliente Web')`,
+      `INSERT INTO "clientes" (id, usuario_id, nombre, acceso_estado)
+       VALUES ($1, $2, 'Cliente Web', 'concedido')`,
       [IDS.client, IDS.clientUser],
     );
     await dataSource.query(

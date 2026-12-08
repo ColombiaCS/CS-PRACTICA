@@ -139,6 +139,26 @@ export class Usuarios {
   })
   jornadaMotivoAt: Date | null;
 
+  /**
+   * Cuando se dio de baja la cuenta. Una baja siempre deja `activo` en falso,
+   * pero no toda cuenta inactiva esta de baja: la fecha es lo que las
+   * distingue y lo que permite reactivarla conservando su historial.
+   */
+  @Column('timestamp with time zone', {
+    name: 'dado_de_baja_at',
+    nullable: true,
+  })
+  @ApiPropertyOptional({
+    description: 'Cuando se dio de baja la cuenta',
+    type: String,
+    format: 'date-time',
+  })
+  dadoDeBajaAt: Date | null;
+
+  @Column('text', { name: 'dado_de_baja_motivo', nullable: true })
+  @ApiPropertyOptional({ description: 'Motivo de la baja' })
+  dadoDeBajaMotivo: string | null;
+
   @Column('character varying', { name: 'telefono', nullable: true, length: 50 })
   @ApiPropertyOptional({ description: 'Telefono', example: '+525512345678' })
   telefono: string | null;

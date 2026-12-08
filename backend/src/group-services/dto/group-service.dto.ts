@@ -45,8 +45,8 @@ export class UpdateGroupRequestDto {
   durationHours?: number;
 
   @IsOptional()
-  @IsEnum(['efectivo', 'tarjeta', 'transferencia', 'mixto'])
-  paymentMethod?: 'efectivo' | 'tarjeta' | 'transferencia' | 'mixto';
+  @IsEnum(['efectivo', 'tarjeta', 'transferencia'])
+  paymentMethod?: 'efectivo' | 'tarjeta' | 'transferencia';
 
   @IsOptional()
   @IsNumber()
@@ -125,6 +125,11 @@ export class ConfigureGroupTransportDto {
   @ValidateNested({ each: true })
   @Type(() => TransportUnitDto)
   transportUnits: TransportUnitDto[];
+
+  /** Acepta que el cambio deje dinero a favor del cliente (reembolso pendiente). */
+  @IsOptional()
+  @IsBoolean()
+  confirmarSaldoAFavor?: boolean;
 }
 
 export class RegisterGroupPaymentDto {
@@ -165,6 +170,17 @@ export class VoidGroupPaymentDto {
   reason: string;
 }
 
+/** Cierre de un reembolso pendiente: devuelto al cliente o descartado con motivo. */
+export class ResolveGroupRefundDto {
+  @IsIn(['pagado', 'descartado'])
+  estado: 'pagado' | 'descartado';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  nota?: string;
+}
+
 export class AddGroupParticipantDto {
   @IsUUID()
   employeeId: string;
@@ -188,6 +204,27 @@ export class RemoveGroupParticipantDto {
   @IsNumber()
   @Min(0)
   manualTransportCharge?: number;
+
+  /**
+   * Con el servicio en curso cobra solo las horas que estuvo, en vez del
+   * subtotal completo (que es lo normal).
+   */
+  @IsOptional()
+  @IsBoolean()
+  prorratear?: boolean;
+
+  /** Acepta que el retiro deje dinero a favor del cliente (reembolso pendiente). */
+  @IsOptional()
+  @IsBoolean()
+  confirmarSaldoAFavor?: boolean;
+}
+
+/** Deshacer una ampliacion de horas que el cliente no pago. */
+export class RevertPendingDurationDto {
+  /** Acepta que revertir deje dinero a favor del cliente (reembolso pendiente). */
+  @IsOptional()
+  @IsBoolean()
+  confirmarSaldoAFavor?: boolean;
 }
 
 export class ChangeGroupResponsibleDto {
@@ -200,6 +237,11 @@ export class ChangeGroupDurationDto {
   @Min(1)
   @Max(24)
   durationHours: number;
+
+  /** Acepta que bajar las horas deje dinero a favor del cliente (reembolso pendiente). */
+  @IsOptional()
+  @IsBoolean()
+  confirmarSaldoAFavor?: boolean;
 }
 
 export class ManualTransportChargeDto {

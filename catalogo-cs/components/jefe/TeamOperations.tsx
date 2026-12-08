@@ -51,6 +51,7 @@ import CancelServiceDialog from "@/components/services/cancel-service-dialog";
 import ServiceRescheduleDialog from "@/components/services/service-reschedule-dialog";
 import ServiceLocationDialog from "@/components/services/service-location-dialog";
 import AvisoDeCercania from "@/components/erp/aviso-de-cercania";
+import DetenerBusquedaChofer from "@/components/erp/detener-busqueda-chofer";
 import GaleriaFotos from "@/components/erp/galeria-fotos";
 import { advertenciaPorAprobar } from "@/lib/cobro-por-cercania";
 import CerrarPorOficina from "@/components/services/cerrar-por-oficina";
@@ -72,6 +73,7 @@ import {
   getServiceFullNotes,
   refreshJefeServices,
   retryTripDispatch,
+  stopTripDispatch,
   setEmployeeAvailability,
   updatePendingServiceAction,
 } from "@/lib/actions/jefe-panel";
@@ -2344,6 +2346,22 @@ export function TransportPanel({
                 "Buscando chofer de nuevo",
               )
             }
+            onStopDispatch={async (motivo) => {
+              const resultado = await stopTripDispatch(trip.id, motivo);
+              if (resultado.success) await onRefresh();
+              return resultado;
+            }}
+            onResumeDispatch={async () => {
+              const resultado = await retryTripDispatch(trip.id);
+              if (resultado.success) await onRefresh();
+              return resultado;
+            }}
+            onSwitchToUber={() =>
+              run(
+                () => changeTripTransport(trip.id, "uber"),
+                "Método de transporte actualizado",
+              )
+            }
           />
         ))}
       </div>
@@ -2512,12 +2530,20 @@ function TripCard({
   onAssignExternal,
   onChooseTransport,
   onRetryDispatch,
+  onStopDispatch,
+  onResumeDispatch,
+  onSwitchToUber,
 }: {
   trip: Trip;
   service?: Service;
   onAssignExternal: () => void;
   onChooseTransport: () => void;
   onRetryDispatch: () => Promise<void>;
+  onStopDispatch: (
+    motivo?: string,
+  ) => Promise<{ success: boolean; error?: string }>;
+  onResumeDispatch: () => Promise<{ success: boolean; error?: string }>;
+  onSwitchToUber: () => Promise<void>;
 }) {
   const [reintentando, setReintentando] = useState(false);
   const operationalState = service?.operationalState;
@@ -2533,6 +2559,9 @@ function TripCard({
   // El reparto agoto sus intentos: dejar "Buscando chofer..." seria mentir,
   // porque el barrido ya no lo recoge y nadie lo tomara sin el jefe.
   const sinChofer = internalSearching && Boolean(trip.sinChoferDisponible);
+  // Detenida a mano: el jefe o el admin pararon el reparto y el viaje espera su
+  // decision; no es un "buscando" ni un "agotado".
+  const detenida = internalSearching && Boolean(trip.repartoDetenidoAt);
   const internalAssigned =
     trip.proveedorTransporte === "interno" &&
     trip.estado !== "notificado" &&
@@ -2579,6 +2608,13 @@ function TripCard({
               </p>
             )}
           </div>
+        ) : detenida ? (
+          <DetenerBusquedaChofer
+            viaje={trip}
+            onDetener={onStopDispatch}
+            onReanudar={onResumeDispatch}
+            onUber={onSwitchToUber}
+          />
         ) : sinChofer ? (
           <div
             role="alert"
@@ -2626,6 +2662,12 @@ function TripCard({
             <p className="mt-1 text-xs leading-relaxed text-zinc-500">
               Viaje enviado a los choferes disponibles.
             </p>
+            <DetenerBusquedaChofer
+              className="mt-3"
+              viaje={trip}
+              onDetener={onStopDispatch}
+              onReanudar={onResumeDispatch}
+            />
           </div>
         ) : externalAssigned ? (
           <div className="rounded-xl border border-[#C5A55A]/40 bg-[#C5A55A]/5 p-4">

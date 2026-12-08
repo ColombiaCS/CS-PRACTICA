@@ -55,6 +55,7 @@ const ETIQUETAS: Record<string, string> = {
   PENDIENTE_REVISION: "Por revisar",
   DUPLICADO: "Duplicadas",
   DUPLICADO_DETECTADO: "Posible duplicado",
+  DUPLICADO_POR_REVISAR: "Duplicado por revisar",
   REBOTADO: "Rebotadas",
   RECHAZADO: "Rechazadas",
   CUENTA_NO_AUTORIZADA: "Cuenta no autorizada",

@@ -16,6 +16,8 @@ interface CancelServiceDialogProps {
   /** Nombre de la modelo o referencia del servicio, solo para el encabezado. */
   serviceLabel: string;
   disabled?: boolean;
+  /** Consecuencia que el jefe debe leer antes de confirmar (por ejemplo, dinero cobrado). */
+  aviso?: string;
   onConfirm: (reason: CancellationReason, note: string) => void;
   onCancel: () => void;
 }
@@ -30,6 +32,7 @@ interface CancelServiceDialogProps {
 export default function CancelServiceDialog({
   serviceLabel,
   disabled = false,
+  aviso,
   onConfirm,
   onCancel,
 }: CancelServiceDialogProps) {
@@ -89,6 +92,12 @@ export default function CancelServiceDialog({
               })),
             ]}
           />
+
+          {aviso && (
+            <p role="alert" className="text-xs leading-relaxed text-[#E8D5A3]">
+              {aviso}
+            </p>
+          )}
 
           <TextareaField
             label="Detalle, opcional"

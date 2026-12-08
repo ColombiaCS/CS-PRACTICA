@@ -5,7 +5,7 @@ import path from 'node:path';
 // Servidores exclusivos de esta suite: nunca reutilizar una API real.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['panels-readonly.spec.ts', 'pwa-mobile.spec.ts'],
+  testMatch: ['panels-readonly.spec.ts', 'pwa-mobile.spec.ts', 'tutorial-jefe.spec.ts'],
   workers: 1,
   timeout: 90_000,
   outputDir: path.join(tmpdir(), 'newrvcs-panels-readonly-results'),

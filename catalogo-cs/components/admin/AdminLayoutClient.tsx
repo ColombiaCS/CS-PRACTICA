@@ -9,6 +9,7 @@ import { logoutAction, getMyProfileAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
 import { broadcastLogout } from "@/lib/client-session";
 import EditProfileModal from "@/components/admin/EditProfileModal";
+import PanelDeAyuda from "@/components/ayuda/PanelDeAyuda";
 
 import {
   ArrowLeftRight,
@@ -34,7 +35,9 @@ import {
   User,
   UserPlus,
   Contact,
+  KeyRound,
   Users,
+  Copy,
   Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -70,9 +73,15 @@ const navGroups: NavGroup[] = [
         href: "/admin/transferencias",
         icon: ArrowLeftRight,
       },
+      { label: "Duplicados", href: "/admin/duplicados", icon: Copy },
       { label: "Dinero del personal", href: "/admin/dinero", icon: Wallet },
       { label: "Modelos", href: "/admin/modelos", icon: Users },
       { label: "Clientes", href: "/admin/clientes", icon: Contact },
+      {
+        label: "Acceso de clientes",
+        href: "/admin/clientes/acceso",
+        icon: KeyRound,
+      },
     ],
   },
   {
@@ -257,6 +266,11 @@ export default function AdminLayoutClient({
             <Settings className="h-3.5 w-3.5 shrink-0 text-zinc-500 group-hover:text-[#C5A55A] transition-colors" />
           </button>
 
+          <PanelDeAyuda
+            conRotulo
+            className="w-full flex items-center justify-center px-3 py-2 rounded-xl border border-zinc-800 text-zinc-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A]"
+          />
+
           <button
             onClick={handleSignOut}
             className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/80 border border-zinc-800 hover:border-red-500/50 hover:bg-red-950/20 text-zinc-400 hover:text-red-300 transition-all duration-200"
@@ -288,6 +302,8 @@ export default function AdminLayoutClient({
             Panel Admin
           </span>
         </div>
+        <div className="flex items-center gap-1">
+        <PanelDeAyuda />
         <button
           type="button"
           onClick={() => setMenuOpen(!menuOpen)}
@@ -309,6 +325,7 @@ export default function AdminLayoutClient({
             <line x1="3" y1="18" x2="21" y2="18" />
           </svg>
         </button>
+        </div>
       </div>
 
       {/* Mobile Menu Dropdown */}

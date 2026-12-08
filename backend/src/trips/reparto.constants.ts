@@ -20,7 +20,11 @@ export function repartoAgotado(viaje: {
   choferId: string | null;
   proveedorTransporte: string;
   repartoReintentos: number;
+  repartoDetenidoAt?: Date | null;
 }): boolean {
+  // Detenido a mano no es agotado: el jefe ya lo sabe y la pantalla le da
+  // otras salidas (reanudar, Uber, asignar).
+  if (viaje.repartoDetenidoAt) return false;
   return (
     viaje.proveedorTransporte === 'interno' &&
     viaje.estado === 'notificado' &&

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import AuthShell from "@/components/cliente/AuthShell";
 import RegistroForm from "@/components/cliente/RegistroForm";
+import { textoDeRegistro } from "@/lib/acceso-cliente";
 import { getCurrentUser } from "@/lib/auth";
+import { getModoDeAcceso } from "@/lib/data/modo-de-acceso";
 import { destinoSeguroDelCliente } from "@/lib/destino-cliente";
 import { codigoDeInvitacion } from "@/lib/referidos";
 import { inicioParaRol } from "@/lib/roles";
@@ -31,13 +34,34 @@ export default async function RegistroPage({
     );
   }
 
+  const texto = textoDeRegistro(await getModoDeAcceso());
+
   return (
-    <AuthShell etiqueta="Acceso exclusivo" titulo="Crear cuenta">
-      <RegistroForm
-        siguiente={destino}
-        codigoReferido={codigoReferido}
-        codigoInvalido={codigoInvalido}
-      />
+    <AuthShell etiqueta={texto.etiqueta} titulo={texto.titulo}>
+      {texto.introduccion ? (
+        <p className="mb-5 text-center text-sm leading-relaxed text-zinc-400">
+          {texto.introduccion}
+        </p>
+      ) : null}
+      {texto.cerrado ? (
+        <p className="text-center text-xs text-zinc-500">
+          ¿Ya tienes cuenta?{" "}
+          <Link
+            href="/ingresar"
+            className="font-medium text-[#C5A55A] underline-offset-4 hover:underline"
+          >
+            Inicia sesión
+          </Link>
+        </p>
+      ) : (
+        <RegistroForm
+          siguiente={destino}
+          codigoReferido={codigoReferido}
+          codigoInvalido={codigoInvalido}
+          textoDelBoton={texto.boton}
+          textoPendiente={texto.botonPendiente}
+        />
+      )}
     </AuthShell>
   );
 }

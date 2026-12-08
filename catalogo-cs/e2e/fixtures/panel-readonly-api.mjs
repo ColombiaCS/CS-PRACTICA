@@ -69,6 +69,18 @@ const server = http.createServer((request, response) => {
     response.end(JSON.stringify({ message: 'Fuente de registros temporalmente no disponible' }));
     return;
   }
+  // Tutorial de primer uso: por defecto ya visto. Con la cookie pendiente el
+  // backend real contesta 200 sin cuerpo (la persona nunca guardo el ajuste).
+  if (url.pathname === '/api/v1/user-preferences/tutorial_portal') {
+    if (request.headers.cookie?.includes('fixture-tutorial-pendiente')) {
+      response.writeHead(200, { 'Content-Type': 'application/json' }).end();
+      return;
+    }
+    const visto = { version: 1, como: 'omitido', en: new Date().toISOString() };
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ chofer: visto, empleada: visto, jefe: visto }));
+    return;
+  }
   const role = request.headers.cookie?.includes('fixture-jefe') ? 'jefe' : 'admin';
   const routes = {
     '/health': { ok: true },

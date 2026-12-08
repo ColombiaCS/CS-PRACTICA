@@ -2,6 +2,7 @@ import { ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { Observable } from 'rxjs';
+import { AccesoDelCliente } from './acceso-del-cliente';
 import { CsrfGuard } from './csrf.guard';
 import { SoloLecturaDelAuditor } from './solo-lectura-del-auditor';
 
@@ -9,10 +10,12 @@ import { SoloLecturaDelAuditor } from './solo-lectura-del-auditor';
 export class JwtAuthGuard extends AuthGuard('jwt') {
   private readonly csrfGuard = new CsrfGuard();
   private readonly soloLecturaDelAuditor: SoloLecturaDelAuditor;
+  private readonly accesoDelCliente: AccesoDelCliente;
 
   constructor(reflector: Reflector) {
     super();
     this.soloLecturaDelAuditor = new SoloLecturaDelAuditor(reflector);
+    this.accesoDelCliente = new AccesoDelCliente(reflector);
   }
 
   // Corre despues de autenticar (hace falta `request.user`) y junto al CSRF.
@@ -22,6 +25,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
   ): boolean {
     if (!authenticated) return false;
     this.soloLecturaDelAuditor.verificar(context);
+    this.accesoDelCliente.verificar(context);
     return this.csrfGuard.canActivate(context);
   }
 

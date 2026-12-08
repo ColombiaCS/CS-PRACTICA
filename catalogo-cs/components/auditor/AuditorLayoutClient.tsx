@@ -8,6 +8,7 @@ import { logoutAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
 import ComprobarVersion from "@/components/ui/ComprobarVersion";
 import { broadcastLogout } from "@/lib/client-session";
+import PanelDeAyuda from "@/components/ayuda/PanelDeAyuda";
 
 /*
  * Marco del area de solo lectura del auditor. Mismo esqueleto que el del jefe
@@ -64,6 +65,10 @@ export default function AuditorLayoutClient({ children }: { children: React.Reac
             );
           })}
         </nav>
+        <PanelDeAyuda
+          conRotulo
+          className="mx-4 flex items-center justify-center border border-zinc-800 px-4 py-3 text-zinc-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A]"
+        />
         <button onClick={signOut} className="m-4 flex items-center justify-center gap-2 border border-[#C5A55A]/50 px-4 py-3 text-xs font-semibold uppercase tracking-widest text-[#C5A55A] transition-colors hover:bg-[#C5A55A] hover:text-black">
           <LogOut size={15} /> Cerrar sesión
         </button>
@@ -72,9 +77,12 @@ export default function AuditorLayoutClient({ children }: { children: React.Reac
       <div className="min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0">
         <header className="flex items-center justify-between border-b border-zinc-800 bg-[#050505] px-4 pb-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:hidden">
           <Image src="/logo-horizontal.webp" alt="Colombia Sexys" width={140} height={52} className="h-7 w-auto" />
-          <button onClick={signOut} aria-label="Cerrar sesión" className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-800 text-zinc-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A]">
-            <LogOut size={18} />
-          </button>
+          <div className="flex items-center gap-2">
+            <PanelDeAyuda />
+            <button onClick={signOut} aria-label="Cerrar sesión" className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-800 text-zinc-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A]">
+              <LogOut size={18} />
+            </button>
+          </div>
         </header>
         <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-10">{children}</main>
       </div>

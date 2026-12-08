@@ -31,9 +31,9 @@ import type { EmployeePortalActiveService } from "@/lib/types";
  * servicio en curso tenia que buscarlo. Ahora esta por encima de las pestañas,
  * asi que se ve este donde se este.
  *
- * No hay aqui un servicio "por aceptar": en esta agencia la autorizacion es
- * siempre del jefe, nunca de la modelo, asi que lo que llega a esta pantalla
- * ya viene autorizado.
+ * Si el servicio llega con la accion `aceptar_servicio`, se muestra el bloque
+ * de confirmacion: la autorizacion es siempre del jefe, y la modelo solo
+ * confirma que puede realizarlo.
  */
 export default function ServicioAhora({
   servicio,
@@ -140,6 +140,21 @@ export default function ServicioAhora({
             {formatCurrency(servicio.gananciaEstimada)}
           </span>
         </p>
+
+        {servicio.esParticipante && (
+          <p className="rounded-lg border border-white/5 bg-white/5 px-3 py-2 text-center text-[11px] text-gray-300">
+            Servicio grupal
+            {servicio.responsable && (
+              <>
+                {" "}
+                · Responsable:{" "}
+                <span className="font-semibold text-white">
+                  {servicio.responsable}
+                </span>
+              </>
+            )}
+          </p>
+        )}
 
         {acciones.has("aceptar_servicio") && (
           <AceptarServicio

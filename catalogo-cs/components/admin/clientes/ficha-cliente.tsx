@@ -30,6 +30,8 @@ import SerieMensual, { ORO } from "@/components/erp/ficha/serie-mensual";
 import LineaDeTiempo from "@/components/erp/ficha/linea-de-tiempo";
 import { PanelDeCambios } from "@/components/erp/ficha/bitacora";
 import { ATRIBUCION, ESTADO_SERVICIO } from "@/components/erp/ficha/formato";
+import { ETIQUETA_DE_DUPLICADO } from "@/lib/duplicados";
+import TarjetaDeAccesoAdmin from "./tarjeta-de-acceso";
 
 /*
  * La grafica de modelos va en una sola serie dorada: la identidad de cada
@@ -152,6 +154,14 @@ function senalesDelCliente(ficha: ClientDossier, bloqueado: boolean): Senal[] {
       texto: `${ficha.reportesRecibidos.length} ${ficha.reportesRecibidos.length === 1 ? "reporte de una modelo" : "reportes de modelos"}`,
       tono: "atencion",
     });
+  const duplicadosPendientes = ficha.comprobantesDuplicados.filter(
+    (d) => d.estado === "pendiente",
+  ).length;
+  if (ficha.comprobantesDuplicados.length > 0)
+    lista.push({
+      texto: `${ficha.comprobantesDuplicados.length} ${ficha.comprobantesDuplicados.length === 1 ? "comprobante duplicado" : "comprobantes duplicados"}${duplicadosPendientes > 0 ? ` (${duplicadosPendientes} por revisar)` : ""}`,
+      tono: duplicadosPendientes > 0 ? "grave" : "atencion",
+    });
   if (desistio >= 2)
     lista.push({ texto: `Canceló ${desistio} servicios por su cuenta`, tono: "atencion" });
   if (alertasAbiertas > 0)
@@ -176,7 +186,14 @@ function senalesDelCliente(ficha: ClientDossier, bloqueado: boolean): Senal[] {
   return lista;
 }
 
-export default function FichaCliente({ ficha }: { ficha: ClientDossier }) {
+export default function FichaCliente({
+  ficha,
+  puedeCambiarAcceso = false,
+}: {
+  ficha: ClientDossier;
+  /** Solo el admin cambia el acceso; el jefe lo ve. */
+  puedeCambiarAcceso?: boolean;
+}) {
   const [bloqueo, setBloqueo] = useState(ficha.bloqueo);
   const [motivo, setMotivo] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -495,6 +512,32 @@ export default function FichaCliente({ ficha }: { ficha: ClientDossier }) {
           </ul>
         )}
       </Panel>
+      <Panel titulo="Comprobantes duplicados">
+        {ficha.comprobantesDuplicados.length === 0 ? (
+          <p className="text-sm text-zinc-500">Nunca ha enviado un comprobante duplicado.</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {ficha.comprobantesDuplicados.map((duplicado) => (
+              <li
+                key={duplicado.id}
+                className="border-b border-zinc-800/50 pb-3 last:border-b-0 last:pb-0"
+              >
+                <p className="text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  {fechaCorta(duplicado.createdAt)} · {ETIQUETA_DE_DUPLICADO[duplicado.estado]}
+                  {duplicado.monto === null ? "" : ` · ${moneda.format(duplicado.monto)}`}
+                </p>
+                <p className="mt-1 break-all text-sm text-zinc-300">
+                  Clave {duplicado.claveRastreo}
+                  {duplicado.resueltoPor ? ` · resuelto por ${duplicado.resueltoPor}` : ""}
+                </p>
+                {duplicado.nota ? (
+                  <p className="mt-1 text-xs text-zinc-500">{duplicado.nota}</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
       <Panel titulo="Alertas de sentimiento">
         {ficha.alertas.length === 0 ? (
           <p className="text-sm text-zinc-500">Sin alertas en sus mensajes.</p>
@@ -522,6 +565,11 @@ export default function FichaCliente({ ficha }: { ficha: ClientDossier }) {
   const v = ficha.verificacion;
   const cuentaContenido = dosColumnas(
     <>
+      <TarjetaDeAccesoAdmin
+        clienteId={ficha.cliente.id}
+        acceso={ficha.acceso}
+        puedeCambiar={puedeCambiarAcceso}
+      />
       <Panel titulo="Cuenta y verificación">
         <ul className="flex flex-col">
           <Linea etiqueta="Cuenta web" valor={v.tieneCuenta ? "Sí" : "Solo por chat"} />
@@ -579,7 +627,10 @@ export default function FichaCliente({ ficha }: { ficha: ClientDossier }) {
     {
       id: "conducta",
       label: "Conducta",
-      alerta: bloqueo.bloqueado || ficha.reportesRecibidos.length > 0,
+      alerta:
+        bloqueo.bloqueado ||
+        ficha.reportesRecibidos.length > 0 ||
+        ficha.comprobantesDuplicados.some((d) => d.estado === "pendiente"),
       contenido: conductaContenido,
     },
     { id: "cuenta", label: "Cuenta", contenido: cuentaContenido },

@@ -9,12 +9,12 @@ import { toast } from "sonner";
 import {
   getJefesAction,
   createJefeAction,
-  deleteJefeAction,
   updateJefeAction,
   type RolDeOficina,
 } from "@/lib/actions/jefes";
 import RestablecerContrasena from "@/components/cuenta/RestablecerContrasena";
-import ConfirmDialog from "../ui/ConfirmDialog";
+import QuitarOReactivarPersona from "./quitar-o-reactivar-persona";
+import EstadoDeBaja from "./estado-de-baja";
 import InputField from "../ui/InputField";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
@@ -32,6 +32,8 @@ interface Jefe {
   apellido?: string | null;
   rol: RolDeOficina;
   trustScore?: number | null;
+  dadoDeBajaAt?: string | null;
+  dadoDeBajaMotivo?: string | null;
 }
 
 const inputClass =
@@ -72,7 +74,6 @@ export default function JefesDashboard({
     onCerrar: () => setShowModal(false),
   });
 
-  const [confirmDelete, setConfirmDelete] = useState<Jefe | null>(null);
 
   const fetchJefes = async () => {
     try {
@@ -120,18 +121,10 @@ export default function JefesDashboard({
     }
   };
 
-  const handleDeleteJefe = async (jefe: Jefe) => {
-    setConfirmDelete(null);
-    try {
-      const res = await deleteJefeAction(jefe.id);
-      if (!res.success) {
-        throw new Error(res.error || "No se pudo eliminar el jefe");
-      }
-      toast.success("Jefe eliminado correctamente.");
-      await fetchJefes();
-    } catch (err: any) {
-      toast.error(err.message || "Error al eliminar el jefe");
-    }
+  /** El backend decide si borra o da de baja; se recarga la lista tal cual quedo. */
+  const handleResultadoDeBaja = async (mensaje: string) => {
+    toast.success(mensaje);
+    await fetchJefes();
   };
 
   const openCreateModal = () => {
@@ -162,20 +155,6 @@ export default function JefesDashboard({
 
   return (
     <div className="w-full">
-      {/* Dialogo de confirmacion */}
-      <AnimatePresence>
-        {confirmDelete && (
-          <ConfirmDialog
-            key="confirm-delete"
-            title={`Eliminar a "${confirmDelete.email}"`}
-            description="Esta acción es permanente. El jefe de área perderá acceso de inmediato al panel de gestión."
-            labelConfirm="Si, eliminar"
-            onConfirm={() => handleDeleteJefe(confirmDelete)}
-            onCancel={() => setConfirmDelete(null)}
-          />
-        )}
-      </AnimatePresence>
-
       {/* Modal de Crear/Editar Jefe */}
       <AnimatePresence>
         {showModal && (
@@ -395,6 +374,11 @@ export default function JefesDashboard({
                   </td>
                   <td className="px-6 py-4 text-sm font-medium text-zinc-300">
                     {jefe.email}
+                    <EstadoDeBaja
+                      dadoDeBajaAt={jefe.dadoDeBajaAt}
+                      motivo={jefe.dadoDeBajaMotivo}
+                      className="ml-2"
+                    />
                   </td>
                   <td className="px-6 py-4">
                     <span
@@ -423,12 +407,16 @@ export default function JefesDashboard({
                       nombre={[jefe.nombre, jefe.apellido].filter(Boolean).join(" ") || jefe.email}
                     />
                     </span>
-                    <button
-                      onClick={() => setConfirmDelete(jefe)}
-                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-500 uppercase hover:text-red-400 transition-colors`}
-                    >
-                      Eliminar
-                    </button>
+                    <span className={CONTROL_INTERNO}>
+                      <QuitarOReactivarPersona
+                        tipo="usuario"
+                        id={jefe.id}
+                        nombre={[jefe.nombre, jefe.apellido].filter(Boolean).join(" ") || jefe.email}
+                        dadoDeBajaAt={jefe.dadoDeBajaAt}
+                        onResultado={(r) => handleResultadoDeBaja(r.mensaje)}
+                        className="text-[10px] tracking-widest"
+                      />
+                    </span>
                   </td>
                 </tr>
               ))}

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Repository } from 'typeorm';
+import { ILike, IsNull, Not, Repository } from 'typeorm';
+import { EstadoDeAcceso } from '../client-access/acceso-del-cliente.constants';
 import { DisciplineService } from '../discipline/discipline.service';
 import { Usuarios } from '../users/entities/user.entity';
 import { Clientes } from './entities/client.entity';
@@ -11,6 +12,8 @@ export type ClientListQuery = {
   search?: string;
   limit?: number;
   offset?: number;
+  /** Solo cuentas con este estado de acceso (y solo las que tienen cuenta web). */
+  acceso?: EstadoDeAcceso;
 };
 
 const DEFAULT_LIMIT = 50;
@@ -41,7 +44,15 @@ export class ClientsService {
     const offset = Math.max(0, Math.trunc(query.offset ?? 0));
     const search = query.search?.trim();
 
-    const where = search ? { nombre: ILike(`%${search}%`) } : undefined;
+    const where =
+      search || query.acceso
+        ? {
+            ...(search ? { nombre: ILike(`%${search}%`) } : {}),
+            ...(query.acceso
+              ? { accesoEstado: query.acceso, usuarioId: Not(IsNull()) }
+              : {}),
+          }
+        : undefined;
 
     const [items, total] = await this.clientesRepository.findAndCount({
       where,

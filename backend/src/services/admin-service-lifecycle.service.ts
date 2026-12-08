@@ -150,7 +150,8 @@ export class AdminServiceLifecycleService {
         `UPDATE service_participants
             SET status = 'cancelada', removed_at = COALESCE(removed_at, now()),
                 updated_at = now()
-          WHERE service_id = $1 AND status <> 'cancelada'`,
+          WHERE service_id = $1
+            AND status IN ('reservada', 'pendiente_pago', 'activa')`,
         [id],
       );
       await manager.query(

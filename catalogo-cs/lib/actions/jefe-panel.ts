@@ -435,6 +435,29 @@ export async function retryTripDispatch(tripId: string) {
   }
 }
 
+/** Detiene la busqueda de chofer sin cancelar el viaje ni el servicio. */
+export async function stopTripDispatch(tripId: string, motivo?: string) {
+  try {
+    const data = await apiFetch(
+      `/services/trips/${encodeURIComponent(tripId)}/stop-dispatch`,
+      {
+        method: "POST",
+        body: JSON.stringify(motivo ? { motivo } : {}),
+      },
+    );
+    return { success: true, data };
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No se pudo detener la búsqueda de chofer",
+    };
+  }
+}
+
 export async function uploadUberScreenshot(formData: FormData) {
   try {
     const tripId = String(formData.get("tripId") || "");
@@ -542,7 +565,7 @@ export async function updateGroupRequest(
   requestId: string,
   data: {
     durationHours?: number;
-    paymentMethod?: "efectivo" | "tarjeta" | "transferencia" | "mixto";
+    paymentMethod?: "efectivo" | "tarjeta" | "transferencia";
     locationLat?: number;
     locationLng?: number;
     locationReference?: string;
@@ -599,10 +622,15 @@ export async function cancelGroupRequest(requestId: string) {
   );
 }
 
-export async function cancelGroupService(serviceId: string) {
-  return groupMutation<{ cancelled: boolean }>(
+export async function cancelGroupService(
+  serviceId: string,
+  reason: CancellationReason,
+  note?: string,
+) {
+  return groupMutation<{ cancelled: boolean; reembolsoPendiente?: number }>(
     `/group-services/services/${serviceId}/cancel`,
     "POST",
+    { reason, ...(note?.trim() ? { note: note.trim() } : {}) },
   );
 }
 
@@ -646,11 +674,12 @@ export async function removeGroupParticipant(
   employeeId: string,
   reason: string,
   manualTransportCharge?: number,
+  opciones: { prorratear?: boolean; confirmarSaldoAFavor?: boolean } = {},
 ) {
   return groupMutation<Service>(
     `/group-services/services/${serviceId}/participants/${employeeId}`,
     "DELETE",
-    { reason, manualTransportCharge },
+    { reason, manualTransportCharge, ...opciones },
   );
 }
 
@@ -668,22 +697,51 @@ export async function changeGroupResponsible(
 export async function changeGroupDuration(
   serviceId: string,
   durationHours: number,
+  confirmarSaldoAFavor = false,
 ) {
   return groupMutation<Service>(
     `/group-services/services/${serviceId}/duration`,
     "PATCH",
-    { durationHours },
+    { durationHours, ...(confirmarSaldoAFavor ? { confirmarSaldoAFavor } : {}) },
+  );
+}
+
+/**
+ * Cierre de la oficina de un grupo en curso: admite saldo por transferir y deja
+ * el motivo. Es la salida cuando la responsable no puede cerrar.
+ */
+export async function finishGroupByOffice(serviceId: string, motivo: string) {
+  return groupMutation<Service>(
+    `/group-services/services/${serviceId}/finish`,
+    "POST",
+    { motivo },
+  );
+}
+
+/** Devuelve las horas de una ampliacion que el cliente no pago. */
+export async function revertGroupPendingDuration(
+  serviceId: string,
+  confirmarSaldoAFavor = false,
+) {
+  return groupMutation<Service>(
+    `/group-services/services/${serviceId}/pending-duration`,
+    "DELETE",
+    confirmarSaldoAFavor ? { confirmarSaldoAFavor } : {},
   );
 }
 
 export async function configureGroupTransports(
   serviceId: string,
   transportUnits: GroupTransportUnitInput[],
+  confirmarSaldoAFavor = false,
 ) {
   return groupMutation<Service>(
     `/group-services/services/${serviceId}/transports`,
     "PUT",
-    { transportUnits },
+    {
+      transportUnits,
+      ...(confirmarSaldoAFavor ? { confirmarSaldoAFavor } : {}),
+    },
   );
 }
 

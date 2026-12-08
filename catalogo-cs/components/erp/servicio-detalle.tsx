@@ -25,6 +25,7 @@ import AvisoDeCercania from "@/components/erp/aviso-de-cercania";
 import CorregirEstadoViaje from "@/components/erp/corregir-estado-viaje";
 import CorregirServicio from "@/components/erp/corregir-servicio";
 import AnularPagoGrupal from "@/components/erp/anular-pago-grupal";
+import BusquedaDeChoferAdmin from "@/components/erp/busqueda-de-chofer-admin";
 import ReasignarChofer, {
   type ChoferDisponible,
 } from "@/components/erp/reasignar-chofer";
@@ -425,7 +426,9 @@ export default function ServicioDetalle({
                     ) : (
                       <div className="flex flex-col items-start gap-1.5">
                         <StatusBadge tone={TRIP_TONE[trip.estado] ?? "zinc"}>
-                          {ESTADO_VIAJE[trip.estado] ?? trip.estado.replaceAll("_", " ")}
+                          {trip.repartoDetenidoAt && trip.estado === "notificado"
+                            ? "búsqueda detenida"
+                            : (ESTADO_VIAJE[trip.estado] ?? trip.estado.replaceAll("_", " "))}
                         </StatusBadge>
                         {trip.proveedorTransporte === "uber" ? (
                           trip.uberScreenshotUrl ? (
@@ -448,6 +451,14 @@ export default function ServicioDetalle({
                               driverPayout={num(trip.driverPayout)}
                               horaFinViaje={trip.horaFinViaje}
                               enCortePagado={Boolean(trip.driverSettlementId)}
+                            />
+                          ) : null}
+                          {/* Solo mientras se busca: con chofer aceptado ya no aplica. */}
+                          {trip.estado === "notificado" &&
+                          trip.proveedorTransporte === "interno" ? (
+                            <BusquedaDeChoferAdmin
+                              tripId={trip.id}
+                              viaje={trip}
                             />
                           ) : null}
                           <ReasignarChofer

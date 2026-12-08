@@ -13,6 +13,7 @@ import { takeUntil } from 'rxjs/operators';
 import { Repository } from 'typeorm';
 import { AuthSession } from '../auth/entities/auth-session.entity';
 import { GRACIA_DE_ROTACION_MS } from '../auth/strategies/jwt.strategy';
+import { Clientes } from '../clients/entities/client.entity';
 import { Usuarios } from '../users/entities/user.entity';
 
 /** Cada cuanto se vuelve a comprobar que la sesion de un flujo siga valiendo. */
@@ -46,7 +47,8 @@ export function mientrasLaSesionValga<T>(
 
 /**
  * Misma regla que `JwtStrategy.validate`: la sesion existe, no caduco, no esta
- * revocada (salvo la rotacion reciente) y el usuario sigue activo.
+ * revocada (salvo la rotacion reciente), el usuario sigue activo y, si es
+ * cliente, conserva el acceso concedido.
  */
 @Injectable()
 export class VigilanteDeSesion {
@@ -55,6 +57,8 @@ export class VigilanteDeSesion {
     private readonly sesiones: Repository<AuthSession>,
     @InjectRepository(Usuarios)
     private readonly usuarios: Repository<Usuarios>,
+    @InjectRepository(Clientes)
+    private readonly clientes: Repository<Clientes>,
   ) {}
 
   async estaVigente(userId: string, sid: string): Promise<boolean> {
@@ -78,8 +82,19 @@ export class VigilanteDeSesion {
 
     const usuario = await this.usuarios.findOne({
       where: { id: userId, activo: true },
-      select: { id: true },
+      select: { id: true, rol: true },
     });
-    return Boolean(usuario);
+    if (!usuario) return false;
+
+    // Un cliente cuyo acceso se revoco pierde tambien el flujo que ya tenia
+    // abierto: sin esto seguiria recibiendo los chats hasta cerrar la pestana.
+    if (usuario.rol === 'cliente') {
+      const ficha = await this.clientes.findOne({
+        where: { usuarioId: userId },
+        select: { id: true, accesoEstado: true },
+      });
+      return ficha?.accesoEstado === 'concedido';
+    }
+    return true;
   }
 }

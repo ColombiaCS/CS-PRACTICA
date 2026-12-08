@@ -379,12 +379,6 @@ export class DriversService {
     return await this.findOne(id);
   }
 
-  async remove(id: string): Promise<{ deleted: boolean }> {
-    await this.findOne(id);
-    await this.choferesRepository.delete(id);
-    return { deleted: true };
-  }
-
   async getKpis(): Promise<
     Array<{
       id: string;

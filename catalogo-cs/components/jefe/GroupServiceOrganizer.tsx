@@ -15,6 +15,7 @@ import {
   confirmGroupQuote,
   createGroupRequestFromConversation,
   extendGroupHold,
+  finishGroupByOffice,
   getGroupCandidates,
   getGroupChatRequests,
   getGroupRequestMessages,
@@ -22,6 +23,7 @@ import {
   removeGroupParticipant,
   requestGroupLocation,
   reserveGroupEmployees,
+  revertGroupPendingDuration,
   sendGroupCatalog,
   sendGroupRequestMessage,
   startGroupService,
@@ -38,6 +40,7 @@ import { formatCurrency } from "@/lib/calculations";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
 import { comprimirCaptura } from "@/lib/comprimir-imagen";
 import { APP_LOCALE, APP_TIME_ZONE } from "@/lib/locale";
+import CancelServiceDialog from "@/components/services/cancel-service-dialog";
 
 const LocationMap = dynamic(
   () => import("@/components/admin/transport-location-map"),
@@ -50,6 +53,23 @@ const buttonClass =
   "rounded-xl border border-[#C5A55A] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#C5A55A] disabled:opacity-40";
 const clientActionButtonClass =
   "flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#C5A55A] px-4 py-3 text-xs font-bold uppercase tracking-wider text-black shadow-[0_0_24px_rgba(197,165,90,0.12)] transition hover:bg-[#D8BA72] disabled:opacity-40";
+
+/**
+ * Un cambio que deja dinero a favor del cliente responde 409 con el importe.
+ * Se le muestra al jefe y, si acepta, se repite confirmando: queda un
+ * reembolso pendiente para administracion. Sin esto el dinero de mas quedaba
+ * atrapado sin que nadie lo viera.
+ */
+async function conSaldoAFavor<T extends { success: boolean; error?: string }>(
+  accion: (confirmarSaldoAFavor: boolean) => Promise<T>,
+): Promise<T | { success: false; error: string }> {
+  const primero = await accion(false);
+  if (primero.success || !primero.error?.includes("a favor del cliente"))
+    return primero;
+  if (!window.confirm(primero.error))
+    return { success: false, error: "Cambio cancelado" };
+  return accion(true);
+}
 
 /**
  * El backend manda el nombre del cliente aparte como clientNombre; es el
@@ -314,9 +334,14 @@ function GroupRequestEditor({
   const [duration, setDuration] = useState(
     String(request.service?.duracionPactadaHoras ?? request.durationHours ?? 1),
   );
+  // Sin "mixto": en un grupo no tiene reparto y la oficina no lo contabiliza.
   const [paymentMethod, setPaymentMethod] = useState<
-    "efectivo" | "tarjeta" | "transferencia" | "mixto"
-  >(request.paymentMethod ?? "transferencia");
+    "efectivo" | "tarjeta" | "transferencia"
+  >(
+    request.paymentMethod && request.paymentMethod !== "mixto"
+      ? request.paymentMethod
+      : "transferencia",
+  );
   const [latitude, setLatitude] = useState(
     Number(request.locationLat ?? 19.432608),
   );
@@ -424,6 +449,7 @@ function GroupRequestEditor({
   }
 
   const service = request.service;
+  const [cancelando, setCancelando] = useState(false);
 
   return (
     <div className="space-y-5">
@@ -550,7 +576,6 @@ function GroupRequestEditor({
                   <option value="transferencia">Transferencia</option>
                   <option value="efectivo">Efectivo</option>
                   <option value="tarjeta">Tarjeta</option>
-                  <option value="mixto">Mixto</option>
                 </select>
               </label>
             </div>
@@ -796,21 +821,47 @@ function GroupRequestEditor({
           run={run}
         />
       )}
-        <button
-          type="button"
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/80 bg-red-500/10 px-4 py-4 text-xs font-bold uppercase tracking-wider text-red-300 transition hover:bg-red-500 hover:text-white disabled:opacity-40"
-          disabled={pending}
-          onClick={() => {
-            if (!window.confirm("¿Confirmas que deseas cancelar este servicio grupal? Se quitará del panel operativo.")) return;
-            run(
-              () => service ? cancelGroupService(service.id) : cancelGroupRequest(request.id),
-              "Servicio grupal cancelado",
-            );
-          }}
-        >
-          <Ban size={17} />
-          Cancelar servicio grupal
-        </button>
+        {/*
+          Un grupo en curso no se cancela, se cierra; uno finalizado o ya
+          cancelado no tiene nada que cancelar. Antes el boton aparecia siempre.
+        */}
+        {(!service || service.estado === "pendiente") && (
+          <button
+            type="button"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/80 bg-red-500/10 px-4 py-4 text-xs font-bold uppercase tracking-wider text-red-300 transition hover:bg-red-500 hover:text-white disabled:opacity-40"
+            disabled={pending}
+            onClick={() => {
+              if (service) {
+                setCancelando(true);
+                return;
+              }
+              if (!window.confirm("¿Confirmas que deseas cancelar esta solicitud grupal? Se quitará del panel operativo.")) return;
+              run(() => cancelGroupRequest(request.id), "Solicitud grupal cancelada");
+            }}
+          >
+            <Ban size={17} />
+            Cancelar servicio grupal
+          </button>
+        )}
+        {cancelando && service && (
+          <CancelServiceDialog
+            serviceLabel="este grupo"
+            disabled={pending}
+            aviso={
+              Number(service.totalPaid) > 0
+                ? `Ya se cobraron ${formatCurrency(Number(service.totalPaid))}. Al cancelar queda un reembolso pendiente para administración.`
+                : undefined
+            }
+            onCancel={() => setCancelando(false)}
+            onConfirm={(reason, note) => {
+              setCancelando(false);
+              run(
+                () => cancelGroupService(service.id, reason, note),
+                "Servicio grupal cancelado",
+              );
+            }}
+          />
+        )}
         </div>
         <aside className="order-first xl:order-last xl:sticky xl:top-4">
           <GroupRequestChat requestId={request.id} />
@@ -1006,6 +1057,8 @@ export function ActiveGroupEditor({
   } | null>(null);
   const [removeReason, setRemoveReason] = useState("");
   const [removeTransportAmount, setRemoveTransportAmount] = useState("0");
+  const [prorratearRetiro, setProrratearRetiro] = useState(false);
+  const [motivoCierre, setMotivoCierre] = useState("");
   const tituloRetiroId = useId();
   const panelRetiro = useModalAccesible<HTMLDivElement>({
     activo: removingParticipant !== null,
@@ -1046,6 +1099,9 @@ export function ActiveGroupEditor({
           ["Transporte", money(Number(service.customerTransportCharge ?? 0))],
           ["Total", money(Number(service.totalFinal))],
           ["Saldo", money(Number(service.pendingBalance ?? 0))],
+          ...(Number(service.saldoAFavor ?? 0) > 0
+            ? [["A favor del cliente", money(Number(service.saldoAFavor))]]
+            : []),
         ].map(([label, value]) => (
           <div
             key={label}
@@ -1112,6 +1168,22 @@ export function ActiveGroupEditor({
 
       {service.estado === "pendiente" && (
         <div className="space-y-3">
+          {request.status === "esperando_pago" && (
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={pending}
+              aria-busy={pending}
+              onClick={() =>
+                run(
+                  () => extendGroupHold(request.id),
+                  "Reserva extendida por 30 minutos",
+                )
+              }
+            >
+              Extender reserva
+            </button>
+          )}
           <AvisoDeCercania servicio={service} />
           {ubicacionPorAprobar && (
             <>
@@ -1149,7 +1221,15 @@ export function ActiveGroupEditor({
                 disabled={pending}
                 onClick={() => {
                   if (!window.confirm("¿Rechazar este servicio grupal? Se cancelará y se liberará al grupo.")) return;
-                  run(() => cancelGroupService(service.id), "Servicio grupal rechazado");
+                  run(
+                    () =>
+                      cancelGroupService(
+                        service.id,
+                        "rechazado_por_jefe",
+                        "Ubicación junto a un lugar vetado rechazada",
+                      ),
+                    "Servicio grupal rechazado",
+                  );
                 }}
                 className="w-full rounded-xl border border-red-500/50 px-4 py-3 text-xs font-bold uppercase tracking-wider text-red-300 hover:bg-red-500 hover:text-black disabled:opacity-50"
               >
@@ -1259,7 +1339,10 @@ export function ActiveGroupEditor({
               aria-busy={pending}
               onClick={() =>
                 run(
-                  () => changeGroupDuration(service.id, Number(duration)),
+                  () =>
+                    conSaldoAFavor((confirmar) =>
+                      changeGroupDuration(service.id, Number(duration), confirmar),
+                    ),
                   "Duración actualizada",
                 )
               }
@@ -1443,7 +1526,10 @@ export function ActiveGroupEditor({
             }
             onClick={() =>
               run(
-                () => configureGroupTransports(service.id, returnUnits),
+                () =>
+                  conSaldoAFavor((confirmar) =>
+                    configureGroupTransports(service.id, returnUnits, confirmar),
+                  ),
                 "Transportes de regreso actualizados",
               )
             }
@@ -1452,6 +1538,69 @@ export function ActiveGroupEditor({
           </button>
         </div>
       </section>
+
+      {service.estado === "en_curso" && (
+        <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5">
+          <h3 className="font-heading text-2xl">Cerrar el servicio</h3>
+          {Number(service.pendingDurationHours ?? 0) > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs text-zinc-400">
+                Hay una ampliación a {Number(service.pendingDurationHours)} h
+                sin pagar. Puedes devolver las horas a las de antes.
+              </p>
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={pending}
+                onClick={() =>
+                  run(
+                    () =>
+                      conSaldoAFavor((confirmar) =>
+                        revertGroupPendingDuration(service.id, confirmar),
+                      ),
+                    "Ampliación revertida",
+                  )
+                }
+              >
+                Revertir ampliación sin pagar
+              </button>
+            </div>
+          )}
+          <div className="space-y-2">
+            <p className="text-xs text-zinc-400">
+              Si la responsable no puede cerrarlo (por ejemplo, hay saldo por
+              transferir), ciérralo tú. El saldo queda como deuda del cliente.
+            </p>
+            <textarea
+              aria-label="Motivo del cierre"
+              rows={2}
+              value={motivoCierre}
+              onChange={(event) => setMotivoCierre(event.target.value)}
+              placeholder="Motivo del cierre (mínimo 10 caracteres)"
+              className={inputClass}
+            />
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={pending || motivoCierre.trim().length < 10}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    "¿Cerrar este servicio grupal? Las participantes quedarán libres y el regreso saldrá de inmediato.",
+                  )
+                )
+                  return;
+                run(
+                  () => finishGroupByOffice(service.id, motivoCierre.trim()),
+                  "Servicio grupal finalizado",
+                );
+              }}
+            >
+              Finalizar servicio
+            </button>
+          </div>
+        </section>
+      )}
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5">
         <h3 className="flex items-center gap-2 font-heading text-2xl">
@@ -1549,6 +1698,20 @@ export function ActiveGroupEditor({
                   className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 p-2.5 text-sm text-white focus:border-[#C5A55A] focus:outline-none"
                 />
               </div>
+              {service.estado === "en_curso" && (
+                <label className="flex items-start gap-2 text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={prorratearRetiro}
+                    onChange={(e) => setProrratearRetiro(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-[#C5A55A]"
+                  />
+                  <span>
+                    Prorratear: cobrar solo las horas que estuvo. Sin marcar se
+                    cobra su subtotal completo.
+                  </span>
+                </label>
+              )}
             </div>
 
             <div className="mt-6 flex justify-end gap-2.5 border-t border-zinc-800/60 pt-3">
@@ -1569,14 +1732,21 @@ export function ActiveGroupEditor({
                   setRemovingParticipant(null);
                   run(
                     () =>
-                      removeGroupParticipant(
-                        serviceId,
-                        employeeId,
-                        removeReason.trim(),
-                        Number(removeTransportAmount || 0) || undefined,
+                      conSaldoAFavor((confirmar) =>
+                        removeGroupParticipant(
+                          serviceId,
+                          employeeId,
+                          removeReason.trim(),
+                          Number(removeTransportAmount || 0) || undefined,
+                          {
+                            prorratear: prorratearRetiro || undefined,
+                            confirmarSaldoAFavor: confirmar || undefined,
+                          },
+                        ),
                       ),
                     "Participante retirada",
                   );
+                  setProrratearRetiro(false);
                 }}
                 className="rounded-xl bg-red-600 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-red-500 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500 flex items-center gap-1.5"
               >

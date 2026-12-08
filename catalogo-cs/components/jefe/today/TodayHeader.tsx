@@ -36,12 +36,15 @@ export default function TodayHeader({
 
   return (
     <>
-    <header className="mb-2 flex min-h-11 items-center gap-2 sm:mb-3">
-      <div className="w-[112px] shrink-0 sm:w-[170px]">
+    <header
+      data-tutorial-portal="jefe"
+      className="mb-2 flex min-h-11 items-center gap-2 sm:mb-3"
+    >
+      <div data-tutorial="jefe-jornada" className="w-[112px] shrink-0 sm:w-[170px]">
         <WorkShiftToggle initialStatus={workShift} compacto />
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <details className="group relative">
+        <details data-tutorial="jefe-secciones" className="group relative">
           <summary className="flex h-11 w-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl border border-zinc-800 text-[10px] font-semibold uppercase tracking-[0.1em] text-zinc-400 hover:border-[#C5A55A] hover:text-[#C5A55A] sm:w-auto sm:px-3">
             <Rows3 size={15} />
             <span className="hidden sm:inline">Secciones</span>

@@ -42,6 +42,7 @@ function montar(trip: Viajes | null, afectadas = 1) {
   const update = jest.fn(() => Promise.resolve({ affected: 1 }));
   const viajesFind = jest.fn<Promise<Viajes[]>, []>(() => Promise.resolve([]));
   const clearWaitTimeout = jest.fn();
+  const viajesCount = jest.fn(() => Promise.resolve(0));
   const serviciosUpdate = jest.fn(() => Promise.resolve({ affected: 1 }));
   const syncDriverSettlement = jest.fn(() => Promise.resolve());
   const choferesUpdate = jest.fn(() => Promise.resolve({ affected: 1 }));
@@ -49,7 +50,11 @@ function montar(trip: Viajes | null, afectadas = 1) {
   // simula que otro chofer llego antes.
   const ejecutar = jest.fn(() => Promise.resolve({ affected: afectadas }));
   const managerUpdate = jest.fn(() => Promise.resolve({ affected: 1 }));
+  const pasajerasQuery = jest.fn(() =>
+    Promise.resolve([] as Array<{ usuario_id: string }>),
+  );
   const dataSource = {
+    query: pasajerasQuery,
     transaction: (cb: (m: unknown) => unknown) =>
       Promise.resolve(
         cb({
@@ -82,6 +87,7 @@ function montar(trip: Viajes | null, afectadas = 1) {
     viajes: {
       findOne: jest.fn(() => Promise.resolve(trip)),
       find: viajesFind,
+      count: viajesCount,
       update,
     },
     choferes: {
@@ -128,6 +134,8 @@ function montar(trip: Viajes | null, afectadas = 1) {
     realtime: dependencias.realtime as Record<string, jest.Mock>,
     update,
     viajesFind,
+    viajesCount,
+    pasajerasQuery,
     startWaitTimeout,
     clearWaitTimeout,
     notificar: (dependencias.notifications as { notificar: jest.Mock })
@@ -162,6 +170,50 @@ describe('DriverTripsService.marcarLlegada', () => {
     );
     // El margen de espera de la modelo arranca con la llegada, no antes.
     expect(startWaitTimeout).toHaveBeenCalledWith('servicio-1', 600_000);
+  });
+
+  describe('en un grupal', () => {
+    const grupal = () => {
+      const trip = viaje();
+      (trip.servicio as unknown as { serviceType: string }).serviceType =
+        'grupal';
+      return trip;
+    };
+
+    it('avisa a cada pasajera de su unidad, con una clave por viaje', async () => {
+      const { service, notificar, pasajerasQuery } = montar(grupal());
+      pasajerasQuery.mockResolvedValue([
+        { usuario_id: 'usuario-a' },
+        { usuario_id: 'usuario-b' },
+      ]);
+
+      await service.marcarLlegada('viaje-1', CHOFER);
+
+      const avisos = notificar.mock.calls.filter(
+        ([, aviso]) =>
+          (aviso as { titulo: string }).titulo === 'Tu chofer ya llegó',
+      ) as Array<[string, { dedupeKey: string }]>;
+      expect(avisos.map(([usuario]) => usuario).sort()).toEqual([
+        'usuario-a',
+        'usuario-b',
+      ]);
+      expect(avisos.map(([, aviso]) => aviso.dedupeKey).sort()).toEqual([
+        'employee:trip_driver_arrived:viaje-1:usuario-a',
+        'employee:trip_driver_arrived:viaje-1:usuario-b',
+      ]);
+    });
+
+    it('un servicio individual conserva su aviso unico a la titular', async () => {
+      const { service, notificar, pasajerasQuery } = montar(viaje());
+      await service.marcarLlegada('viaje-1', CHOFER);
+      expect(pasajerasQuery).not.toHaveBeenCalled();
+      expect(notificar).toHaveBeenCalledWith(
+        'usuario-modelo',
+        expect.objectContaining({
+          dedupeKey: 'employee:trip_status_updated:servicio-1:driver_arrived',
+        }),
+      );
+    });
   });
 
   it('el aviso no lleva nombre ni placa: se lee en la pantalla de bloqueo', async () => {
@@ -358,6 +410,47 @@ describe('DriverTripsService.finalizarViaje', () => {
       'servicio-1',
       expect.objectContaining({ estadoLiquidacion: 'cerrada' }),
     );
+  });
+
+  describe('regreso de un grupal con varias unidades', () => {
+    function regresoGrupal() {
+      const trip = viaje({ estado: 'en_curso', tipo: 'regreso' });
+      Object.assign(trip.servicio as object, {
+        serviceType: 'grupal',
+        cobroFinalPendiente: false,
+      });
+      return trip;
+    }
+
+    it('con otra unidad de regreso abierta no cierra la liquidacion ni manda el recibo final', async () => {
+      const { service, serviciosUpdate, viajesCount } = montar(regresoGrupal());
+      viajesCount.mockResolvedValue(1);
+      const recibo = (
+        service as unknown as {
+          servicesService: { sendFinalReceiptAndAward: jest.Mock };
+        }
+      ).servicesService.sendFinalReceiptAndAward;
+
+      await service.finalizarViaje('viaje-1', CHOFER);
+
+      expect(serviciosUpdate).not.toHaveBeenCalledWith(
+        'servicio-1',
+        expect.objectContaining({ estadoLiquidacion: expect.anything() }),
+      );
+      expect(recibo).not.toHaveBeenCalled();
+    });
+
+    it('la ultima unidad de regreso si cierra la liquidacion', async () => {
+      const { service, serviciosUpdate, viajesCount } = montar(regresoGrupal());
+      viajesCount.mockResolvedValue(0);
+
+      await service.finalizarViaje('viaje-1', CHOFER);
+
+      expect(serviciosUpdate).toHaveBeenCalledWith(
+        'servicio-1',
+        expect.objectContaining({ estadoLiquidacion: 'cerrada' }),
+      );
+    });
   });
 
   it('en el regreso deja el transporte pendiente si falta el cobro final', async () => {

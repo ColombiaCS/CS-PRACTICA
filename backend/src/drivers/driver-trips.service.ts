@@ -410,6 +410,7 @@ export class DriverTripsService {
     await this.reconciliarDisponibilidad(choferId);
 
     const escrituras: Promise<unknown>[] = [];
+    let regresosPendientes = 0;
 
     if (trip.servicio) {
       const cambios: Partial<Servicios> = {};
@@ -429,13 +430,29 @@ export class DriverTripsService {
         trip.servicio.horaLlegadaCasa = horaLlegada;
         cambios.horaLlegadaCasa = horaLlegada;
         /*
+         * Un grupal tiene un regreso por unidad: mientras quede otro abierto el
+         * servicio no esta completado y la liquidacion sigue esperando.
+         */
+        regresosPendientes =
+          trip.servicio.serviceType === 'grupal'
+            ? await this.viajes.count({
+                where: {
+                  servicioId: trip.servicio.id,
+                  tipo: 'regreso',
+                  estado: Not(In(['finalizado', 'cancelado', 'rechazado'])),
+                },
+              })
+            : 0;
+        /*
          * Si todavia falta el cobro final por transferencia (duracion
          * abierta), no se puede dar por cerrada la liquidacion: el mismo
          * criterio que ya usa el camino de Uber en updateUberStatus.
          */
-        cambios.estadoLiquidacion = trip.servicio.cobroFinalPendiente
-          ? 'transporte_pendiente'
-          : 'cerrada';
+        if (regresosPendientes === 0) {
+          cambios.estadoLiquidacion = trip.servicio.cobroFinalPendiente
+            ? 'transporte_pendiente'
+            : 'cerrada';
+        }
       }
 
       // En la ida no hay nada que escribir en el servicio: TypeORM rechaza un
@@ -471,7 +488,7 @@ export class DriverTripsService {
       );
     }
 
-    if (trip.tipo === 'regreso' && trip.servicio) {
+    if (trip.tipo === 'regreso' && trip.servicio && regresosPendientes === 0) {
       await this.cerrarServicioDeRegreso(trip);
     }
 
@@ -484,6 +501,18 @@ export class DriverTripsService {
     this.avisarAvanceDelViaje(trip, chofer, 'trip_finished');
 
     return trip;
+  }
+
+  /** Usuarios de las modelos que van en la unidad. */
+  private async usuariosDeLasPasajeras(tripId: string): Promise<string[]> {
+    const filas: Array<{ usuario_id: string }> = await this.dataSource.query(
+      `SELECT e.usuario_id
+         FROM trip_passengers tp
+         JOIN empleadas e ON e.id = tp.employee_id
+        WHERE tp.trip_id = $1`,
+      [tripId],
+    );
+    return filas.map((fila) => fila.usuario_id);
   }
 
   /**
@@ -658,15 +687,30 @@ export class DriverTripsService {
     const servicio = trip.servicio;
     if (!servicio) return;
 
-    await this.avisar(servicio.empleada?.usuarioId, {
-      titulo: 'Tu chofer ya llegó',
-      cuerpo: 'Está en el punto de recogida. Toca para ver sus datos.',
-      url: '/empleada/portal',
-      tag: `viaje-${trip.id}`,
-      requireInteraction: true,
-      relatedEntityId: servicio.id,
-      dedupeKey: `employee:trip_status_updated:${servicio.id}:driver_arrived`,
-    });
+    // En un grupal la unidad lleva a varias: cada una recibe el aviso de SU
+    // unidad (clave por viaje), no solo la responsable (clave por servicio).
+    const pasajeras =
+      servicio.serviceType === 'grupal'
+        ? await this.usuariosDeLasPasajeras(trip.id)
+        : [];
+    const destinatarias = new Set<string>(pasajeras);
+    if (servicio.empleada?.usuarioId && servicio.serviceType !== 'grupal') {
+      destinatarias.add(servicio.empleada.usuarioId);
+    }
+    for (const usuarioId of destinatarias) {
+      await this.avisar(usuarioId, {
+        titulo: 'Tu chofer ya llegó',
+        cuerpo: 'Está en el punto de recogida. Toca para ver sus datos.',
+        url: '/empleada/portal',
+        tag: `viaje-${trip.id}`,
+        requireInteraction: true,
+        relatedEntityId: servicio.id,
+        dedupeKey:
+          servicio.serviceType === 'grupal'
+            ? `employee:trip_driver_arrived:${trip.id}:${usuarioId}`
+            : `employee:trip_status_updated:${servicio.id}:driver_arrived`,
+      });
+    }
     this.servicesService.startWaitTimeout(servicio.id, ESPERA_MS);
   }
 }

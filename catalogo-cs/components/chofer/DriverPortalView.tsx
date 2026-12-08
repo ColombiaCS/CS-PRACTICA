@@ -52,6 +52,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { ZONA_LABEL } from "@/components/chofer/zonas";
+import PanelDeAyuda from "@/components/ayuda/PanelDeAyuda";
 
 export default function DriverPortalView({
   initialData,
@@ -94,7 +95,10 @@ export default function DriverPortalView({
         : "Sin cerrar";
 
   return (
-    <div className="min-h-dvh bg-[#0B0D13] text-gray-100 flex flex-col font-sans selection:bg-[#C5A55A]/30">
+    <div
+      data-tutorial-portal="chofer"
+      className="min-h-dvh bg-[#0B0D13] text-gray-100 flex flex-col font-sans selection:bg-[#C5A55A]/30"
+    >
       {/* HEADER / HERO BAR */}
       {/* Igual que en el portal de la empleada: la barra de estado del
           telefono se pinta encima de la pagina y hay que dejarle su hueco. */}
@@ -155,6 +159,7 @@ export default function DriverPortalView({
         <div className="max-w-4xl mx-auto mt-2 flex items-center justify-end gap-2">
             <Link
               href="/chofer/ajustes"
+              data-tutorial="chofer-ajustes"
               aria-label="Ajustes: avisos y seguridad"
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A]"
             >
@@ -168,6 +173,9 @@ export default function DriverPortalView({
               <BookOpen size={14} />
               Reglamento
             </Link>
+            <PanelDeAyuda
+              className="inline-flex items-center rounded-lg border border-white/10 px-3 py-2 text-gray-400 transition-colors hover:border-[#C5A55A] hover:text-[#C5A55A]"
+            />
             <CerrarSesion />
         </div>
 
@@ -207,10 +215,12 @@ export default function DriverPortalView({
             render: lo que autoriza el jefe no llegaba nunca. */}
         <ActualizarEnVivo canal="chofer" />
         {/* Por encima de todo: es lo unico de esta pantalla que caduca. */}
-        {data.pendingOffers.map((oferta) => (
-          <OfertaDeViaje key={oferta.id} oferta={oferta} />
-        ))}
-        <ViajeAhora viaje={data.activeTrip} zonaLabel={ZONA_LABEL} />
+        <div data-tutorial="chofer-viaje" className="space-y-6 empty:hidden">
+          {data.pendingOffers.map((oferta) => (
+            <OfertaDeViaje key={oferta.id} oferta={oferta} />
+          ))}
+          <ViajeAhora viaje={data.activeTrip} zonaLabel={ZONA_LABEL} />
+        </div>
         {/*
           Los viajes que cerro y todavia no ha calificado.
           Va aqui arriba, no en su reputacion: es algo que hacer, no algo que
@@ -231,13 +241,18 @@ export default function DriverPortalView({
           </Link>
         )}
         {/* Mientras esta pantalla siga abierta, el panel la ve en el mapa. */}
-        <CompartirUbicacion registrar={registrarMiUbicacion} />
+        <div data-tutorial="chofer-ubicacion" className="empty:hidden">
+          <CompartirUbicacion registrar={registrarMiUbicacion} />
+        </div>
         {/* ================= TAB 1: RESUMEN ================= */}
         {activeTab === "resumen" && (
           <div className="space-y-6 animate-fadeIn">
             {/* Cerrar la jornada queda marcado en el panel de admin. */}
             {workShift && (
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+              <div
+                data-tutorial="chofer-jornada"
+                className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+              >
                 <WorkShiftToggle initialStatus={workShift} />
               </div>
             )}

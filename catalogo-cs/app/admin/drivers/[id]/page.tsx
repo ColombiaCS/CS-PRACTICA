@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import BandaDeBaja from "@/components/admin/banda-de-baja";
+
 import LiveMapDynamic from "@/components/dashboard/LiveMapDynamic";
 import DineroChofer from "@/components/erp/dinero-chofer";
 import { Panel, StatusBadge } from "@/components/erp/primitives";
@@ -197,6 +199,14 @@ export default async function DriverDetailPage({ params, searchParams }: Props) 
 
   return (
     <div className="flex flex-col gap-6">
+      <BandaDeBaja
+        tipo="chofer"
+        id={driver.id}
+        nombre={driver.nombre}
+        dadoDeBajaAt={driver.usuario?.dadoDeBajaAt}
+        dadoDeBajaMotivo={driver.usuario?.dadoDeBajaMotivo}
+        esAdmin={esAdmin}
+      />
       <section className="flex flex-col gap-5 rounded-2xl border border-zinc-800 bg-black/40 p-5 sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-col gap-2">

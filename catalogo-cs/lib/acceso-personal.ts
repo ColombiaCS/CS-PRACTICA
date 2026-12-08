@@ -1,3 +1,4 @@
+import { exigeAccesoDeCliente, RUTA_CUENTA, tieneAccesoDeCliente, type EstadoDeAcceso } from "@/lib/acceso-cliente";
 import { destinoSeguroDelCliente } from "@/lib/destino-cliente";
 import { PATRON_CONTRASENA } from "@/lib/perfil-cliente";
 import { inicioParaRol } from "@/lib/roles";
@@ -40,7 +41,13 @@ export function esPersonal(rol: string | null | undefined): boolean {
  * nunca es motivo para mandar a ningun sitio.
  */
 export type SesionDeAcceso =
-  | { estado: "ok"; rol: string; debeCambiarPassword: boolean }
+  | {
+      estado: "ok";
+      rol: string;
+      debeCambiarPassword: boolean;
+      /** Solo clientes; ausente si el backend no lo manda o no es cliente. */
+      accesoCliente?: EstadoDeAcceso | null;
+    }
   | { estado: "sin-sesion" }
   | { estado: "incomunicado" };
 
@@ -136,6 +143,22 @@ export function redireccionPorCambioForzado(
   if (obligado) return enLaPantalla ? null : RUTA_CAMBIO_FORZADO;
   if (!enLaPantalla) return null;
   return esRolConocido(sesion.rol) ? inicioParaRol(sesion.rol) : RUTA_LOGIN;
+}
+
+/**
+ * Redireccion de un cliente sin acceso concedido que pide el feed o los chats:
+ * a su cuenta, donde ve el estado de su solicitud. `null` si no aplica.
+ *
+ * Solo comodidad: el backend ya responde 403 a esas rutas, y esta decision no
+ * protege nada por si sola. No hay bucle: `/cuenta` no exige acceso.
+ */
+export function redireccionPorAccesoDeCliente(
+  ruta: string,
+  sesion: SesionDeAcceso,
+): string | null {
+  if (sesion.estado !== "ok" || sesion.rol !== "cliente") return null;
+  if (!exigeAccesoDeCliente(ruta)) return null;
+  return tieneAccesoDeCliente(sesion.accesoCliente) ? null : RUTA_CUENTA;
 }
 
 /**

@@ -915,6 +915,57 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     return servicioGuardado;
   }
 
+  /**
+   * Lo que el jefe o el admin tienen que aceptar o rechazar, en una sola
+   * consulta y sin las colecciones pesadas de `getPending` (pagos, viajes,
+   * participantes): la tarjeta solo necesita lo esencial para decidir.
+   *
+   * Entra todo servicio `pendiente`, individual o grupal; el grupal no se
+   * acepta desde aqui (lo inicia su organizador) y la pantalla lo manda al
+   * expediente. El que mas lleva esperando va primero.
+   */
+  async getPorAceptar(actor: Usuarios): Promise<Servicios[]> {
+    const query = this.serviciosRepository
+      .createQueryBuilder('servicio')
+      .leftJoin('servicio.cliente', 'cliente')
+      .leftJoin('servicio.empleada', 'empleada')
+      .select([
+        'servicio.id',
+        'servicio.serviceType',
+        'servicio.createdAt',
+        'servicio.clienteNombreLibre',
+        'servicio.duracionPactadaHoras',
+        'servicio.duracionIndefinida',
+        'servicio.tipoAgenda',
+        'servicio.fechaProgramada',
+        'servicio.totalFinal',
+        'servicio.metodoPago',
+        'servicio.locationNameSnapshot',
+        'servicio.locationAddressSnapshot',
+        'servicio.habitacion',
+        'servicio.cobradoComoLugarNombre',
+        'servicio.cobradoComoDistanciaM',
+        'servicio.cercaDeVetadoNombre',
+        'servicio.cercaDeVetadoDistanciaM',
+        'servicio.cercaDeVetadoAprobadoAt',
+        'cliente.id',
+        'cliente.nombre',
+        'empleada.id',
+        'empleada.nombreArtistico',
+      ])
+      .where('servicio.estado = :estado', { estado: 'pendiente' })
+      .andWhere('servicio.deletedAt IS NULL')
+      .orderBy('servicio.createdAt', 'ASC')
+      .take(50);
+    if (actor.rol === 'jefe') {
+      query.andWhere(
+        '(servicio.jefeId = :actorId OR empleada.jefeId = :actorId OR empleada.jefeSecundarioId = :actorId)',
+        { actorId: actor.id },
+      );
+    }
+    return query.getMany();
+  }
+
   async getPending(actor?: Usuarios): Promise<Servicios[]> {
     return await this.serviciosRepository.find({
       where:
@@ -1329,6 +1380,11 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
             'Este pago ya se aplicó al servicio grupal; un administrador debe anular el pago desde el detalle del servicio grupal y luego marcar el comprobante',
           );
         }
+        if (receipt.estado === 'DUPLICADO_POR_REVISAR') {
+          throw new ConflictException(
+            'Este comprobante es un posible duplicado; resuélvelo desde la alerta de duplicados',
+          );
+        }
         if (receipt.estado === dto.estado) return receipt;
 
         const service = receipt.servicioId
@@ -1445,8 +1501,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
                 v.created_at AS "creadoAt", v.updated_at AS "actualizadoAt"
            FROM payment_receipt_validations v
           WHERE ${filtro}
-            AND v.estado IN ('DUPLICADO','REBOTADO','RECHAZADO',
-                             'PENDIENTE_REVISION','CUENTA_NO_AUTORIZADA')
+            AND v.estado IN ('DUPLICADO','DUPLICADO_POR_REVISAR','REBOTADO',
+                             'RECHAZADO','PENDIENTE_REVISION',
+                             'CUENTA_NO_AUTORIZADA')
           ORDER BY v.updated_at DESC
           LIMIT 100`,
         parametros,
@@ -2095,7 +2152,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    * despues de dejar los viajes en `cancelado`, para que esta consulta los vea
    * cerrados.
    */
-  private async liberarChoferesDe(viajes: Viajes[]): Promise<void> {
+  async liberarChoferesDe(viajes: Viajes[]): Promise<void> {
     const ids = [
       ...new Set(
         viajes
@@ -2420,6 +2477,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       'employee',
       servicio.empleadaId,
     );
+    // Reservada en un grupo vivo: autorizarle un individual dejaba el grupo sin
+    // poder iniciar (`start` respondia 409 "ya esta reservada").
+    if (await this.reservadaEnGrupo(servicio.empleadaId)) {
+      throw new ConflictException(
+        'La modelo está reservada en un servicio grupal',
+      );
+    }
     if (servicio.clienteId) {
       await this.disciplineService.assertOperationallyAllowed(
         'client',
@@ -2823,6 +2887,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       'employee',
       servicio.empleadaId,
     );
+    // Reservada en un grupo vivo: autorizarle un individual dejaba el grupo sin
+    // poder iniciar (`start` respondia 409 "ya esta reservada").
+    if (await this.reservadaEnGrupo(servicio.empleadaId)) {
+      throw new ConflictException(
+        'La modelo está reservada en un servicio grupal',
+      );
+    }
     if (servicio.clienteId) {
       await this.disciplineService.assertOperationallyAllowed(
         'client',
@@ -3201,6 +3272,17 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     const viajes = servicio.viajes ?? [];
     const regreso = viajes.find((viaje) => viaje.tipo === 'regreso');
     if (!regreso || regreso.estado !== 'finalizado') return;
+    // Un grupal tiene un regreso por unidad: la liquidacion espera a todos, no
+    // solo al primero que termine.
+    if (
+      servicio.serviceType === 'grupal' &&
+      viajes.some(
+        (viaje) =>
+          viaje.tipo === 'regreso' &&
+          !['finalizado', 'cancelado', 'rechazado'].includes(viaje.estado),
+      )
+    )
+      return;
 
     const uberPendiente = viajes.some(
       (viaje) =>
@@ -3537,6 +3619,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       // Ya no hay oferta que venza: el viaje queda aceptado. Sin limpiarlo, el
       // barrido de ofertas vencidas lo seguia viendo como pendiente.
       ofertaExpiraEn: null,
+      ...this.marcaDeBusquedaLibre(),
       corregidoPorUserId: actor.id,
       corregidoAt: new Date(),
       motivoCorreccion: motivo.trim().slice(0, 2000),
@@ -4498,6 +4581,10 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    // El jefe o el admin pararon la busqueda: ni el temporizador, ni el barrido
+    // ni un rechazo tardio pueden volver a ofrecer el viaje.
+    if (viaje.repartoDetenidoAt) return;
+
     let searchLat: number;
     let searchLng: number;
 
@@ -4729,7 +4816,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       // Con el lock tomado: el viaje pudo moverse mientras esperabamos turno.
       const vigentes: unknown[] = await manager.query(
         `SELECT 1 FROM viajes
-          WHERE id = $1 AND estado = 'notificado' AND chofer_id IS NULL`,
+          WHERE id = $1 AND estado = 'notificado' AND chofer_id IS NULL
+            AND reparto_detenido_at IS NULL`,
         [viajeId],
       );
       if (vigentes.length === 0) return { resultado: 'viaje_no_disponible' };
@@ -5080,6 +5168,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       where: {
         estado: 'notificado',
         choferId: IsNull(),
+        repartoDetenidoAt: IsNull(),
         repartoReintentos: LessThan(REPARTO_MAX_INTENTOS),
         repartoUltimoIntentoAt: LessThanOrEqual(
           new Date(Date.now() - REPARTO_INTERVALO_REINTENTO_MS),
@@ -5116,10 +5205,21 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     });
     if (!viaje) throw new NotFoundException('Viaje no encontrado');
     this.assertActorCanManageService(viaje.servicio, actor);
-    if (!repartoAgotado(viaje)) {
+    // Reanudar una busqueda detenida a mano y reintentar una agotada son la
+    // misma accion para el jefe: "volver a buscar".
+    const detenido = Boolean(viaje.repartoDetenidoAt);
+    if (!detenido && !repartoAgotado(viaje)) {
       throw new ConflictException(
         'El viaje no está detenido: ya tiene chofer o se sigue buscando uno',
       );
+    }
+    if (
+      detenido &&
+      (viaje.estado !== 'notificado' ||
+        viaje.choferId ||
+        viaje.proveedorTransporte !== 'interno')
+    ) {
+      throw new ConflictException('Este viaje ya no está buscando chofer');
     }
     /*
      * Tambien se vacia la lista de notificados: con ella llena, "volver a
@@ -5132,14 +5232,133 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       repartoReintentos: 0,
       repartoUltimoIntentoAt: null,
       choferesNotificados: [],
+      ...(detenido ? this.marcaDeBusquedaLibre() : {}),
     });
+    if (detenido) {
+      await this.serviceOperations.recordEvent(
+        viaje.servicioId,
+        'TRIP_SEARCH_RESUMED',
+        { userId: actor.id, type: actor.rol === 'admin' ? 'admin' : 'jefe' },
+        { tripId },
+      );
+    }
     await this.dispatchViaje(tripId);
+    if (detenido) this.avisarCambioDeBusqueda(viaje, 'trip_search_resumed');
     const actualizado = await this.viajesRepository.findOne({
       where: { id: tripId },
       relations: { chofer: true },
     });
     if (!actualizado) throw new NotFoundException('Viaje no encontrado');
     return actualizado;
+  }
+
+  /** Columnas de la marca de busqueda detenida, en blanco. */
+  private marcaDeBusquedaLibre() {
+    return {
+      repartoDetenidoAt: null,
+      repartoDetenidoPor: null,
+      repartoDetenidoPorNombre: null,
+      repartoDetenidoMotivo: null,
+    };
+  }
+
+  /** Refresca los paneles del jefe y del admin tras detener o reanudar. */
+  private avisarCambioDeBusqueda(
+    viaje: Viajes,
+    type: 'trip_search_stopped' | 'trip_search_resumed',
+  ): void {
+    this.realtimeEventsService.emitToBoss(viaje.servicio?.jefeId, {
+      type,
+      data: { serviceId: viaje.servicioId, tripId: viaje.id },
+    });
+  }
+
+  /**
+   * Detiene a mano la busqueda de chofer de un viaje: suelta la oferta viva (el
+   * chofer ve desaparecer su tarjeta), apaga el temporizador y deja la marca que
+   * el reparto y los barridos respetan. NO cancela el servicio ni el viaje: sigue
+   * `notificado` y sin chofer, y el jefe lo reanuda, lo pasa a Uber o lo asigna.
+   *
+   * Solo vale mientras nadie haya aceptado. Con el viaje aceptado o posterior
+   * ya hay un chofer en camino y lo que corresponde es reasignar o cancelar, no
+   * "dejar de buscar".
+   *
+   * Toma el mismo lock que `reclamarOferta`: sin el, un reparto que ya eligio
+   * chofer podia escribir su oferta justo despues de la marca. El chofer no
+   * queda ocupado por una oferta (`disponible` solo baja al aceptar), asi que
+   * soltarla ya lo deja libre para el siguiente viaje.
+   */
+  async detenerBusquedaDeChofer(
+    tripId: string,
+    actor: Usuarios,
+    motivo?: string,
+  ): Promise<Viajes> {
+    const viaje = await this.viajesRepository.findOne({
+      where: { id: tripId },
+      relations: { servicio: { empleada: true } },
+    });
+    if (!viaje) throw new NotFoundException('Viaje no encontrado');
+    this.assertActorCanManageService(viaje.servicio, actor);
+
+    const motivoLimpio = motivo?.trim().slice(0, 200) || null;
+    const nombre = (actor.nombre ?? '').trim().slice(0, 120) || actor.rol;
+
+    const choferConOferta = await this.viajesRepository.manager.transaction(
+      async (manager) => {
+        await manager.query('SELECT pg_advisory_xact_lock($1)', [
+          ADVISORY_LOCKS.tripOfferClaim,
+        ]);
+        const actual = await manager.findOne(Viajes, {
+          where: { id: tripId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!actual) throw new NotFoundException('Viaje no encontrado');
+        if (actual.proveedorTransporte !== 'interno') {
+          throw new ConflictException('Este viaje no usa chofer interno');
+        }
+        if (actual.estado !== 'notificado') {
+          throw new ConflictException(
+            'Un chofer ya aceptó este viaje: no se puede detener la búsqueda. Reasigna o cancela el viaje.',
+          );
+        }
+        if (actual.repartoDetenidoAt) {
+          throw new ConflictException('La búsqueda ya está detenida');
+        }
+        await manager.update(Viajes, tripId, {
+          choferId: null,
+          ofertaExpiraEn: null,
+          repartoDetenidoAt: new Date(),
+          repartoDetenidoPor: actor.id,
+          repartoDetenidoPorNombre: nombre,
+          repartoDetenidoMotivo: motivoLimpio,
+        });
+        await this.serviceOperations.recordEvent(
+          actual.servicioId,
+          'TRIP_SEARCH_STOPPED',
+          { userId: actor.id, type: actor.rol === 'admin' ? 'admin' : 'jefe' },
+          { tripId, motivo: motivoLimpio, choferConOferta: actual.choferId },
+          manager,
+        );
+        return actual.choferId;
+      },
+    );
+
+    this.clearDispatchTimeout(tripId);
+    if (choferConOferta) {
+      // Para que la tarjeta se vaya de su portal sin recargar.
+      this.realtimeEventsService.emitToDriver(choferConOferta, {
+        type: 'trip_offer_released',
+        data: { tripId },
+      });
+    }
+    this.avisarCambioDeBusqueda(viaje, 'trip_search_stopped');
+
+    return (
+      (await this.viajesRepository.findOne({
+        where: { id: tripId },
+        relations: { chofer: true },
+      })) ?? viaje
+    );
   }
 
   /**
@@ -5617,6 +5836,18 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    /*
+     * La espera de la version individual no se traduce a un grupo: cualquier
+     * unidad que llega la arranca y cualquier recogida la limpia para todo el
+     * servicio, y cancelarlo dejaba a las demas participantes ocupadas, las otras
+     * unidades vivas y el dinero sin tocar. Aqui solo se avisa al jefe, que
+     * decide a quien retirar.
+     */
+    if (servicio.serviceType === 'grupal') {
+      await this.avisarUnidadEsperandoEnGrupo(servicio);
+      return;
+    }
+
     const viajeIda = servicio.viajes.find((v) => v.tipo === 'ida');
     if (
       !viajeIda ||
@@ -5631,6 +5862,28 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     );
 
     await this.cancelarServicioPorDemora(servicioId);
+  }
+
+  /**
+   * Una unidad espera hace rato a una participante del grupo. El aviso lleva
+   * clave por minuto para que una repeticion del barrido no lo duplique, y va en
+   * su propio try/catch: no hay nada que deshacer si falla.
+   */
+  private async avisarUnidadEsperandoEnGrupo(servicio: Servicios) {
+    this.realtimeEventsService.emitToBoss(servicio.jefeId, {
+      type: 'group_unit_waiting',
+      data: { serviceId: servicio.id },
+    });
+    await this.avisar(servicio.jefeId, {
+      titulo: 'Una unidad espera a una participante',
+      cuerpo:
+        'Vence la espera de un grupo en curso. Decide si retiras a la participante.',
+      url: '/jefe?tab=grupos',
+      tag: `grupo-espera-${servicio.id}`,
+      requireInteraction: true,
+      relatedEntityId: servicio.id,
+      dedupeKey: `group_unit_waiting:${servicio.id}:${Math.floor(Date.now() / 60_000)}`,
+    });
   }
 
   async cancelarServicioPorDemora(servicioId: string): Promise<void> {
@@ -5648,6 +5901,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       !['pendiente', 'agendado', 'en_curso'].includes(servicio.estado)
     )
       return;
+    // Un grupo no se cancela por demora (ver `handleWaitTimeoutExpired`).
+    if (servicio.serviceType === 'grupal') return;
 
     servicio.estado = 'cancelado';
     // La cancelacion por demora no tiene autor humano: queda como del sistema.
@@ -6646,6 +6901,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         // agotado, volver a "chofer" dejaria el viaje fuera del barrido.
         trip.repartoReintentos = 0;
         trip.repartoUltimoIntentoAt = null;
+        // Cambiar de proveedor tambien levanta una detencion manual: es la
+        // salida que el jefe eligio en lugar de seguir buscando.
+        Object.assign(trip, this.marcaDeBusquedaLibre());
         trip.uberScreenshotUrl = null;
         trip.uberScreenshotUploadedAt = null;
         trip.horaNotificacion = new Date();
@@ -7467,9 +7725,22 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         'Solo el jefe asignado puede actualizar el Uber',
       );
     }
+    /*
+     * En un grupal el viaje lo marca quien va en el: la responsable (titular
+     * del servicio) o cualquiera de sus pasajeras. Antes solo la titular, y las
+     * demas no podian avisar que ya iban en su coche.
+     */
+    const esPasajera =
+      !bossAction &&
+      !forceByBoss &&
+      actor.rol === 'empleada' &&
+      trip.servicio.serviceType === 'grupal' &&
+      trip.servicio.empleada?.usuarioId !== actor.id &&
+      (await this.esPasajeraDelViaje(trip.id, actor.id));
     if (
       !bossAction &&
       !forceByBoss &&
+      !esPasajera &&
       (actor.rol !== 'empleada' ||
         trip.servicio.empleada?.usuarioId !== actor.id)
     ) {
@@ -7497,7 +7768,12 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
      * comprobaba al final, en `advanceOperationForTrip`: si no cuadraba, el 409
      * llegaba con el viaje ya en `en_curso` o `finalizado`.
      */
-    if (action === 'employee_en_route' || action === 'employee_arrived') {
+    // El estado operativo del servicio es de la responsable: el trayecto de una
+    // pasajera solo mueve su propio viaje.
+    if (
+      !esPasajera &&
+      (action === 'employee_en_route' || action === 'employee_arrived')
+    ) {
       resolverAvanceDeEmpleada({
         estado: this.serviceOperations.currentState(trip.servicio),
         tieneEstadoOperativo: Boolean(trip.servicio.operationalState),
@@ -7571,7 +7847,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           horaFinViaje: now,
         });
       }
-      if (trip.tipo === 'regreso') {
+      if (trip.tipo === 'regreso' && !(await this.quedaOtroRegreso(trip))) {
         // Un segundo toque sobre "llegué" es idempotente. TypeORM no admite
         // `update(id, {})`: si la llegada ya estaba registrada, no hay ninguna
         // escritura que hacer y se continúa con las comprobaciones de cierre.
@@ -7594,7 +7870,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    await this.advanceOperationForTrip(trip, action, actorId);
+    if (!esPasajera) await this.advanceOperationForTrip(trip, action, actorId);
 
     /*
      * Lo que marca el jefe sobre el Uber se le cuenta a la modelo. El evento en
@@ -7673,6 +7949,57 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         // no va: ese se lee en la pantalla de bloqueo, a la vista de quien
         // pase, y ahi los nombres no salen nunca.
         employeeName: trip.servicio.empleada?.nombreArtistico ?? null,
+      },
+    });
+  }
+
+  /** Esta apartada en un grupo que sigue vivo (y su reserva no vencio). */
+  private async reservadaEnGrupo(empleadaId: string): Promise<boolean> {
+    const filas: unknown[] = await this.serviciosRepository.manager.query(
+      `SELECT 1
+         FROM service_participants p
+         JOIN servicios s ON s.id = p.service_id
+        WHERE p.employee_id = $1
+          AND p.status IN ('reservada', 'pendiente_pago', 'activa')
+          AND (p.hold_expires_at IS NULL OR p.hold_expires_at > now())
+          AND s.service_type = 'grupal'
+          AND s.estado IN ('pendiente', 'en_curso')
+          AND s.deleted_at IS NULL
+        LIMIT 1`,
+      [empleadaId],
+    );
+    return filas.length > 0;
+  }
+
+  /** Va en este viaje como pasajera (grupales: una unidad lleva a varias). */
+  private async esPasajeraDelViaje(
+    tripId: string,
+    usuarioId: string,
+  ): Promise<boolean> {
+    const filas: unknown[] = await this.viajesRepository.manager.query(
+      `SELECT 1
+         FROM trip_passengers tp
+         JOIN empleadas e ON e.id = tp.employee_id
+        WHERE tp.trip_id = $1 AND e.usuario_id = $2
+        LIMIT 1`,
+      [tripId, usuarioId],
+    );
+    return filas.length > 0;
+  }
+
+  /**
+   * Un grupal tiene un regreso por unidad: la llegada a casa del servicio se
+   * anota cuando termina el ultimo, no el primero. En un individual nunca hay
+   * otro.
+   */
+  private async quedaOtroRegreso(trip: Viajes): Promise<boolean> {
+    if (trip.servicio?.serviceType !== 'grupal') return false;
+    return this.viajesRepository.exists({
+      where: {
+        servicioId: trip.servicioId,
+        tipo: 'regreso',
+        id: Not(trip.id),
+        estado: Not(In(['finalizado', 'cancelado', 'rechazado'])),
       },
     });
   }

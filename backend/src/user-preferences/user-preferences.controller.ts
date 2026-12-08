@@ -11,6 +11,7 @@ import {
 import { UserPreferencesService } from './user-preferences.service';
 import { UpdatePreferenceDto } from './dto/update-preference.dto';
 import { GetUser } from '../auth/decorators/get-user.decorator';
+import { SinExigirAccesoDeCliente } from '../auth/decorators/sin-exigir-acceso-de-cliente.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Usuarios } from '../users/entities/user.entity';
 import { ApiControllerDocs } from '../common/swagger/api-docs.decorators';
@@ -26,6 +27,8 @@ import { ApiControllerDocs } from '../common/swagger/api-docs.decorators';
 @Controller('user-preferences')
 @ApiControllerDocs('user-preferences', true)
 @UseGuards(JwtAuthGuard)
+// Avisos y ajustes de pantalla de quien trae la sesion: no dan acceso a nada.
+@SinExigirAccesoDeCliente()
 export class UserPreferencesController {
   constructor(private readonly service: UserPreferencesService) {}
 

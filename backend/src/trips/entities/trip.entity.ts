@@ -82,6 +82,42 @@ export class Viajes {
   })
   repartoUltimoIntentoAt: Date | null;
 
+  /**
+   * El jefe o el admin detuvieron la busqueda de chofer. Mientras no sea nulo,
+   * ni el reparto ni los barridos tocan el viaje: sigue `notificado` y sin
+   * chofer a la espera de que alguien lo reanude, lo pase a Uber o lo asigne.
+   */
+  @Column('timestamp with time zone', {
+    name: 'reparto_detenido_at',
+    nullable: true,
+  })
+  @ApiPropertyOptional({
+    description: 'Cuando se detuvo la busqueda de chofer',
+    type: String,
+    format: 'date-time',
+  })
+  repartoDetenidoAt: Date | null;
+
+  @Column('uuid', { name: 'reparto_detenido_por', nullable: true })
+  repartoDetenidoPor: string | null;
+
+  /** Copia del nombre de quien detuvo la busqueda, para mostrarlo sin joins. */
+  @Column('varchar', {
+    name: 'reparto_detenido_por_nombre',
+    length: 120,
+    nullable: true,
+  })
+  @ApiPropertyOptional({ description: 'Quien detuvo la busqueda de chofer' })
+  repartoDetenidoPorNombre: string | null;
+
+  @Column('varchar', {
+    name: 'reparto_detenido_motivo',
+    length: 200,
+    nullable: true,
+  })
+  @ApiPropertyOptional({ description: 'Motivo opcional de la detencion' })
+  repartoDetenidoMotivo: string | null;
+
   @Column('enum', { name: 'tipo', enum: ['ida', 'regreso'] })
   @ApiProperty({
     description: 'Tipo',

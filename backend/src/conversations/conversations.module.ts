@@ -10,6 +10,7 @@ import { Servicios } from '../services/entities/service.entity';
 import { ServicesModule } from '../services/services.module';
 import { CustomerBookingSession } from '../booking/entities/customer-booking-session.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ReceiptDuplicatesModule } from '../receipt-duplicates/receipt-duplicates.module';
 import { UploadModule } from '../upload/upload.module';
 import { StaffConversationsController } from './staff-conversations.controller';
 import { StaffConversationsService } from './staff-conversations.service';
@@ -50,6 +51,8 @@ import { WebTurnHandler } from './web-turn-handler';
     // Aceptar el borrador crea el servicio con `ServicesService`. Sin ciclo:
     // `ServicesModule` importa el notificador, no este modulo.
     ServicesModule,
+    // Un comprobante con clave de rastreo repetida se retiene sin avisar al cliente.
+    ReceiptDuplicatesModule,
   ],
   controllers: [ConversationsController, StaffConversationsController],
   providers: [

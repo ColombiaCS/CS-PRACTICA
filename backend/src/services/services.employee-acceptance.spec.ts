@@ -24,6 +24,8 @@ describe('flujo de aceptación de la empleada', () => {
     const repository = {
       findOne: jest.fn().mockResolvedValue(serviceRow),
       find: jest.fn().mockResolvedValue([]),
+      // La comprobacion de reservas en grupos: ninguna modelo esta apartada.
+      manager: { query: jest.fn().mockResolvedValue([]) },
       createQueryBuilder: jest.fn(() => ({
         update: jest.fn().mockReturnThis(),
         set: jest.fn().mockReturnThis(),
@@ -177,6 +179,7 @@ describe('flujo de aceptación de la empleada', () => {
       const { service, repository } = setup(vetado());
       Object.assign(repository, {
         manager: {
+          query: jest.fn().mockResolvedValue([]),
           getRepository: () => ({
             findOne: jest.fn().mockResolvedValue({ id: 'boss-1', rol: 'jefe' }),
           }),

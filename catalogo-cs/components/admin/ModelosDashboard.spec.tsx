@@ -25,9 +25,12 @@ jest.mock("./ModelModal", () => ({
 }));
 jest.mock("@/lib/actions/modelos", () => ({
   getModelosAction: jest.fn(),
-  deleteModeloAction: jest.fn(),
   createModeloAction: jest.fn(),
   updateModeloAction: jest.fn(),
+}));
+jest.mock("@/lib/actions/baja-de-personas", () => ({
+  quitarPersonaAction: jest.fn(),
+  reactivarPersonaAction: jest.fn(),
 }));
 jest.mock("@/components/cuenta/RestablecerContrasena", () => () => null);
 jest.mock("./evaluations/evaluation-history-sheet", () => () => null);

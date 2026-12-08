@@ -9,14 +9,14 @@ import { toast } from "sonner";
 import { AlertTriangle, Ban, Camera } from "lucide-react";
 import {
   getModelosAction as getModelos,
-  deleteModeloAction as deleteModelo,
   createModeloAction as createModelo,
   updateModeloAction as updateModelo,
 } from "@/lib/actions/modelos";
 import RestablecerContrasena from "@/components/cuenta/RestablecerContrasena";
 import type { Modelo, ModeloPayload } from "@/types";
 import ModelModal from "./ModelModal";
-import ConfirmDialog from "../ui/ConfirmDialog";
+import QuitarOReactivarPersona from "./quitar-o-reactivar-persona";
+import EstadoDeBaja from "./estado-de-baja";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
 import ReliabilityRating from "../ui/ReliabilityRating";
@@ -45,7 +45,6 @@ export default function ModelosDashboard({
 
   const [editingModelo, setEditingModelo] = useState<Modelo | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<Modelo | null>(null);
   const [selectedEvaluationUser, setSelectedEvaluationUser] = useState<{ id: string; name: string } | null>(null);
 
   const fetchData = async () => {
@@ -84,16 +83,10 @@ export default function ModelosDashboard({
     }
   };
 
-  const confirmDeleteHandler = async (modelo: Modelo) => {
-    setConfirmDelete(null);
-    try {
-      const resultado = await deleteModelo(modelo._id);
-      if (!resultado.ok) throw new Error(resultado.error);
-      showNotification("Modelo eliminada.", "success");
-      await fetchData();
-    } catch (err: any) {
-      showNotification(`Error: ${err.message || "No se pudo eliminar."}`, "error");
-    }
+  /** El backend decide si borra o da de baja; se recarga lo que quedo. */
+  const handleResultadoDeBaja = async (mensaje: string) => {
+    showNotification(mensaje, "success");
+    await fetchData();
   };
 
   const filtered = modelos.filter((m) =>
@@ -101,10 +94,16 @@ export default function ModelosDashboard({
   );
 
   const activeModels = filtered.filter(
-    (m) => m.availabilityStatus !== "inactiva" && m.catalogoActivo !== false
+    (m) =>
+      m.availabilityStatus !== "inactiva" &&
+      m.catalogoActivo !== false &&
+      !m.dadoDeBajaAt
   );
   const inactiveModels = filtered.filter(
-    (m) => m.availabilityStatus === "inactiva" || m.catalogoActivo === false
+    (m) =>
+      m.availabilityStatus === "inactiva" ||
+      m.catalogoActivo === false ||
+      Boolean(m.dadoDeBajaAt)
   );
 
   const renderModelCard = (modelo: Modelo, index: number) => (
@@ -128,7 +127,13 @@ export default function ModelosDashboard({
             </span>
           </div>
         )}
-        {modelo.sancionada ? (
+        {modelo.dadoDeBajaAt ? (
+          <EstadoDeBaja
+            dadoDeBajaAt={modelo.dadoDeBajaAt}
+            motivo={modelo.dadoDeBajaMotivo}
+            className="absolute top-2 left-2 rounded-lg px-3 py-1.5 text-xs shadow-lg"
+          />
+        ) : modelo.sancionada ? (
           <div className="absolute top-2 left-2 bg-red-950/90 px-3 py-1.5 border border-red-500/80 rounded-lg shadow-lg flex items-center gap-1.5">
             <Ban size={13} className="text-red-300" />
             <span className="text-xs text-red-300 font-bold tracking-widest uppercase">
@@ -231,12 +236,15 @@ export default function ModelosDashboard({
           >
             Exámenes
           </button>
-          <button
-            onClick={() => setConfirmDelete(modelo)}
-            className={`${CONTROL_INTERNO} ml-auto text-xs font-bold tracking-wider text-zinc-500 uppercase whitespace-nowrap hover:text-red-400 transition-colors`}
-          >
-            Eliminar
-          </button>
+          <span className={`${CONTROL_INTERNO} ml-auto`}>
+            <QuitarOReactivarPersona
+              tipo="empleada"
+              id={modelo._id}
+              nombre={modelo.nombre}
+              dadoDeBajaAt={modelo.dadoDeBajaAt}
+              onResultado={(r) => void handleResultadoDeBaja(r.mensaje)}
+            />
+          </span>
         </div>
       </div>
     </div>
@@ -244,20 +252,6 @@ export default function ModelosDashboard({
 
   return (
     <div className="w-full">
-      {/* Dialogo de confirmacion */}
-      <AnimatePresence>
-        {confirmDelete && (
-          <ConfirmDialog
-            key="confirm-delete"
-            title={`Eliminar a "${confirmDelete.nombre}"`}
-            description="Esta acción es permanente. El perfil, sus datos y sus fotos asociadas en la nube serán removidos por completo de inmediato."
-            labelConfirm="Si, eliminar"
-            onConfirm={() => confirmDeleteHandler(confirmDelete)}
-            onCancel={() => setConfirmDelete(null)}
-          />
-        )}
-      </AnimatePresence>
-
       {/* Modal de Modelo */}
       <AnimatePresence>
         {showModal && (

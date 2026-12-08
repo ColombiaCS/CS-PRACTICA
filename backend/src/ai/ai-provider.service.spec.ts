@@ -158,3 +158,65 @@ describe('AiProviderService — llamadas bajo carga', () => {
     expect(maximo).toBe(2);
   });
 });
+
+describe('AiProviderService - opciones por llamada', () => {
+  const build = (values: Record<string, unknown> = {}) =>
+    new AiProviderService({
+      get: (key: string) => ({ XAI_API_KEY: 'clave', ...values })[key],
+    } as unknown as ConfigService);
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('estaConfigurada refleja si hay clave', () => {
+    expect(build().estaConfigurada()).toBe(true);
+    expect(build({ XAI_API_KEY: '' }).estaConfigurada()).toBe(false);
+  });
+
+  it('envia el modelo, los tokens y el formato JSON pedidos y devuelve el uso', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ...respuesta(200, {
+        choices: [{ message: { content: '{"a":1}' } }],
+        usage: { prompt_tokens: 10, completion_tokens: 4 },
+      }),
+    } as unknown as Response);
+
+    const r = await build().generateChatCompletion(
+      'sistema',
+      [{ role: 'user', content: 'hola' }],
+      { modelo: 'grok-x', maxTokens: 300, temperatura: 0.2, formatoJson: true },
+    );
+
+    const cuerpo = JSON.parse(
+      (fetchMock.mock.calls[0][1] as { body: string }).body,
+    );
+    expect(cuerpo.model).toBe('grok-x');
+    expect(cuerpo.max_tokens).toBe(300);
+    expect(cuerpo.temperature).toBe(0.2);
+    expect(cuerpo.response_format).toEqual({ type: 'json_object' });
+    expect(r.uso).toEqual({ tokensEntrada: 10, tokensSalida: 4 });
+  });
+
+  it('sin opciones no pide formato JSON', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(respuestaOk('hola') as unknown as Response);
+    await build().generateChatResponse('s', []);
+    const cuerpo = JSON.parse(
+      (fetchMock.mock.calls[0][1] as { body: string }).body,
+    );
+    expect(cuerpo.response_format).toBeUndefined();
+    expect(cuerpo.max_tokens).toBe(1500);
+  });
+
+  it('respeta maxReintentos: con cero no repite un 500', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(respuesta(500, { error: 'x' }) as unknown as Response);
+    await expect(
+      build().generateChatResponse('s', [], { maxReintentos: 0 }),
+    ).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

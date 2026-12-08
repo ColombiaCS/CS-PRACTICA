@@ -8,6 +8,7 @@ import {
   MENSAJE_CONTRASENA_DEBIL,
   MENSAJE_CONTRASENA_REPETIDA,
   MENSAJE_SIN_CONEXION,
+  redireccionPorAccesoDeCliente,
   redireccionPorCambioForzado,
   RUTA_CAMBIO_FORZADO,
   RUTA_LOGIN,
@@ -258,5 +259,38 @@ describe("esPrecarga", () => {
     expect(esPrecarga(cabeceras({}))).toBe(false);
     expect(esPrecarga(cabeceras({ rsc: "1" }))).toBe(false);
     expect(esPrecarga(cabeceras({ "next-router-prefetch": "0" }))).toBe(false);
+  });
+});
+
+describe("redireccionPorAccesoDeCliente", () => {
+  const cliente = (accesoCliente?: "concedido" | "en_espera" | "rechazado" | "revocado" | null): SesionDeAcceso => ({
+    estado: "ok",
+    rol: "cliente",
+    debeCambiarPassword: false,
+    accesoCliente,
+  });
+
+  it.each(["en_espera", "rechazado", "revocado", null] as const)(
+    "con el acceso %s, el feed y los chats llevan a la cuenta",
+    (acceso) => {
+      for (const ruta of ["/feed", "/chats", "/chats/abc"]) {
+        expect(redireccionPorAccesoDeCliente(ruta, cliente(acceso))).toBe("/cuenta");
+      }
+    },
+  );
+
+  it("la cuenta no redirige: ahi esta el estado y no puede haber bucle", () => {
+    expect(redireccionPorAccesoDeCliente("/cuenta", cliente("revocado"))).toBeNull();
+  });
+
+  it("con el acceso concedido, o sin el dato, no hace nada", () => {
+    expect(redireccionPorAccesoDeCliente("/feed", cliente("concedido"))).toBeNull();
+    expect(redireccionPorAccesoDeCliente("/feed", cliente(undefined))).toBeNull();
+  });
+
+  it("no afecta al personal ni decide con el backend incomunicado", () => {
+    expect(redireccionPorAccesoDeCliente("/feed", ok("admin"))).toBeNull();
+    expect(redireccionPorAccesoDeCliente("/feed", { estado: "incomunicado" })).toBeNull();
+    expect(redireccionPorAccesoDeCliente("/feed", { estado: "sin-sesion" })).toBeNull();
   });
 });

@@ -882,9 +882,9 @@ describe('StaffConversationsService', () => {
       );
       expect(estado.state).toMatchObject({ lifecycle: 'SERVICE_CREATED' });
       expect(estado.state.esperandoComprobante).toBeUndefined();
-      expect(textosAvisados()).toEqual([
-        TEXTOS_DEL_EQUIPO.solicitudAprobadaGenerica,
-      ]);
+      // El jefe acepta en silencio: el cliente solo recibe el aviso cuando la
+      // modelo confirma, para no leer dos mensajes que dicen lo mismo.
+      expect(textosAvisados()).toEqual([]);
       expect(realtime.emitToClient).toHaveBeenCalledWith('cliente-1', {
         type: CONVERSATION_STATUS_CHANGED,
         data: { conversationId: CONVERSACION, status: 'con_servicio' },
@@ -992,10 +992,7 @@ describe('StaffConversationsService', () => {
   });
 
   describe('textos al cliente', () => {
-    const textos = [
-      TEXTOS_DEL_EQUIPO.solicitudAprobadaGenerica,
-      TEXTOS_DEL_EQUIPO.solicitudRechazada,
-    ];
+    const textos = [TEXTOS_DEL_EQUIPO.solicitudRechazada];
 
     it.each(textos)('"%s" no lleva palabras vetadas ni emojis', (texto) => {
       expect(palabrasVetadasEn(texto)).toEqual([]);

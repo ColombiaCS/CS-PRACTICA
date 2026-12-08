@@ -20,7 +20,7 @@ pnpm dev:backend      # NestJS en watch (puerto 4000)
 pnpm dev:frontend     # Next.js (puerto 3000)
 
 pnpm lint             # backend + frontend
-pnpm test             # solo backend; el frontend no tiene suite
+pnpm test             # solo backend; el frontend tiene su suite (jest en catalogo-cs: `corepack pnpm --filter catalogo-cs exec jest`)
 pnpm build
 pnpm check            # lint + test + build, la misma secuencia que CI
 ```
@@ -159,6 +159,7 @@ Reglas completas y no negociables en `catalogo-cs/rules.md`. Lo esencial:
 - Los portales de empleada y chofer usan la misma sesión web (`JwtAuthGuard` +
   `@Roles`); no hay tokens por URL ni pases de acceso.
 - `AuthCleanupScheduler` purga las sesiones caducadas.
+- Acceso exclusivo de clientes: `clientes.acceso_estado` (concedido, en_espera, rechazado, revocado) se lee en cada peticion y `JwtAuthGuard` rechaza con 403 al cliente sin acceso concedido salvo en rutas marcadas `@SinExigirAccesoDeCliente()` (cerrado por defecto; la lista esta fijada en `auth/cliente-exige-acceso.spec.ts`). El interruptor global vive en `ajustes_de_acceso_cliente` y solo el admin cambia estados.
 
 ### Tiempo real
 
@@ -195,6 +196,16 @@ desde un controller o desde lógica de negocio. Los prompts viven versionados en
 output. Modelo y temperatura son configurables por entorno (`AI_CHAT_MODEL`,
 `AI_VISION_MODEL`, `AI_CHAT_TEMPERATURE`) para poder cambiarlos sin desplegar.
 Límite por cliente vía `MAX_DAILY_AI_CALLS`.
+
+### Asistente de ayuda del personal
+
+`backend/src/staff-assistant/` sirve la guia por rol (sin IA) y un asistente
+que responde sobre el uso del panel. Al cambiar, agregar o quitar una pantalla,
+actualiza `staff-assistant/conocimiento` en el mismo cambio (catalogo de
+pantallas, guia del rol y `VERSION_DEL_CONOCIMIENTO`): las pruebas fallan si
+una ruta o un enlace de menu no esta catalogado. Nunca metas datos de personas,
+tarifas ni claves en ese conocimiento: todo lo que entra al prompt puede acabar
+delante del usuario. El auditor solo tiene la guia (`GET`), no el chat.
 
 ### Frontend
 

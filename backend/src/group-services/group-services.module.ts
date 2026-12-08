@@ -12,6 +12,7 @@ import { GroupServiceRequestSelection } from './entities/group-service-request-s
 import { ServiceGroupAudit } from './entities/service-group-audit.entity';
 import { ServiceParticipant } from './entities/service-participant.entity';
 import { ServicePayment } from './entities/service-payment.entity';
+import { ServiceRefund } from './entities/service-refund.entity';
 import { TripPassenger } from './entities/trip-passenger.entity';
 import { LiquidationsModule } from '../liquidations/liquidations.module';
 import { ServicesModule } from '../services/services.module';
@@ -26,6 +27,7 @@ import { ConversationNotifierModule } from '../conversations/conversation-notifi
       GroupServiceRequestSelection,
       ServiceParticipant,
       ServicePayment,
+      ServiceRefund,
       ServiceGroupAudit,
       TripPassenger,
       Servicios,

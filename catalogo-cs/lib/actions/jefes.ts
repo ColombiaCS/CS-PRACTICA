@@ -13,7 +13,7 @@ export type RolDeOficina = "jefe" | "admin" | "auditor";
  * Se piden por separado porque `/users` sin filtro devuelve tambien a modelos y
  * choferes, que no pintan nada en esta pantalla.
  */
-export async function getJefesAction(): Promise<{ id: string; email: string; nombre?: string | null; apellido?: string | null; rol: RolDeOficina; trustScore?: number | null }[]> {
+export async function getJefesAction(): Promise<{ id: string; email: string; nombre?: string | null; apellido?: string | null; rol: RolDeOficina; trustScore?: number | null; dadoDeBajaAt?: string | null; dadoDeBajaMotivo?: string | null }[]> {
   try {
     const [jefes, admins, auditores, trustScores] = await Promise.all([
       apiFetch<any[]>("/users?rol=jefe", {
@@ -37,6 +37,8 @@ export async function getJefesAction(): Promise<{ id: string; email: string; nom
       // mostraria a un auditor como jefe y dejaria editarlo como tal.
       rol: (u.rol === "admin" || u.rol === "auditor" ? u.rol : "jefe") as RolDeOficina,
       trustScore: trustScores[u.id] ?? null,
+      dadoDeBajaAt: u.dadoDeBajaAt ?? null,
+      dadoDeBajaMotivo: u.dadoDeBajaMotivo ?? null,
     }));
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -91,21 +93,6 @@ export async function updateJefeAction(
   } catch (error: any) {
     if (isRedirectError(error)) throw error;
     console.error("updateJefeAction error:", error);
-    return { success: false, error: error.message || "Error de conexión con el servidor" };
-  }
-}
-
-export async function deleteJefeAction(id: string): Promise<{ success: boolean; error?: string }> {
-  try {
-    await apiFetch(`/users/${id}`, {
-      method: "DELETE",
-      authenticated: true,
-    });
-
-    return { success: true };
-  } catch (error: any) {
-    if (isRedirectError(error)) throw error;
-    console.error("deleteJefeAction error:", error);
     return { success: false, error: error.message || "Error de conexión con el servidor" };
   }
 }

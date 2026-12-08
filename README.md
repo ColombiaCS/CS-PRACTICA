@@ -174,6 +174,133 @@ del servidor. Deben migrarse a almacenamiento externo en una segunda fase.
 Prueba una restauración antes del lanzamiento usando una base temporal o una
 ventana controlada. `restore-postgres.sh` reemplaza el contenido actual.
 
+## Reiniciar la base de datos (empezar de cero)
+
+`backend/src/scripts/reiniciar-base-datos.ts` deja la base como nueva: borra toda
+la operacion y conserva las cuentas de acceso y la configuracion. Es
+destructivo e irreversible salvo desde un respaldo. Hace lo contrario de
+`limpiar-base-datos.ts` (que conserva modelos, jefes y choferes).
+
+**Se conserva:** usuarios `admin` y `auditor` (todos) con sus preferencias y
+sesiones; los clientes con cuenta de acceso (fila de `clientes`, su usuario con
+rol `cliente`, sesiones y verificaciones de correo y telefono); la configuracion
+(`preset_service_locations`, `zonas_tarifa`, `transport_settings`,
+`authorized_bank_accounts`, `employee_regulations`, `regulation_questions`,
+`regulation_options`, `screening_questions`) y, aunque no se pidieron,
+`liquidation_settings` y `loyalty_tiers`: el corte semanal y la lealtad no
+funcionan sin ellas y ninguna migracion las vuelve a sembrar. Las tablas de
+sistema (`migrations`, `typeorm_*`) nunca se tocan.
+
+**Se borra:** todo lo demas, incluidos modelos, jefes, choferes, empleadas,
+servicios, viajes, dinero, reportes, chats, lealtad y puntos de los clientes, y
+los clientes que no tienen cuenta de acceso. El criterio es una lista blanca
+(`reiniciar-base-datos.plan.ts`): una tabla nueva que se anada despues se trata
+como borrable salvo que se registre alli.
+
+**Como lo hace:** lee tablas y llaves foraneas del catalogo de PostgreSQL, borra
+con `DELETE` en orden topologico (hojas primero) dentro de una sola transaccion
+(nunca `TRUNCATE ... CASCADE`), bloquea las tablas y toma un advisory lock
+(`ADVISORY_LOCKS.reinicioDeBase`). Si una tabla que se conserva apunta a filas
+que se borran, pone esa columna en `NULL` si admite NULL (hoy:
+`liquidation_settings.updated_by_user_id` y `transport_settings.updated_by_user_id`)
+y, si no la admite, aborta sin tocar nada. Los ciclos de llaves se rompen
+anulando una columna anulable de filas que igualmente se borran (hoy no hay
+ciclos; `liquidation_records.adjusts_record_id` es una autorreferencia RESTRICT y
+se anula igual). Antes de confirmar verifica cuentas, configuracion y tablas en
+cero, y revierte si algo no cuadra. Reinicia la secuencia `realtime_outbox_id_seq`;
+no hay folios ni contadores globales mas (el folio de un servicio sale de su id y
+las prorrogas se numeran por servicio).
+
+### Procedimiento
+
+Todo desde la raiz del proyecto en el servidor. Nunca uses `docker compose down -v`.
+
+1. **Mantenimiento.** Detén el trafico y deja solo PostgreSQL:
+
+   ```bash
+   docker compose stop frontend backend
+   docker compose up -d --wait db
+   ```
+
+2. **Respaldo y prueba de restauracion** (obligatorio):
+
+   ```bash
+   sudo PROJECT_DIR=/opt/colombia-sexys BACKUP_ROOT=/var/backups/colombia-sexys \
+     ./scripts/backup-postgres.sh daily
+   DUMP=$(ls -t /var/backups/colombia-sexys/daily/*.dump | head -1)
+   (cd "$(dirname "$DUMP")" && sha256sum --check "$(basename "$DUMP").sha256")
+
+   # Restaurar en una base temporal, sin tocar la real, y comprobar que tiene datos
+   docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" verificacion_reinicio'
+   docker compose exec -T db sh -c \
+     'pg_restore --no-owner --no-acl --exit-on-error -U "$POSTGRES_USER" -d verificacion_reinicio' < "$DUMP"
+   docker compose exec -T db sh -c \
+     'psql -U "$POSTGRES_USER" -d verificacion_reinicio -c "SELECT count(*) FROM usuarios"'
+   docker compose exec -T db sh -c 'dropdb -U "$POSTGRES_USER" verificacion_reinicio'
+   ```
+
+   Copia el `.dump` fuera del VPS antes de seguir.
+
+3. **Ensayo** (no escribe nada; imprime por tabla filas y filas a borrar, tablas
+   conservadas, cuentas que se quedan, columnas que pasan a NULL y avisos):
+
+   ```bash
+   docker compose run --rm --no-deps backend node dist/scripts/reiniciar-base-datos.js
+   ```
+
+   Revisa que la lista de admins, auditores y clientes sea la esperada. Termina
+   imprimiendo el comando exacto de la ejecucion. Desde un checkout local:
+   `corepack pnpm --filter backend db:reset:ensayo` (compila primero).
+
+4. **Ejecucion real.** Hacen falta todas estas condiciones o el script aborta sin
+   conectarse: `--confirmar`, `--en-produccion` (siempre en el contenedor, porque
+   el host es `db`, que no es local), `--respaldo-hecho` (declaras que hiciste y
+   verificaste el respaldo), `--base=<nombre>` igual a la base a la que se conecta
+   y `--frase="REINICIAR PRODUCCION"` (o la variable `REINICIO_FRASE`):
+
+   ```bash
+   docker compose run --rm --no-deps backend node dist/scripts/reiniciar-base-datos.js \
+     --confirmar --en-produccion --respaldo-hecho \
+     --base="$DATABASE_NAME" --frase="REINICIAR PRODUCCION"
+   ```
+
+   Aborta ademas si no queda al menos un admin y un auditor activos. Es
+   idempotente: repetirlo no rompe nada. El script `db:reset:prod` de
+   `backend/package.json` equivale a `node dist/scripts/reiniciar-base-datos.js`
+   para entornos con pnpm.
+
+5. **Verificacion.** Levanta y comprueba:
+
+   ```bash
+   docker compose up -d --wait backend frontend
+   curl -fsS http://127.0.0.1:3001/api/health
+   ```
+
+   Entra con un admin y con un auditor, crea una modelo y un servicio de prueba,
+   y entra con una cuenta de cliente.
+
+6. **Limpieza de archivos (aparte).** Las fotos y comprobantes en Cloudflare R2 NO
+   se borran y quedan huerfanos. La aplicacion escribe bajo los prefijos
+   `modelos/`, `posts/`, `evidencias/` y `chat/`; se vacian a mano (consola de R2
+   o `rclone`) solo despues de comprobar que el reinicio quedo bien.
+
+**Efectos a tener en cuenta:** las cookies y sesiones de los usuarios borrados
+(jefes, choferes, empleadas) dejan de funcionar; las de admins, auditores y
+clientes siguen. Cualquier peticion que escriba durante el reinicio espera al
+bloqueo de tablas o falla, por eso se para el trafico.
+
+### Rollback
+
+- Si el script falla o la verificacion no cuadra, la transaccion se revierte sola y
+  no queda ningun cambio.
+- Si ya confirmo y hay que volver atras, restaura el respaldo del paso 2 (reemplaza
+  el contenido actual y detiene frontend y backend):
+
+  ```bash
+  sudo ./scripts/restore-postgres.sh "$DUMP" --confirm
+  docker compose up -d --wait backend frontend
+  ```
+
 ## Nginx y dominio
 
 Primero audita el VPS:

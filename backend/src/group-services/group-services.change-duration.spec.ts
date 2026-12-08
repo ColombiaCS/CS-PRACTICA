@@ -35,7 +35,7 @@ describe('GroupServicesService.changeDuration', () => {
   it('sincroniza las horas de la solicitud con las del servicio', async () => {
     const { instancia, manager } = montar({
       id: 's1',
-      estado: 'agendado',
+      estado: 'pendiente',
       metodoPago: 'efectivo',
       duracionPactadaHoras: 3,
       pendingBalance: 0,

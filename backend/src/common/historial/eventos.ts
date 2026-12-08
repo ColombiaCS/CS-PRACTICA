@@ -138,6 +138,14 @@ const FIJOS: Record<string, Descripcion> = {
   cl_alerta: d('conducta', 'Mensaje con alerta de sentimiento', 'atencion'),
   cl_referido: d('servicio', 'Invitó a un amigo', 'bueno'),
   cl_puntos: d('dinero', 'Movimiento de puntos'),
+  cl_acceso_concedido: d('acceso', 'Se le concedió el acceso', 'bueno'),
+  cl_acceso_en_espera: d('acceso', 'Pidió acceso: quedó en espera'),
+  cl_acceso_rechazado: d(
+    'acceso',
+    'Su solicitud de acceso no se aprobó',
+    'atencion',
+  ),
+  cl_acceso_revocado: d('acceso', 'Se le revocó el acceso', 'atencion'),
 };
 
 const OPERACION: Record<string, Descripcion> = {

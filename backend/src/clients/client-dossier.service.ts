@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { EstadoDeAcceso } from '../client-access/acceso-del-cliente.constants';
 import { Clientes } from './entities/client.entity';
 import { DisciplineService } from '../discipline/discipline.service';
 import { APP_TIME_ZONE, enHoraDelNegocio } from '../common/locale';
@@ -94,6 +95,22 @@ export interface ClientDossier {
     premiosGanados: number;
     referidoPor: string | null;
   };
+  /** Acceso exclusivo: estado vigente y ultimos cambios con quien y por que. */
+  acceso: {
+    tieneCuenta: boolean;
+    estado: EstadoDeAcceso;
+    origen: string;
+    actualizadoAt: Date | null;
+    actualizadoPor: string | null;
+    eventos: Array<{
+      estadoAnterior: EstadoDeAcceso | null;
+      estadoNuevo: EstadoDeAcceso;
+      origen: string;
+      motivo: string;
+      actor: string | null;
+      createdAt: Date;
+    }>;
+  };
   porMes: Array<{ mes: string; servicios: number; gasto: number }>;
   porMetodoPago: Array<{ metodo: string; servicios: number; gasto: number }>;
   porEmpleada: Array<{
@@ -131,6 +148,18 @@ export interface ClientDossier {
     estado: string;
     startsAt: Date;
     endsAt: Date | null;
+  }>;
+  /** Historial de comprobantes con clave de rastreo repetida; el cliente no lo ve. */
+  comprobantesDuplicados: Array<{
+    id: string;
+    estado: string;
+    claveRastreo: string;
+    servicioId: string | null;
+    monto: number | null;
+    nota: string | null;
+    resueltoPor: string | null;
+    createdAt: Date;
+    resueltoAt: Date | null;
   }>;
   alertas: Array<{
     id: string;
@@ -206,7 +235,9 @@ export class ClientDossierService {
       reportesRecibidos,
       sanciones,
       alertas,
+      comprobantesDuplicados,
       referidos,
+      acceso,
       extra,
     ] = await Promise.all([
       this.bloqueo(clienteId),
@@ -219,7 +250,9 @@ export class ClientDossierService {
       this.reportesRecibidos(clienteId),
       this.sanciones(clienteId),
       this.alertas(clienteId),
+      this.comprobantesDuplicados(clienteId),
       this.referidos(clienteId),
+      this.acceso(cliente),
       this.extra(clienteId, cliente.usuarioId ?? null),
     ]);
 
@@ -249,7 +282,9 @@ export class ClientDossierService {
       reportesRecibidos,
       sanciones,
       alertas,
+      comprobantesDuplicados,
       referidos,
+      acceso,
       ...extra,
     };
   }
@@ -394,6 +429,9 @@ export class ClientDossierService {
                FROM referidos r LEFT JOIN clientes c2 ON c2.id = r.referido_id
               WHERE r.referidor_id = $1
              UNION ALL
+             SELECT l.created_at, 'cl_acceso_' || l.estado_nuevo::text, left(l.motivo, 240), NULL, NULL
+               FROM accesos_de_cliente l WHERE l.cliente_id = $1
+             UNION ALL
              SELECT t.created_at, 'cl_puntos',
                     concat_ws(' · ', t.points::text || ' puntos', t.description), t.servicio_id, NULL
                FROM loyalty_transactions t WHERE t.cliente_id = $1
@@ -447,6 +485,40 @@ export class ClientDossierService {
       bitacora: bitacora.bitacora,
       eventos: linea.eventos,
       eventosRecortados: linea.recortados,
+    };
+  }
+
+  /**
+   * Estado del acceso y sus ultimos cambios. El estado sale de la ficha ya
+   * cargada; solo la bitacora pide una consulta. El jefe ve esto, pero los
+   * cambios solo los hace el admin.
+   */
+  private async acceso(cliente: Clientes): Promise<ClientDossier['acceso']> {
+    const [eventos, quien] = await Promise.all([
+      this.dataSource.query<ClientDossier['acceso']['eventos']>(
+        `SELECT l.estado_anterior AS "estadoAnterior", l.estado_nuevo AS "estadoNuevo",
+                l.origen, l.motivo, a.nombre AS actor, l.created_at AS "createdAt"
+           FROM accesos_de_cliente l
+           LEFT JOIN usuarios a ON a.id = l.actor_user_id
+          WHERE l.cliente_id = $1
+          ORDER BY l.created_at DESC
+          LIMIT 5`,
+        [cliente.id],
+      ),
+      cliente.accesoActualizadoPor
+        ? this.dataSource.query<Array<{ nombre: string | null }>>(
+            `SELECT nombre FROM usuarios WHERE id = $1`,
+            [cliente.accesoActualizadoPor],
+          )
+        : Promise.resolve([] as Array<{ nombre: string | null }>),
+    ]);
+    return {
+      tieneCuenta: cliente.usuarioId !== null,
+      estado: cliente.accesoEstado,
+      origen: cliente.accesoOrigen,
+      actualizadoAt: cliente.accesoActualizadoAt ?? null,
+      actualizadoPor: quien[0]?.nombre ?? null,
+      eventos,
     };
   }
 
@@ -690,6 +762,25 @@ export class ClientDossierService {
          FROM disciplinary_sanctions
         WHERE subject_type = 'client' AND subject_id = $1
         ORDER BY created_at DESC
+        LIMIT $2`,
+      [clienteId, TOPE_DETALLE],
+    );
+  }
+
+  private async comprobantesDuplicados(
+    clienteId: string,
+  ): Promise<ClientDossier['comprobantesDuplicados']> {
+    return await this.dataSource.query(
+      `SELECT i.id, i.estado, i.clave_rastreo AS "claveRastreo",
+              i.servicio_id AS "servicioId", v.monto::float AS monto,
+              i.nota_resolucion AS nota,
+              COALESCE(u.nombre, u.email) AS "resueltoPor",
+              i.created_at AS "createdAt", i.resuelto_at AS "resueltoAt"
+         FROM receipt_duplicate_incidents i
+         LEFT JOIN payment_receipt_validations v ON v.id = i.receipt_id
+         LEFT JOIN usuarios u ON u.id = i.resuelto_por_user_id
+        WHERE i.cliente_id = $1
+        ORDER BY i.created_at DESC
         LIMIT $2`,
       [clienteId, TOPE_DETALLE],
     );

@@ -2,11 +2,18 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserPreference } from './entities/user-preference.entity';
+import { validarTutorialPortal } from './tutorial-portal';
 
 /** Claves que el sistema reconoce. Una clave libre convertiria la tabla en un basurero. */
 // `avisos` guarda que tipos de aviso push quiere recibir esta persona:
 // `{ [tipo]: false }` apaga uno. Lo que no aparece se manda.
-export const PREFERENCE_KEYS = ['dashboard_layout', 'avisos'] as const;
+// `tutorial_portal` guarda, por rol, que version del recorrido de primer uso
+// vio la persona y como lo cerro; ver `tutorial-portal.ts`.
+export const PREFERENCE_KEYS = [
+  'dashboard_layout',
+  'avisos',
+  'tutorial_portal',
+] as const;
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 
 /**
@@ -56,6 +63,8 @@ export class UserPreferencesService {
     if (Buffer.byteLength(JSON.stringify(value ?? {})) > MAX_VALUE_BYTES) {
       throw new BadRequestException('El ajuste es demasiado grande');
     }
+
+    if (key === 'tutorial_portal') validarTutorialPortal(value);
 
     /*
      * Upsert directo: la clave primaria es el par usuario+clave, asi que no

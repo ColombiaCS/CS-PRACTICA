@@ -167,23 +167,6 @@ export async function updateModeloAction(
   }
 }
 
-export async function deleteModeloAction(id: string): Promise<ResultadoModelo> {
-  try {
-    await apiFetch<void>(`/employees/${id}`, {
-      method: "DELETE",
-      authenticated: true,
-    });
-
-    revalidateTag(CATALOG_CACHE_TAG);
-    revalidatePath("/");
-    revalidatePath("/admin/modelos");
-    return { ok: true };
-  } catch (error) {
-    if (isRedirectError(error)) throw error;
-    return { ok: false, error: motivoDelFallo(error, "No se pudo eliminar la modelo.") };
-  }
-}
-
 // TODO: verificar si GET /users?rol=jefe existe en el backend o si hay un endpoint especifico para listar jefes
 export async function getJefesAction(): Promise<
   { id: string; email: string }[]

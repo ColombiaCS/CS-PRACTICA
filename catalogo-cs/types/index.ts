@@ -47,6 +47,9 @@ export interface Modelo {
   jefeSecundarioId?: string | null;
   apartmentId?: string | null;
   usuarioId?: string | null;
+  /** Cuando se dio de baja la cuenta; `null` si sigue vigente. */
+  dadoDeBajaAt?: string | null;
+  dadoDeBajaMotivo?: string | null;
   trustScore?: number | null;
   clientRatingAverage?: number | null;
   clientRatingCount?: number;

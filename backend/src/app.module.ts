@@ -26,6 +26,8 @@ import { RealtimeModule } from './realtime/realtime.module';
 import { ApartmentsModule } from './apartments/apartments.module';
 import { ClientBenefitsModule } from './client-benefits/client-benefits.module';
 import { ReferralsModule } from './referrals/referrals.module';
+import { ClientAccessModule } from './client-access/client-access.module';
+import { StaffAssistantModule } from './staff-assistant/staff-assistant.module';
 import { LoyaltyModule } from './loyalty/loyalty.module';
 import { UploadModule } from './upload/upload.module';
 import { EmployeeReportsModule } from './employee-reports/employee-reports.module';
@@ -59,6 +61,8 @@ import { TelegramUbicacionModule } from './telegram-ubicacion/telegram-ubicacion
     RealtimeModule,
     ClientBenefitsModule,
     ReferralsModule,
+    ClientAccessModule,
+    StaffAssistantModule,
     LoyaltyModule,
     ConfigModule.forRoot({
       isGlobal: true,
@@ -112,6 +116,15 @@ import { TelegramUbicacionModule } from './telegram-ubicacion/telegram-ubicacion
         // Tope de llamadas simultaneas al modelo. Sin el, un grupo de clientes
         // escribiendo a la vez se lleva un 429 en bloque.
         AI_MAX_CONCURRENT_CALLS: Joi.number().integer().min(1).default(12),
+        // Asistente de ayuda del personal. Sin modelo propio usa el modelo sin
+        // razonamiento; el limite es por usuario y dia.
+        STAFF_ASSISTANT_ENABLED: Joi.boolean().default(true),
+        STAFF_ASSISTANT_MODEL: Joi.string().allow('').optional(),
+        STAFF_ASSISTANT_DAILY_LIMIT: Joi.number().integer().min(1).default(40),
+        STAFF_ASSISTANT_MAX_CONCURRENT: Joi.number()
+          .integer()
+          .min(1)
+          .default(3),
         DATABASE_POOL_MAX: Joi.number().integer().min(5).max(200).default(30),
         SCHEDULE_TRAVEL_SPEED_KMH: Joi.number().positive().default(25),
         SCHEDULE_PREPARATION_MINUTES: Joi.number().min(0).default(10),

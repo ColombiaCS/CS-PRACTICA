@@ -19,6 +19,8 @@ import { ClientAccountsService } from '../client-accounts/client-accounts.servic
 import { RegisterClientDto } from '../client-accounts/dto/register-client.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CsrfGuard } from './guards/csrf.guard';
+import type { UsuarioAutenticado } from './guards/acceso-del-cliente';
+import { SinExigirAccesoDeCliente } from './decorators/sin-exigir-acceso-de-cliente.decorator';
 import {
   ACCESS_COOKIE,
   ACCESS_TOKEN_TTL_SECONDS,
@@ -35,7 +37,6 @@ import {
   ApiControllerDocs,
   ApiLoginDocs,
 } from '../common/swagger/api-docs.decorators';
-import { Usuarios } from '../users/entities/user.entity';
 
 @Controller('auth')
 @ApiControllerDocs('auth')
@@ -144,8 +145,9 @@ export class AuthController {
   @Throttle({ default: LIMITE_DE_CONSULTAS_DE_SESION })
   @Get('me')
   @UseGuards(JwtAuthGuard)
+  @SinExigirAccesoDeCliente()
   me(@Req() request: Request) {
-    const user = request.user as Usuarios;
+    const user = request.user as UsuarioAutenticado;
     return {
       id: user.id,
       email: user.email,
@@ -153,6 +155,11 @@ export class AuthController {
       nombre: user.nombre ?? null,
       apellido: user.apellido ?? null,
       debeCambiarPassword: user.debeCambiarPassword ?? false,
+      // Solo para clientes: el middleware de Next lo usa para llevar a quien no
+      // tiene acceso a su cuenta. La barrera real es el backend, no este campo.
+      ...(user.rol === 'cliente'
+        ? { accesoCliente: user.accesoCliente ?? null }
+        : {}),
     };
   }
 

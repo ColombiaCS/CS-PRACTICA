@@ -51,6 +51,7 @@ export default function BotonCanal({
       <button
         type="button"
         onClick={abrir}
+        data-tutorial="empleada-canal"
         aria-label={
           pendientes > 0
             ? `Coordinación, ${pendientes} sin leer`

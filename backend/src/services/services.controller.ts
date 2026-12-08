@@ -40,6 +40,7 @@ import {
   CancelServiceDto,
   CerrarPorOficinaDto,
   CorregirEstadoViajeDto,
+  DetenerBusquedaDto,
   ReasignarChoferDto,
   ReasignarEmpleadaDto,
 } from './dto/cancel-service.dto';
@@ -91,6 +92,17 @@ export class ServicesController {
   })
   getPending(@Req() req: any) {
     return this.servicesService.getPending(req.user);
+  }
+
+  // Servicios por aceptar para el centro de mando: ligero y de solo lectura.
+  @Get('por-aceptar')
+  @ApiFindAllDocs({
+    tag: 'services por aceptar',
+    entity: Servicios,
+    protected: true,
+  })
+  getPorAceptar(@Req() req: any) {
+    return this.servicesService.getPorAceptar(req.user);
   }
 
   @Get('bank-accounts')
@@ -567,6 +579,26 @@ export class ServicesController {
     @Req() req: any,
   ) {
     return this.servicesService.retryDispatch(tripId, req.user);
+  }
+
+  // Detiene a mano la busqueda de chofer sin cancelar el viaje ni el servicio.
+  @Post('trips/:tripId/stop-dispatch')
+  @HttpCode(200)
+  @ApiActionDocs(
+    'Detener la búsqueda de chofer de un viaje',
+    true,
+    'ID del viaje',
+  )
+  stopDispatch(
+    @Param('tripId', ParseUUIDPipe) tripId: string,
+    @Body() dto: DetenerBusquedaDto,
+    @Req() req: any,
+  ) {
+    return this.servicesService.detenerBusquedaDeChofer(
+      tripId,
+      req.user,
+      dto.motivo,
+    );
   }
 
   @Patch('trips/:tripId/uber-status')

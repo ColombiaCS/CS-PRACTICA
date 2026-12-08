@@ -15,6 +15,7 @@ import {
   DataSource,
   EntityManager,
   In,
+  LessThanOrEqual,
   MoreThan,
   Not,
   Repository,
@@ -50,6 +51,8 @@ import {
   RegisterGroupPaymentDto,
   RemoveGroupParticipantDto,
   ReserveGroupSelectionDto,
+  ResolveGroupRefundDto,
+  RevertPendingDurationDto,
   UpdateGroupRequestDto,
 } from './dto/group-service.dto';
 import { GroupServiceRequest } from './entities/group-service-request.entity';
@@ -57,6 +60,7 @@ import { GroupServiceRequestSelection } from './entities/group-service-request-s
 import { ServiceGroupAudit } from './entities/service-group-audit.entity';
 import { ServiceParticipant } from './entities/service-participant.entity';
 import { ServicePayment } from './entities/service-payment.entity';
+import { ServiceRefund } from './entities/service-refund.entity';
 import { TripPassenger } from './entities/trip-passenger.entity';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -64,21 +68,45 @@ import {
   withAdvisoryLock,
 } from '../common/scheduling/advisory-lock';
 import { describeError } from '../common/errors/error-message';
+import { fromCents, multiplyMoney, sumMoney, toCents } from '../common/money';
+import {
+  CancelServiceDto,
+  CerrarPorOficinaDto,
+} from '../services/dto/cancel-service.dto';
+import { type CancellationReason } from '../services/cancellation-reasons';
 import { OfficeLiquidationSyncService } from '../liquidations/office-liquidation-sync.service';
 import { ServicesService } from '../services/services.service';
 import { GroupBossAssignmentService } from './group-boss-assignment.service';
 import {
   GrupoEnChatWebService,
+  PLAZO_DE_PAGO_MINUTOS,
   type MensajeDelGrupo,
   type PedidoGrupalDelChat,
 } from './grupo-en-chat-web.service';
 
 type Actor = Pick<Usuarios, 'id' | 'rol'>;
 
+/** Un chofer al que una unidad le fue quitada o cambiada de proveedor. */
+type ChoferSoltado = { tripId: string; choferId: string; aceptado: boolean };
+
+/** Lo que una cancelacion deja por hacer despues del commit. */
+type CancelacionDeGrupo = {
+  serviceId: string;
+  jefeId: string;
+  conversationId: string | null;
+  porVencimiento: boolean;
+  viajes: Viajes[];
+  employeeIds: string[];
+  usuarioIds: string[];
+  reembolsoPendiente: number;
+};
+
 @Injectable()
 export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(GroupServicesService.name);
-  private static readonly HOLD_MS = 30 * 60 * 1000;
+  private static readonly HOLD_MS = PLAZO_DE_PAGO_MINUTOS * 60 * 1000;
+  /** Cuanto espera un grupo sin pago pendiente antes de avisar que no inicia. */
+  private static readonly AVISO_SIN_INICIAR_MS = 2 * 60 * 60 * 1000;
   private cleanupTimer?: NodeJS.Timeout;
 
   constructor(
@@ -99,6 +127,8 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     private readonly employees: Repository<Empleadas>,
     @InjectRepository(Viajes)
     private readonly trips: Repository<Viajes>,
+    @InjectRepository(ServiceRefund)
+    private readonly refunds: Repository<ServiceRefund>,
     private readonly discipline: DisciplineService,
     private readonly realtime: RealtimeEventsService,
     private readonly notifications: NotificationsService,
@@ -132,7 +162,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       await withAdvisoryLock(
         this.dataSource,
         ADVISORY_LOCKS.groupHoldRelease,
-        () => this.releaseExpiredHolds(),
+        async () => {
+          await this.releaseExpiredHolds();
+          await this.avisarGruposSinIniciar();
+        },
       );
     } catch (error) {
       this.logger.error(
@@ -287,7 +320,6 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async findAll(actor: Actor) {
-    await this.releaseExpiredHolds();
     const solicitudes = await this.requests.find({
       where: actor.rol === 'admin' ? {} : { bossId: actor.id },
       relations: {
@@ -315,7 +347,6 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async findOne(id: string, actor: Actor) {
-    await this.releaseExpiredHolds();
     const request = await this.requests.findOne({
       where: { id },
       relations: {
@@ -341,7 +372,6 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     if (!['jefe', 'admin'].includes(actor.rol)) {
       throw new ForbiddenException('No puedes consultar candidatas');
     }
-    await this.releaseExpiredHolds();
     const employees = await this.employees.find({
       where: {
         disponible: true,
@@ -618,13 +648,18 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         if (
           !employee.disponible ||
           !employee.catalogoActivo ||
-          !usuario?.activo
+          !usuario?.activo ||
+          !usuario.enJornada
         ) {
           throw new ConflictException(
             `${employee.nombreArtistico} ya no está disponible`,
           );
         }
         await this.assertEmployeeFree(manager, employee.id, id);
+        await this.discipline.assertOperationallyAllowed(
+          'employee',
+          employee.id,
+        );
       }
 
       await manager.update(
@@ -677,17 +712,26 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
 
   async extendHold(id: string, actor: Actor) {
     const request = await this.findRequestForMutation(id, actor);
-    if (request.serviceId)
+    // Tras cotizar tambien se puede alargar, pero solo mientras se espera el
+    // pago: es justo cuando el jefe revisa un comprobante y la reserva corre.
+    if (request.serviceId && request.status !== 'esperando_pago')
       throw new ConflictException('La solicitud ya fue confirmada');
     const expiresAt = new Date(Date.now() + GroupServicesService.HOLD_MS);
     await this.dataSource.transaction(async (manager) => {
-      await manager.update(
-        GroupServiceRequestSelection,
-        { requestId: id, status: 'reservada' },
-        { expiresAt },
-      );
+      if (request.serviceId) {
+        await manager.update(
+          ServiceParticipant,
+          { serviceId: request.serviceId, status: 'pendiente_pago' },
+          { holdExpiresAt: expiresAt },
+        );
+      } else {
+        await manager.update(
+          GroupServiceRequestSelection,
+          { requestId: id, status: 'reservada' },
+          { expiresAt },
+        );
+      }
       request.holdExpiresAt = expiresAt;
-      if (request.status === 'vencida') request.status = 'reservada';
       await manager.save(GroupServiceRequest, request);
     });
     await this.audit(null, id, actor.id, 'reserva_extendida', null, {
@@ -709,6 +753,26 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         if (request.serviceId)
           throw new ConflictException('La cotización ya fue confirmada');
         this.assertRequestComplete(request);
+        // Un pago mixto no tiene reparto: no se cotiza (los pedidos viejos).
+        if (request.paymentMethod === 'mixto')
+          throw new BadRequestException(
+            'El pago mixto no está disponible en servicios grupales',
+          );
+        await this.discipline.assertOperationallyAllowed(
+          'client',
+          request.clientId,
+        );
+        /*
+         * Si la conversacion ya sigue otro servicio abierto, `enlazarServicio`
+         * no lo pisa y el comprobante del cliente iria al otro: el grupo no se
+         * podria cobrar por el chat.
+         */
+        if (request.conversationId) {
+          await this.grupoWeb.assertConversacionSinOtroServicio(
+            manager,
+            request.conversationId,
+          );
+        }
 
         const selections = await manager.find(GroupServiceRequestSelection, {
           where: {
@@ -733,6 +797,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         }
         this.validateTransportUnits(
           dto,
+          selections.map((selection) => selection.employeeId),
+        );
+        await this.assertPersonasHabilitadas(
+          manager,
           selections.map((selection) => selection.employeeId),
         );
         for (const selection of selections) {
@@ -780,7 +848,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         const internalDriverPayout =
           presetLocation || cobradoComo ? 60 : fee / 2;
         const vehicleCount = this.billableVehicleCount(dto.transportUnits);
-        const customerTransportCharge = fee * vehicleCount;
+        const customerTransportCharge = multiplyMoney(fee, vehicleCount);
         const responsible = selections.find(
           (item) => item.employeeId === dto.responsibleEmployeeId,
         )!;
@@ -822,9 +890,14 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           }),
         );
 
-        const holdExpiresAt = new Date(
-          Date.now() + GroupServicesService.HOLD_MS,
-        );
+        /*
+         * La reserva solo existe para dar tiempo de pagar. En efectivo o
+         * tarjeta no hay pago que esperar: con plazo, a los 30 min las modelos
+         * volvian a verse libres para otro jefe y el grupo no podia iniciar.
+         */
+        const holdExpiresAt = requiresPayment
+          ? new Date(Date.now() + GroupServicesService.HOLD_MS)
+          : null;
         for (const selection of selections) {
           await manager.save(
             ServiceParticipant,
@@ -838,9 +911,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
               status: requiresPayment ? 'pendiente_pago' : 'reservada',
               hourlyRateSnapshot: Number(selection.hourlyRateSnapshot),
               billableHours: Number(request.durationHours),
-              confirmedSubtotal:
-                Number(selection.hourlyRateSnapshot) *
+              confirmedSubtotal: multiplyMoney(
+                selection.hourlyRateSnapshot,
                 Number(request.durationHours),
+              ),
               holdExpiresAt,
               joinedAt: null,
               removedAt: null,
@@ -875,7 +949,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         await manager.update(
           GroupServiceRequestSelection,
           { requestId: id, status: 'reservada' },
-          { status: 'confirmada', expiresAt: holdExpiresAt },
+          { status: 'confirmada', expiresAt: holdExpiresAt ?? new Date() },
         );
         request.serviceId = service.id;
         request.status = requiresPayment ? 'esperando_pago' : 'confirmada';
@@ -913,7 +987,8 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           jefeId: request.bossId,
         };
       });
-    this.realtime.emitToBoss(actor.id, {
+    // Al jefe duenio de la solicitud, no a quien cotiza: un admin cotiza por el.
+    this.realtime.emitToBoss(jefeId, {
       type: 'group_quote_confirmed',
       data: { requestId: id, serviceId },
     });
@@ -932,9 +1007,29 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     dto: RegisterGroupPaymentDto,
     actor: Actor,
   ) {
+    let cobradoAlCerrar = false;
     await this.dataSource.transaction(async (manager) => {
       const service = await this.lockGroupService(manager, serviceId, actor);
+      // Finalizado si se acepta: el efectivo del grupo se cobra al terminar.
+      this.assertGrupoAbierto(
+        service,
+        ['pendiente', 'en_curso', 'finalizado'],
+        'pagos',
+      );
       this.exigirUbicacionAprobada(service);
+      /*
+       * Un pago mayor que el saldo se escondia tras GREATEST(..., 0) y el dinero
+       * de mas quedaba atrapado. Solo administracion puede pasarse a proposito
+       * (por ejemplo, un cliente que dejo propina por transferencia).
+       */
+      if (
+        actor.rol !== 'admin' &&
+        toCents(dto.amount) > toCents(service.pendingBalance) + 1
+      ) {
+        throw new ConflictException(
+          'El importe supera el saldo pendiente del grupo',
+        );
+      }
       if (service.metodoPago === 'transferencia' && !dto.receiptValidationId) {
         throw new ConflictException(
           'La transferencia requiere un CEP confirmado',
@@ -1004,6 +1099,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       if (Number(refreshed.pendingBalance) <= 0.009) {
         await this.applyPaidPendingChanges(manager, refreshed);
       }
+      cobradoAlCerrar = refreshed.estado === 'finalizado';
       await manager.save(
         ServiceGroupAudit,
         manager.create(ServiceGroupAudit, {
@@ -1017,9 +1113,11 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         }),
       );
     });
+    // La oficina vive de lo cobrado: un pago posterior al cierre la reabre.
+    if (cobradoAlCerrar) await this.sincronizarOficina(serviceId);
     const result = await this.findService(serviceId, actor);
-    if (result.estado === 'en_curso' && Number(result.pendingBalance) <= 0.009)
-      await this.dispatchPendingTrips(result);
+    if (result.estado === 'en_curso' && !this.saldoBloqueaReparto(result))
+      await this.dispatchPendingTrips(result, 'ida');
     await this.notifyPendingTransfer(result, { pagoRegistrado: true });
     return result;
   }
@@ -1131,8 +1229,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   ) {
     let serviceId = '';
     await this.dataSource.transaction(async (manager) => {
-      const validation = await manager.findOneBy(PaymentReceiptValidations, {
-        id: validationId,
+      // Con la fila bloqueada: dos revisiones a la vez ganaban las dos.
+      const validation = await manager.findOne(PaymentReceiptValidations, {
+        where: { id: validationId },
+        lock: { mode: 'pessimistic_write' },
       });
       if (!validation) throw new NotFoundException('Comprobante no encontrado');
       if (validation.estado !== 'PENDIENTE_REVISION')
@@ -1144,7 +1244,14 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       serviceId = validation.servicioId;
       const service = await this.lockGroupService(manager, serviceId, actor);
       // Rechazar un comprobante siempre se puede; aprobarlo acredita dinero.
-      if (decision === 'aprobado') this.exigirUbicacionAprobada(service);
+      if (decision === 'aprobado') {
+        this.assertGrupoAbierto(
+          service,
+          ['pendiente', 'en_curso'],
+          'aprobar comprobantes',
+        );
+        this.exigirUbicacionAprobada(service);
+      }
       validation.revisadoPorUserId = actor.id;
       validation.revisadoAt = new Date();
       validation.estado = decision === 'aprobado' ? 'APROBADO' : 'RECHAZADO';
@@ -1234,6 +1341,36 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
+  /**
+   * Un grupo cancelado o finalizado ya no se modifica: sin esta guarda un pago
+   * tardio se abonaba a un servicio muerto y revivia su solicitud.
+   */
+  private assertGrupoAbierto(
+    service: Pick<Servicios, 'estado'>,
+    permitidos: string[],
+    accion: string,
+  ): void {
+    if (!permitidos.includes(service.estado)) {
+      throw new ConflictException(
+        `El servicio grupal está ${service.estado}: ya no admite ${accion}`,
+      );
+    }
+  }
+
+  /**
+   * La oficina se sincroniza despues del commit y un fallo suyo no deshace lo
+   * ya guardado: la modelo veria un 500 tras haber cerrado bien.
+   */
+  private async sincronizarOficina(serviceId: string): Promise<void> {
+    try {
+      await this.liquidationSync.syncOfficeRecord(serviceId);
+    } catch (error) {
+      this.logger.error(
+        `No se pudo sincronizar la oficina del grupal ${serviceId}: ${describeError(error)}`,
+      );
+    }
+  }
+
   /** Mientras la ubicacion este por aprobar no se acredita ningun pago. */
   private exigirUbicacionAprobada(service: Servicios) {
     if (ubicacionVetadaPorAprobar(service)) {
@@ -1282,6 +1419,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       });
       if (participants.length < 2)
         throw new ConflictException('El grupo ya no tiene dos participantes');
+      await this.assertPersonasHabilitadas(
+        manager,
+        participants.map((participant) => participant.employeeId),
+      );
       if (
         !participants.some((participant) => participant.role === 'responsable')
       )
@@ -1328,8 +1469,12 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       );
     });
     const result = await this.findService(serviceId, actor);
-    await this.dispatchPendingTrips(result);
-    for (const participant of result.participantes) {
+    // Solo la ida: los regresos salen al cerrar, no horas antes de que termine.
+    await this.dispatchPendingTrips(result, 'ida');
+    // Solo quienes entraron: las canceladas o retiradas no reciben el aviso.
+    for (const participant of result.participantes.filter(
+      (item) => item.status === 'activa',
+    )) {
       this.realtime.emitToEmployee(participant.employeeId, {
         type: 'group_service_started',
         data: {
@@ -1387,8 +1532,11 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       async (manager) => {
         let newInternalTripId: string | null = null;
         const service = await this.lockGroupService(manager, serviceId, actor);
-        if (!['pendiente', 'en_curso'].includes(service.estado))
-          throw new ConflictException('El servicio ya no admite participantes');
+        this.assertGrupoAbierto(
+          service,
+          ['pendiente', 'en_curso'],
+          'participantes',
+        );
         if (
           service.metodoPago === 'transferencia' &&
           Number(service.pendingBalance) > 0.009
@@ -1452,8 +1600,9 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
               : 'reservada',
           hourlyRateSnapshot: Number(employee.precioBaseHora),
           billableHours: Number(remainingHours.toFixed(2)),
-          confirmedSubtotal: Number(
-            (Number(employee.precioBaseHora) * remainingHours).toFixed(2),
+          confirmedSubtotal: multiplyMoney(
+            employee.precioBaseHora,
+            remainingHours,
           ),
           holdExpiresAt: requiresPayment ? holdExpiresAt : null,
           joinedAt:
@@ -1487,13 +1636,13 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
                 provider === 'interno'
                   ? service.presetLocationId || service.cobradoComoLugarId
                     ? 60
-                    : Number(service.transportFeeSnapshot) / 2
+                    : multiplyMoney(service.transportFeeSnapshot, 0.5)
                   : 0,
               driverPayout:
                 provider === 'interno'
                   ? service.presetLocationId || service.cobradoComoLugarId
                     ? 60
-                    : Number(service.transportFeeSnapshot) / 2
+                    : multiplyMoney(service.transportFeeSnapshot, 0.5)
                   : 0,
               estado: provider === 'interno' ? 'notificado' : 'aceptado',
               proveedorTransporte: provider,
@@ -1536,7 +1685,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     if (
       dispatchTripId &&
       result.estado === 'en_curso' &&
-      Number(result.pendingBalance) <= 0.009
+      !this.saldoBloqueaReparto(result)
     )
       await this.servicesService.dispatchViaje(dispatchTripId);
     await this.notifyPendingTransfer(result);
@@ -1549,8 +1698,9 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     dto: RemoveGroupParticipantDto,
     actor: Actor,
   ) {
-    await this.dataSource.transaction(async (manager) => {
+    const liberadas = await this.dataSource.transaction(async (manager) => {
       const service = await this.lockGroupService(manager, serviceId, actor);
+      this.assertGrupoAbierto(service, ['pendiente', 'en_curso'], 'retiros');
       const participant = await manager.findOneBy(ServiceParticipant, {
         serviceId,
         employeeId,
@@ -1575,30 +1725,78 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           'Un servicio grupal debe conservar al menos dos participantes',
         );
       const before = { ...participant };
+      /*
+       * Por defecto se cobra el subtotal completo, tambien al retirarla en
+       * curso. Con `prorratear` el jefe cobra solo las horas que estuvo.
+       */
+      if (dto.prorratear && service.estado === 'en_curso') {
+        const desde = Math.max(
+          participant.joinedAt?.getTime() ?? 0,
+          service.horaInicioServicio?.getTime() ?? 0,
+        );
+        const horas = Math.min(
+          Number(participant.billableHours),
+          Number(((Date.now() - desde) / 3_600_000).toFixed(2)),
+        );
+        participant.billableHours = Math.max(horas, 0);
+        participant.confirmedSubtotal = multiplyMoney(
+          participant.hourlyRateSnapshot,
+          participant.billableHours,
+        );
+      }
       participant.status =
         service.estado === 'en_curso' ? 'retirada' : 'cancelada';
       participant.removedAt = new Date();
       participant.holdExpiresAt = null;
       await manager.save(ServiceParticipant, participant);
-      const activeElsewhere = await manager.exists(ServiceParticipant, {
-        where: {
-          employeeId,
-          serviceId: Not(serviceId),
-          status: 'activa',
-        },
-      });
-      if (!activeElsewhere)
-        await manager.update(Empleadas, employeeId, { disponible: true });
+      /*
+       * Solo se vuelve disponible quien el grupo marco como ocupada (al iniciar):
+       * antes de iniciar nunca lo estuvo, y ponerla disponible pisaba un cambio
+       * suyo.
+       */
+      if (before.status === 'activa') {
+        const activeElsewhere = await manager.exists(ServiceParticipant, {
+          where: {
+            employeeId,
+            serviceId: Not(serviceId),
+            status: 'activa',
+          },
+        });
+        if (!activeElsewhere)
+          await manager.update(Empleadas, employeeId, { disponible: true });
+      }
+      /*
+       * Sale de sus unidades: sin esto seguia de pasajera en un coche que la
+       * esperaba. Retirada en curso conserva su regreso (todavia tiene que volver
+       * a casa); cancelada antes de iniciar sale de todas.
+       */
+      const unidadesLiberadas = await this.quitarDeLasUnidades(
+        manager,
+        serviceId,
+        employeeId,
+        participant.status === 'cancelada',
+      );
+      if (unidadesLiberadas.canceladas > 0) {
+        await this.recalculateTransportCharge(manager, service);
+      }
       if (dto.manualTransportCharge) {
-        service.manualTransportAdjustment =
-          Number(service.manualTransportAdjustment) +
-          Number(dto.manualTransportCharge);
-        service.customerTransportCharge =
-          Number(service.customerTransportCharge ?? 0) +
-          Number(dto.manualTransportCharge);
+        service.manualTransportAdjustment = sumMoney([
+          service.manualTransportAdjustment,
+          dto.manualTransportCharge,
+        ]);
+        service.customerTransportCharge = sumMoney([
+          service.customerTransportCharge,
+          dto.manualTransportCharge,
+        ]);
         service.totalTransporte = Number(service.customerTransportCharge);
         await this.guardarServicio(manager, service);
       }
+      await this.resolverSaldoAFavor(manager, {
+        serviceId,
+        confirmar: dto.confirmarSaldoAFavor,
+        actorId: actor.id,
+        motivo: 'Retiro de una participante de un grupo ya pagado',
+      });
       await manager.save(
         ServiceGroupAudit,
         manager.create(ServiceGroupAudit, {
@@ -1608,14 +1806,67 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           action: 'participante_retirada',
           before,
           after: {
+            unidadesCanceladas: unidadesLiberadas.canceladas,
             status: participant.status,
             manualTransportCharge: dto.manualTransportCharge ?? 0,
+            prorrateada: Boolean(dto.prorratear),
+            billableHours: participant.billableHours,
           },
           reason: dto.reason,
         }),
       );
+      return unidadesLiberadas;
     });
+    this.avisarUnidadesSoltadas(liberadas);
     return this.findService(serviceId, actor);
+  }
+
+  /**
+   * Quita a una participante de las unidades que aun no operan y cancela las que
+   * se quedan sin pasajeras (soltando a su chofer). Devuelve lo que hay que
+   * avisar despues del commit.
+   */
+  private async quitarDeLasUnidades(
+    manager: EntityManager,
+    serviceId: string,
+    employeeId: string,
+    todas: boolean,
+  ): Promise<{
+    sueltas: ChoferSoltado[];
+    temporizadores: string[];
+    canceladas: number;
+  }> {
+    const resultado = {
+      sueltas: [] as ChoferSoltado[],
+      temporizadores: [] as string[],
+      canceladas: 0,
+    };
+    const unidades = await manager.find(Viajes, {
+      where: {
+        servicioId: serviceId,
+        estado: In(['notificado', 'aceptado']),
+        ...(todas ? {} : { tipo: 'ida' as const }),
+      },
+    });
+    for (const unidad of unidades) {
+      const pasajeras = await manager.find(TripPassenger, {
+        where: { tripId: unidad.id },
+      });
+      if (!pasajeras.some((item) => item.employeeId === employeeId)) continue;
+      await manager.delete(TripPassenger, { tripId: unidad.id, employeeId });
+      if (pasajeras.length > 1) continue;
+      const previo = {
+        id: unidad.id,
+        choferId: unidad.choferId,
+        estado: unidad.estado,
+      };
+      unidad.estado = 'cancelado';
+      unidad.ofertaExpiraEn = null;
+      await manager.save(Viajes, unidad);
+      await this.soltarChoferDeLaUnidad(manager, previo, resultado);
+      resultado.canceladas += 1;
+    }
+    return resultado;
   }
 
   async changeResponsible(
@@ -1625,6 +1876,11 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   ) {
     await this.dataSource.transaction(async (manager) => {
       const service = await this.lockGroupService(manager, serviceId, actor);
+      this.assertGrupoAbierto(
+        service,
+        ['pendiente', 'en_curso'],
+        'cambio de responsable',
+      );
       const current = await manager.findOneByOrFail(ServiceParticipant, {
         serviceId,
         role: 'responsable',
@@ -1675,6 +1931,11 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   ) {
     await this.dataSource.transaction(async (manager) => {
       const service = await this.lockGroupService(manager, serviceId, actor);
+      this.assertGrupoAbierto(
+        service,
+        ['pendiente', 'en_curso'],
+        'cambios de duración',
+      );
       const currentHours = Number(service.duracionPactadaHoras);
       if (service.estado === 'en_curso' && dto.durationHours <= currentHours)
         throw new ConflictException(
@@ -1713,8 +1974,9 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           ? Number((Number(participant.billableHours) + delta).toFixed(2))
           : dto.durationHours;
         participant.billableHours = horas;
-        participant.confirmedSubtotal = Number(
-          (Number(participant.hourlyRateSnapshot) * horas).toFixed(2),
+        participant.confirmedSubtotal = multiplyMoney(
+          participant.hourlyRateSnapshot,
+          horas,
         );
       }
       await manager.save(ServiceParticipant, participants);
@@ -1733,6 +1995,12 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         );
       }
       await this.guardarServicio(manager, service);
+      await this.resolverSaldoAFavor(manager, {
+        serviceId,
+        confirmar: dto.confirmarSaldoAFavor,
+        actorId: actor.id,
+        motivo: 'Reducción de horas de un grupo ya pagado',
+      });
       await manager.save(
         ServiceGroupAudit,
         manager.create(ServiceGroupAudit, {
@@ -1759,182 +2027,247 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     dto: ConfigureGroupTransportDto,
     actor: Actor,
   ) {
-    const dispatchTripIds = await this.dataSource.transaction(
-      async (manager) => {
-        const service = await this.lockGroupService(manager, serviceId, actor);
-        if (!['pendiente', 'en_curso'].includes(service.estado))
-          throw new ConflictException(
-            'El servicio ya no admite cambios de transporte',
-          );
-
-        const activeParticipants = await manager.find(ServiceParticipant, {
-          where: {
-            serviceId,
-            status: In(['reservada', 'pendiente_pago', 'activa']),
-          },
-        });
-        const employeeIds = activeParticipants.map((item) => item.employeeId);
-        this.validateTransportConfiguration(dto.transportUnits, employeeIds);
-
-        const configuredDirections = [
-          ...new Set(dto.transportUnits.map((unit) => unit.direction)),
-        ];
-        const existingTrips = await manager.find(Viajes, {
-          where: {
-            servicioId: serviceId,
-            tipo: In(configuredDirections),
-          },
-          lock: { mode: 'pessimistic_write' },
-        });
-        // Los pasajeros se leen aparte: FOR UPDATE no se puede aplicar al lado
-        // nulable del LEFT JOIN que genera `relations`, asi que el bloqueo va
-        // solo sobre los viajes.
-        if (existingTrips.length > 0) {
-          const pasajeros = await manager.find(TripPassenger, {
-            where: { tripId: In(existingTrips.map((trip) => trip.id)) },
-          });
-          for (const trip of existingTrips) {
-            trip.passengers = pasajeros.filter(
-              (item) => item.tripId === trip.id,
-            );
-          }
-        }
-        const requestedKeys = new Set(
-          dto.transportUnits.map(
-            (unit) => `${unit.direction}:${unit.unitNumber}`,
-          ),
+    const cambios = await this.dataSource.transaction(async (manager) => {
+      const service = await this.lockGroupService(manager, serviceId, actor);
+      /*
+       * Los regresos se piden al terminar: con el servicio finalizado y la
+       * liquidacion esperando transporte, la oficina todavia puede armarlos
+       * (antes el cierre los volvia imposibles). Nada mas se toca ya.
+       */
+      const soloRegresoTrasCierre =
+        service.estado === 'finalizado' &&
+        service.estadoLiquidacion === 'transporte_pendiente' &&
+        dto.transportUnits.every((unit) => unit.direction === 'regreso');
+      if (!soloRegresoTrasCierre) {
+        this.assertGrupoAbierto(
+          service,
+          ['pendiente', 'en_curso'],
+          'cambios de transporte',
         );
-        const immutableStates = new Set([
-          'en_camino',
-          'llegado',
-          'en_curso',
-          'finalizado',
-        ]);
-        const dispatchIds: string[] = [];
+      }
 
+      // Al cerrar, las participantes pasan a retiradas: son las que salieron
+      // con el servicio y las unicas que necesitan regreso.
+      const activeParticipants = await manager.find(ServiceParticipant, {
+        where: {
+          serviceId,
+          status: soloRegresoTrasCierre
+            ? 'retirada'
+            : In(['reservada', 'pendiente_pago', 'activa']),
+        },
+      });
+      const employeeIds = activeParticipants
+        .filter(
+          (item) =>
+            !soloRegresoTrasCierre ||
+            !service.horaFinServicio ||
+            (item.removedAt && item.removedAt >= service.horaFinServicio),
+        )
+        .map((item) => item.employeeId);
+      this.validateTransportConfiguration(dto.transportUnits, employeeIds);
+
+      const configuredDirections = [
+        ...new Set(dto.transportUnits.map((unit) => unit.direction)),
+      ];
+      const existingTrips = await manager.find(Viajes, {
+        where: {
+          servicioId: serviceId,
+          tipo: In(configuredDirections),
+        },
+        lock: { mode: 'pessimistic_write' },
+      });
+      // Los pasajeros se leen aparte: FOR UPDATE no se puede aplicar al lado
+      // nulable del LEFT JOIN que genera `relations`, asi que el bloqueo va
+      // solo sobre los viajes.
+      if (existingTrips.length > 0) {
+        const pasajeros = await manager.find(TripPassenger, {
+          where: { tripId: In(existingTrips.map((trip) => trip.id)) },
+        });
         for (const trip of existingTrips) {
-          const key = `${trip.tipo}:${trip.unitNumber}`;
-          if (requestedKeys.has(key)) continue;
-          if (immutableStates.has(trip.estado))
-            throw new ConflictException(
-              `La unidad ${key} ya está operando y no puede eliminarse`,
-            );
-          trip.estado = 'cancelado';
-          await manager.save(Viajes, trip);
-
-          /*
-           * Un chofer que ya habia aceptado esta unidad queda marcado como
-           * ocupado, y quitar la unidad del servicio no pasa ni por finalizar
-           * ni por rechazar el viaje: sin esto se quedaria ocupado para siempre
-           * y el reparto dejaria de contarlo. Solo se libera si no le queda
-           * otro viaje abierto.
-           */
-          if (trip.choferId) {
-            const abiertos = await manager.count(Viajes, {
-              where: {
-                choferId: trip.choferId,
-                estado: Not(In(['finalizado', 'cancelado', 'rechazado'])),
-              },
-            });
-            if (abiertos === 0) {
-              await manager.update(Choferes, trip.choferId, {
-                disponible: true,
-              });
-            }
-          }
+          trip.passengers = pasajeros.filter((item) => item.tripId === trip.id);
         }
-
-        for (const unit of dto.transportUnits) {
-          const provider = unit.provider === 'chofer' ? 'interno' : 'uber';
-          let trip = existingTrips.find(
-            (item) =>
-              item.tipo === unit.direction &&
-              item.unitNumber === unit.unitNumber,
-          );
-          if (trip && immutableStates.has(trip.estado)) {
-            const currentPassengerIds = (trip.passengers ?? [])
-              .map((item) => item.employeeId)
-              .sort();
-            const nextPassengerIds = [...unit.employeeIds].sort();
-            if (
-              trip.proveedorTransporte !== provider ||
-              currentPassengerIds.join(',') !== nextPassengerIds.join(',')
-            )
-              throw new ConflictException(
-                `La unidad ${unit.direction}:${unit.unitNumber} ya está operando`,
-              );
-            continue;
-          }
-          trip = await manager.save(
-            Viajes,
-            manager.create(Viajes, {
-              ...(trip ? { id: trip.id } : {}),
-              servicioId: serviceId,
-              choferId: null,
-              tipo: unit.direction,
-              unitNumber: unit.unitNumber,
-              zona: 'domicilio',
-              tarifa:
-                provider === 'interno'
-                  ? service.presetLocationId || service.cobradoComoLugarId
-                    ? 60
-                    : Number(service.transportFeeSnapshot) / 2
-                  : 0,
-              driverPayout:
-                provider === 'interno'
-                  ? service.presetLocationId || service.cobradoComoLugarId
-                    ? 60
-                    : Number(service.transportFeeSnapshot) / 2
-                  : 0,
-              estado: provider === 'interno' ? 'notificado' : 'aceptado',
-              proveedorTransporte: provider,
-            }),
-          );
-          await manager.delete(TripPassenger, { tripId: trip.id });
-          await manager.save(
-            TripPassenger,
-            unit.employeeIds.map((employeeId) =>
-              manager.create(TripPassenger, {
-                tripId: trip.id,
-                employeeId,
-              }),
-            ),
-          );
-          if (provider === 'interno') dispatchIds.push(trip.id);
-        }
-
-        await this.recalculateTransportCharge(manager, service);
-        await manager.save(
-          ServiceGroupAudit,
-          manager.create(ServiceGroupAudit, {
-            serviceId,
-            requestId: null,
-            actorUserId: actor.id,
-            action: 'transportes_configurados',
-            before: {
-              units: existingTrips.map((trip) => ({
-                id: trip.id,
-                direction: trip.tipo,
-                unitNumber: trip.unitNumber,
-                provider: trip.proveedorTransporte,
-                employeeIds: trip.passengers?.map((item) => item.employeeId),
-              })),
-            },
-            after: { units: dto.transportUnits },
-            reason: null,
-          }),
-        );
-        return dispatchIds;
-      },
-    );
-
-    const result = await this.findService(serviceId, actor);
-    if (result.estado === 'en_curso' && Number(result.pendingBalance) <= 0.009)
-      await Promise.all(
-        dispatchTripIds.map((tripId) =>
-          this.servicesService.dispatchViaje(tripId),
+      }
+      const requestedKeys = new Set(
+        dto.transportUnits.map(
+          (unit) => `${unit.direction}:${unit.unitNumber}`,
         ),
       );
+      const immutableStates = new Set([
+        'en_camino',
+        'llegado',
+        'en_curso',
+        'finalizado',
+      ]);
+      // Lo que hay que soltar fuera de la base una vez confirmada la escritura.
+      const sueltas: ChoferSoltado[] = [];
+      const temporizadores: string[] = [];
+      const soltarChofer = (previo: {
+        id: string;
+        choferId: string | null;
+        estado: string;
+      }) =>
+        this.soltarChoferDeLaUnidad(manager, previo, {
+          sueltas,
+          temporizadores,
+        });
+
+      for (const trip of existingTrips) {
+        const key = `${trip.tipo}:${trip.unitNumber}`;
+        if (requestedKeys.has(key)) continue;
+        if (['cancelado', 'rechazado'].includes(trip.estado)) continue;
+        if (immutableStates.has(trip.estado))
+          throw new ConflictException(
+            `La unidad ${key} ya está operando y no puede eliminarse`,
+          );
+        const previo = {
+          id: trip.id,
+          choferId: trip.choferId,
+          estado: trip.estado,
+        };
+        trip.estado = 'cancelado';
+        trip.ofertaExpiraEn = null;
+        await manager.save(Viajes, trip);
+        await soltarChofer(previo);
+      }
+
+      for (const unit of dto.transportUnits) {
+        const provider = unit.provider === 'chofer' ? 'interno' : 'uber';
+        const existente = existingTrips.find(
+          (item) =>
+            item.tipo === unit.direction && item.unitNumber === unit.unitNumber,
+        );
+        const viva =
+          existente && !['cancelado', 'rechazado'].includes(existente.estado)
+            ? existente
+            : undefined;
+        if (viva) {
+          const actuales = (viva.passengers ?? [])
+            .map((item) => item.employeeId)
+            .sort();
+          const siguientes = [...unit.employeeIds].sort();
+          const mismosPasajeros = actuales.join(',') === siguientes.join(',');
+          const mismoProveedor = viva.proveedorTransporte === provider;
+          // La interfaz manda siempre todas las unidades: una que no cambia
+          // no se reescribe, o se perdia al chofer que ya la habia aceptado.
+          if (mismoProveedor && mismosPasajeros) continue;
+          if (immutableStates.has(viva.estado))
+            throw new ConflictException(
+              `La unidad ${unit.direction}:${unit.unitNumber} ya está operando`,
+            );
+          if (mismoProveedor) {
+            // Solo cambian las pasajeras: el chofer y su oferta se conservan.
+            await manager.delete(TripPassenger, { tripId: viva.id });
+            await manager.save(
+              TripPassenger,
+              unit.employeeIds.map((employeeId) =>
+                manager.create(TripPassenger, { tripId: viva.id, employeeId }),
+              ),
+            );
+            continue;
+          }
+        }
+        // Unidad nueva, revivida o con otro proveedor: reparto desde cero. Se
+        // limpian tambien la oferta, los choferes ya avisados y la detencion
+        // manual; con el contador agotado el viaje quedaba fuera del barrido.
+        const previo = existente
+          ? {
+              id: existente.id,
+              choferId: existente.choferId,
+              estado: existente.estado,
+            }
+          : null;
+        const pagoAlChofer =
+          provider === 'interno'
+            ? service.presetLocationId || service.cobradoComoLugarId
+              ? 60
+              : multiplyMoney(service.transportFeeSnapshot, 0.5)
+            : 0;
+        const trip = await manager.save(
+          Viajes,
+          manager.create(Viajes, {
+            ...(existente ? { id: existente.id } : {}),
+            servicioId: serviceId,
+            choferId: null,
+            tipo: unit.direction,
+            unitNumber: unit.unitNumber,
+            zona: 'domicilio',
+            tarifa: pagoAlChofer,
+            driverPayout: pagoAlChofer,
+            estado: provider === 'interno' ? 'notificado' : 'aceptado',
+            proveedorTransporte: provider,
+            ofertaExpiraEn: null,
+            choferesNotificados: [],
+            repartoReintentos: 0,
+            repartoUltimoIntentoAt: null,
+            repartoDetenidoAt: null,
+            repartoDetenidoPor: null,
+            repartoDetenidoPorNombre: null,
+            repartoDetenidoMotivo: null,
+          }),
+        );
+        if (previo) {
+          await soltarChofer(previo);
+        }
+        await manager.delete(TripPassenger, { tripId: trip.id });
+        await manager.save(
+          TripPassenger,
+          unit.employeeIds.map((employeeId) =>
+            manager.create(TripPassenger, {
+              tripId: trip.id,
+              employeeId,
+            }),
+          ),
+        );
+      }
+
+      // Cerrado el servicio no se vuelve a cobrar transporte al cliente.
+      if (!soloRegresoTrasCierre) {
+        await this.recalculateTransportCharge(manager, service);
+        await this.resolverSaldoAFavor(manager, {
+          serviceId,
+          confirmar: dto.confirmarSaldoAFavor,
+          actorId: actor.id,
+          motivo: 'Unidades de transporte quitadas de un grupo ya pagado',
+        });
+      }
+      await manager.save(
+        ServiceGroupAudit,
+        manager.create(ServiceGroupAudit, {
+          serviceId,
+          requestId: null,
+          actorUserId: actor.id,
+          action: 'transportes_configurados',
+          before: {
+            units: existingTrips.map((trip) => ({
+              id: trip.id,
+              direction: trip.tipo,
+              unitNumber: trip.unitNumber,
+              provider: trip.proveedorTransporte,
+              employeeIds: trip.passengers?.map((item) => item.employeeId),
+            })),
+          },
+          after: { units: dto.transportUnits },
+          reason: null,
+        }),
+      );
+      return { sueltas, temporizadores };
+    });
+
+    this.avisarUnidadesSoltadas(cambios);
+
+    const result = await this.findService(serviceId, actor);
+    // En curso solo sale la ida; con el servicio ya cerrado, el regreso.
+    const reparte =
+      result.estado === 'en_curso'
+        ? !this.saldoBloqueaReparto(result)
+          ? 'ida'
+          : null
+        : result.estado === 'finalizado'
+          ? 'regreso'
+          : null;
+    // Reparte todo lo pendiente del tramo, no solo lo tocado: una unidad que
+    // no cambio puede seguir sin repartir (grupo en transferencia con saldo).
+    if (reparte) await this.dispatchPendingTrips(result, reparte);
     await this.notifyPendingTransfer(result);
     return result;
   }
@@ -1946,10 +2279,17 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
   ) {
     await this.dataSource.transaction(async (manager) => {
       const service = await this.lockGroupService(manager, serviceId, actor);
+      this.assertGrupoAbierto(
+        service,
+        ['pendiente', 'en_curso'],
+        'cargos de transporte',
+      );
       const before = Number(service.customerTransportCharge ?? 0);
-      service.manualTransportAdjustment =
-        Number(service.manualTransportAdjustment) + dto.amount;
-      service.customerTransportCharge = before + dto.amount;
+      service.manualTransportAdjustment = sumMoney([
+        service.manualTransportAdjustment,
+        dto.amount,
+      ]);
+      service.customerTransportCharge = sumMoney([before, dto.amount]);
       service.totalTransporte = Number(service.customerTransportCharge);
       await this.guardarServicio(manager, service);
       await manager.save(
@@ -1988,76 +2328,500 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         { requestId: id, status: 'reservada' },
         { status: 'liberada' },
       );
+      // El asiento viaja con la cancelacion: fuera de la transaccion, un fallo
+      // entre las dos dejaba la solicitud cancelada sin rastro.
+      await manager.save(
+        ServiceGroupAudit,
+        manager.create(ServiceGroupAudit, {
+          serviceId: null,
+          requestId: id,
+          actorUserId: actor.id,
+          action: 'solicitud_cancelada',
+          before: null,
+          after: null,
+          reason: null,
+        }),
+      );
     });
-    await this.audit(null, id, actor.id, 'solicitud_cancelada', null, null);
     return { cancelled: true };
   }
 
-  async cancelService(serviceId: string, actor: Actor) {
-    const current = await this.findService(serviceId, actor);
-    if (current.estado === 'cancelado') return { cancelled: true };
-    if (current.estado === 'finalizado') {
-      throw new ConflictException(
-        'No se puede cancelar un servicio grupal finalizado',
+  /**
+   * Cancela un grupo que aun no empezo. Uno en curso solo se cierra (con la
+   * responsable o con la oficina) y su anulacion es de administracion
+   * (`administrativelyCancel`): cancelar a mitad de servicio dejaba el total en
+   * cero sobre algo que si ocurrio.
+   */
+  async cancelService(
+    serviceId: string,
+    dto: CancelServiceDto,
+    actor: Actor,
+  ): Promise<{ cancelled: true; reembolsoPendiente: number }> {
+    const cancelacion = await this.dataSource.transaction(async (manager) => {
+      const service = await this.lockGroupService(manager, serviceId, actor);
+      if (service.estado === 'cancelado') return null;
+      this.assertGrupoAbierto(
+        service,
+        ['pendiente'],
+        'cancelarse. Un grupo finalizado no se cancela y uno en curso se cierra; su anulación es de administración',
+      );
+      return this.cancelarGrupo(manager, service, {
+        actorId: actor.id,
+        reason: dto.reason,
+        note: dto.note?.trim() || null,
+        solicitud: 'cancelada',
+      });
+    });
+    if (!cancelacion) return { cancelled: true, reembolsoPendiente: 0 };
+    await this.despuesDeCancelar(cancelacion);
+    return {
+      cancelled: true,
+      reembolsoPendiente: cancelacion.reembolsoPendiente,
+    };
+  }
+
+  /**
+   * La cancelacion de un grupo, una sola para quien la pide a mano y para el
+   * vencimiento de la reserva. Corre dentro de la transaccion del llamador, con
+   * el servicio ya bloqueado: antes `cancelService` competia con `start` y con
+   * los pagos sin bloqueo, y el vencimiento ni siquiera cancelaba los viajes
+   * (los Uber quedaban `aceptado` bajo un servicio cancelado).
+   *
+   * Todo lo que ocurre fuera de la base (avisos, soltar a los choferes) se
+   * devuelve para hacerlo despues del commit.
+   */
+  private async cancelarGrupo(
+    manager: EntityManager,
+    service: Servicios,
+    opciones: {
+      actorId: string | null;
+      reason: CancellationReason;
+      note: string | null;
+      solicitud: 'cancelada' | 'vencida';
+    },
+  ): Promise<CancelacionDeGrupo> {
+    const serviceId = service.id;
+    const estadoPrevio = service.estado;
+    const ahora = new Date();
+    const abiertos = Not(In(['finalizado', 'cancelado', 'rechazado']));
+
+    const viajes = await manager.find(Viajes, {
+      where: { servicioId: serviceId, estado: abiertos },
+    });
+    await manager.update(
+      Viajes,
+      { servicioId: serviceId, estado: abiertos },
+      { estado: 'cancelado', ofertaExpiraEn: null },
+    );
+
+    const participantes = await manager.find(ServiceParticipant, {
+      where: {
+        serviceId,
+        status: In(['reservada', 'pendiente_pago', 'activa']),
+      },
+      relations: { employee: true },
+    });
+    if (participantes.length) {
+      await manager.update(
+        ServiceParticipant,
+        { id: In(participantes.map((item) => item.id)) },
+        { status: 'cancelada', holdExpiresAt: null, removedAt: ahora },
+      );
+    }
+    // `disponible = false` solo se pone al iniciar: soltar a quien nunca fue
+    // marcada volvia disponible a una modelo que se puso no disponible sola.
+    for (const participante of participantes) {
+      if (participante.status !== 'activa') continue;
+      await this.liberarDisponibilidad(manager, participante.employeeId);
+    }
+
+    const solicitud = await manager.findOneBy(GroupServiceRequest, {
+      serviceId,
+    });
+    if (solicitud) {
+      await manager.update(
+        GroupServiceRequestSelection,
+        {
+          requestId: solicitud.id,
+          status: In(['reservada', 'confirmada']),
+        },
+        { status: 'liberada' },
+      );
+      await manager.update(
+        GroupServiceRequest,
+        { id: solicitud.id },
+        { status: opciones.solicitud, holdExpiresAt: null },
       );
     }
 
-    await this.dataSource.transaction(async (manager) => {
-      await manager.update(Servicios, serviceId, { estado: 'cancelado' });
-      await manager.update(
-        Viajes,
-        {
-          servicioId: serviceId,
-          estado: Not(In(['finalizado', 'cancelado', 'rechazado'])),
-        },
-        { estado: 'cancelado' },
-      );
-      const participants = await manager.find(ServiceParticipant, {
-        where: {
-          serviceId,
-          status: In(['reservada', 'pendiente_pago', 'activa']),
-        },
-      });
-      if (participants.length) {
-        await manager.update(
-          ServiceParticipant,
-          { id: In(participants.map((item) => item.id)) },
-          { status: 'cancelada', holdExpiresAt: null, removedAt: new Date() },
-        );
-        for (const participant of participants) {
-          const activeElsewhere = await manager.exists(ServiceParticipant, {
-            where: {
-              employeeId: participant.employeeId,
-              serviceId: Not(serviceId),
-              status: In(['reservada', 'pendiente_pago', 'activa']),
-            },
-          });
-          if (!activeElsewhere) {
-            await manager.update(Empleadas, participant.employeeId, {
-              disponible: true,
-            });
-          }
-        }
-      }
-      await manager.update(
-        GroupServiceRequest,
-        { serviceId },
-        { status: 'cancelada', holdExpiresAt: null },
-      );
+    await manager.update(Servicios, serviceId, {
+      estado: 'cancelado',
+      operationalState: 'cancelado',
+      motivoCancelacion: opciones.reason,
+      notaCancelacion: opciones.note,
+      canceladoPorUserId: opciones.actorId,
+      canceladoAt: ahora,
+      employeeAcceptanceExpiresAt: null,
+      esperaExpiraAt: null,
+      proximoRecordatorioRegresoAt: null,
     });
-    await this.audit(
+
+    const reembolso = await this.asentarReembolso(manager, {
       serviceId,
-      null,
-      actor.id,
-      'servicio_grupal_cancelado',
-      { estado: current.estado },
-      { estado: 'cancelado' },
-    );
-    this.realtime.emitToBoss(current.jefeId, {
-      type: 'group_service_cancelled',
-      data: { serviceId },
+      totalADevolver: Number(service.totalPaid),
+      motivo: `Cancelación del servicio grupal (${opciones.reason})`,
+      actorId: opciones.actorId,
     });
-    return { cancelled: true };
+
+    await manager.save(
+      ServiceGroupAudit,
+      manager.create(ServiceGroupAudit, {
+        serviceId,
+        requestId: solicitud?.id ?? null,
+        actorUserId: opciones.actorId,
+        action: 'servicio_grupal_cancelado',
+        before: { estado: estadoPrevio },
+        after: {
+          estado: 'cancelado',
+          motivo: opciones.reason,
+          reembolsoPendiente: reembolso,
+        },
+        reason: opciones.note,
+      }),
+    );
+
+    return {
+      serviceId,
+      jefeId: service.jefeId,
+      conversationId: solicitud?.conversationId ?? null,
+      porVencimiento: opciones.solicitud === 'vencida',
+      viajes,
+      employeeIds: participantes.map((item) => item.employeeId),
+      usuarioIds: participantes
+        .map((item) => item.employee?.usuarioId)
+        .filter((id): id is string => Boolean(id)),
+      reembolsoPendiente: reembolso,
+    };
+  }
+
+  /**
+   * Deja asentado lo cobrado que aun no se devolvio. El monto es lo pagado menos
+   * lo que ya tiene un reembolso vivo (una reduccion previa ya devolvio parte):
+   * sin restarlo, cancelar despues pediria devolver dos veces lo mismo.
+   * Devuelve el monto asentado, 0 si no habia nada que devolver.
+   */
+  private async asentarReembolso(
+    manager: EntityManager,
+    datos: {
+      serviceId: string;
+      /** Lo que en total se le debe devolver al cliente por este servicio. */
+      totalADevolver: number;
+      motivo: string;
+      actorId: string | null;
+    },
+  ): Promise<number> {
+    const [fila] = (await manager.query(
+      `SELECT COALESCE(SUM(monto), 0) AS ya
+         FROM reembolsos_de_servicio
+        WHERE service_id = $1 AND estado <> 'descartado'`,
+      [datos.serviceId],
+    )) as Array<{ ya: string }>;
+    const monto = fromCents(
+      toCents(datos.totalADevolver) - toCents(fila?.ya ?? 0),
+    );
+    if (monto <= 0) return 0;
+    await manager.save(
+      ServiceRefund,
+      manager.create(ServiceRefund, {
+        serviceId: datos.serviceId,
+        monto,
+        estado: 'pendiente',
+        motivo: datos.motivo.slice(0, 300),
+        creadoPor: datos.actorId,
+      }),
+    );
+    return monto;
+  }
+
+  /**
+   * Tras un cambio que reduce lo que debe el cliente, comprueba si quedo dinero
+   * a su favor. Sin confirmacion el cambio entero se revierte (lanza dentro de
+   * la transaccion del llamador); con ella queda un reembolso pendiente por lo
+   * que aun no se habia mandado devolver.
+   */
+  private async resolverSaldoAFavor(
+    manager: EntityManager,
+    datos: {
+      serviceId: string;
+      confirmar: boolean | undefined;
+      actorId: string;
+      motivo: string;
+    },
+  ): Promise<void> {
+    const [fila] = (await manager.query(
+      `SELECT saldo_a_favor FROM servicios WHERE id = $1`,
+      [datos.serviceId],
+    )) as Array<{ saldo_a_favor: string }>;
+    const saldo = Number(fila?.saldo_a_favor ?? 0);
+    if (saldo <= 0.009) return;
+    if (!datos.confirmar) {
+      throw new ConflictException(
+        `Este cambio deja ${saldo.toFixed(2)} a favor del cliente. Confirma para generar un reembolso pendiente.`,
+      );
+    }
+    await this.asentarReembolso(manager, {
+      serviceId: datos.serviceId,
+      totalADevolver: saldo,
+      motivo: datos.motivo,
+      actorId: datos.actorId,
+    });
+  }
+
+  /**
+   * Una unidad deja de ser de su chofer (se quito, cambio de proveedor o se
+   * quedo sin pasajeras). Un chofer que ya habia aceptado queda marcado como
+   * ocupado, y nada de esto pasa por finalizar ni por rechazar el viaje: sin
+   * soltarlo se quedaria ocupado para siempre y el reparto dejaria de contarlo.
+   * Una oferta pendiente no lo marca; solo se retira. Se libera a quien no
+   * tenga otro viaje abierto (el viaje ya se guardo, asi que no se cuenta). Los
+   * avisos salen despues del commit con `avisarUnidadesSoltadas`.
+   */
+  private async soltarChoferDeLaUnidad(
+    manager: EntityManager,
+    previo: { id: string; choferId: string | null; estado: string },
+    destino: { sueltas: ChoferSoltado[]; temporizadores: string[] },
+  ): Promise<void> {
+    destino.temporizadores.push(previo.id);
+    if (!previo.choferId) return;
+    const aceptado = previo.estado !== 'notificado';
+    destino.sueltas.push({
+      tripId: previo.id,
+      choferId: previo.choferId,
+      aceptado,
+    });
+    if (!aceptado) return;
+    const abiertos = await manager.count(Viajes, {
+      where: {
+        choferId: previo.choferId,
+        estado: Not(In(['finalizado', 'cancelado', 'rechazado'])),
+      },
+    });
+    if (abiertos === 0) {
+      await manager.update(Choferes, previo.choferId, { disponible: true });
+    }
+  }
+
+  /** Despues del commit: apaga los temporizadores y avisa a los choferes. */
+  private avisarUnidadesSoltadas(cambios: {
+    sueltas: ChoferSoltado[];
+    temporizadores: string[];
+  }): void {
+    for (const tripId of cambios.temporizadores) {
+      this.servicesService.clearDispatchTimeout(tripId);
+    }
+    for (const suelta of cambios.sueltas) {
+      this.realtime.emitToDriver(
+        suelta.choferId,
+        suelta.aceptado
+          ? { type: 'trip_cancelled', data: { tripIds: [suelta.tripId] } }
+          : { type: 'trip_offer_released', data: { tripId: suelta.tripId } },
+      );
+    }
+  }
+
+  /**
+   * Las personas se vuelven a comprobar al reservar, cotizar e iniciar: una
+   * sancion o un cierre de jornada entre medias no se veia, y por API se podia
+   * reservar a una modelo sancionada. Solo `addParticipant` lo hacia.
+   */
+  private async assertPersonasHabilitadas(
+    manager: EntityManager,
+    employeeIds: string[],
+  ): Promise<void> {
+    if (!employeeIds.length) return;
+    const modelos = await manager.find(Empleadas, {
+      where: { id: In(employeeIds) },
+    });
+    const usuarios = await manager.find(Usuarios, {
+      where: { id: In(modelos.map((modelo) => modelo.usuarioId)) },
+    });
+    const usuarioPorId = new Map(usuarios.map((u) => [u.id, u]));
+    for (const modelo of modelos) {
+      if (!usuarioPorId.get(modelo.usuarioId)?.enJornada) {
+        throw new ConflictException(
+          `${modelo.nombreArtistico} no está en jornada`,
+        );
+      }
+      await this.discipline.assertOperationallyAllowed('employee', modelo.id);
+    }
+  }
+
+  /** `disponible = true` solo si no le queda otro servicio vivo. */
+  private async liberarDisponibilidad(
+    manager: EntityManager,
+    employeeId: string,
+  ): Promise<void> {
+    const [fila] = (await manager.query(
+      `SELECT (
+          EXISTS (
+            SELECT 1 FROM servicios s
+             WHERE s.empleada_id = $1
+               AND s.estado IN ('pendiente', 'agendado', 'en_curso')
+               AND s.deleted_at IS NULL
+          ) OR EXISTS (
+            SELECT 1 FROM service_participants p
+              JOIN servicios s ON s.id = p.service_id
+             WHERE p.employee_id = $1
+               AND p.status IN ('reservada', 'pendiente_pago', 'activa')
+               AND s.estado IN ('pendiente', 'agendado', 'en_curso')
+               AND s.deleted_at IS NULL
+          )
+        ) AS vivo`,
+      [employeeId],
+    )) as Array<{ vivo: boolean }>;
+    if (!fila?.vivo) {
+      await manager.update(Empleadas, employeeId, { disponible: true });
+    }
+  }
+
+  /**
+   * Lo que sigue a una cancelacion ya confirmada: soltar a los choferes y sus
+   * temporizadores y avisar a todos. Nada de esto deshace la cancelacion, por
+   * eso cada aviso va aislado.
+   */
+  private async despuesDeCancelar(c: CancelacionDeGrupo): Promise<void> {
+    for (const viaje of c.viajes) {
+      this.servicesService.clearDispatchTimeout(viaje.id);
+    }
+    try {
+      await this.servicesService.liberarChoferesDe(c.viajes);
+    } catch (error) {
+      this.logger.error(
+        `No se pudo liberar a los choferes del grupal ${c.serviceId}: ${describeError(error)}`,
+      );
+    }
+    this.realtime.emitToBoss(c.jefeId, {
+      type: 'group_service_cancelled',
+      data: { serviceId: c.serviceId },
+    });
+    for (const employeeId of c.employeeIds) {
+      this.realtime.emitToEmployee(employeeId, {
+        type: 'group_service_cancelled',
+        data: { serviceId: c.serviceId },
+      });
+    }
+    await this.grupoWeb.avisarCancelacion(
+      { conversationId: c.conversationId },
+      { porVencimiento: c.porVencimiento },
+    );
+    await this.avisarCancelacionAChoferes(c);
+    for (const usuarioId of c.usuarioIds) {
+      try {
+        await this.notifications.notificar(usuarioId, {
+          titulo: 'Servicio cancelado',
+          cuerpo: 'Un servicio grupal tuyo se canceló. Toca para verlo.',
+          url: '/empleada/portal',
+          tag: `grupo-cancelado-${c.serviceId}`,
+          requireInteraction: true,
+          relatedEntityId: c.serviceId,
+          dedupeKey: `group_service_cancelled:${c.serviceId}:${usuarioId}`,
+        });
+      } catch (error) {
+        this.logger.error(
+          `No se pudo avisar la cancelación del grupal ${c.serviceId}: ${describeError(error)}`,
+        );
+      }
+    }
+  }
+
+  private async avisarCancelacionAChoferes(c: CancelacionDeGrupo) {
+    const choferIds = [
+      ...new Set(
+        c.viajes
+          .map((viaje) => viaje.choferId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (!choferIds.length) return;
+    try {
+      const choferes = await this.dataSource
+        .getRepository(Choferes)
+        .find({ where: { id: In(choferIds) }, select: { usuarioId: true } });
+      for (const chofer of choferes) {
+        await this.notifications.notificar(chofer.usuarioId, {
+          titulo: 'Viaje cancelado',
+          cuerpo: 'Se canceló el servicio de uno de tus viajes.',
+          url: '/chofer/portal',
+          tag: `grupo-viaje-cancelado-${c.serviceId}`,
+          requireInteraction: true,
+          relatedEntityId: c.serviceId,
+          dedupeKey: `group_trip_cancelled:${c.serviceId}:${chofer.usuarioId}`,
+        });
+      }
+    } catch (error) {
+      this.logger.error(
+        `No se pudo avisar a los choferes del grupal ${c.serviceId}: ${describeError(error)}`,
+      );
+    }
+  }
+
+  /** Reembolsos de grupos, por defecto los que siguen pendientes. Solo admin. */
+  async listRefunds(estado?: string) {
+    const filtro = ['pendiente', 'pagado', 'descartado'].includes(estado ?? '')
+      ? (estado as ServiceRefund['estado'])
+      : 'pendiente';
+    return this.refunds.find({
+      where: { estado: filtro },
+      order: { createdAt: 'DESC' },
+      take: 200,
+    });
+  }
+
+  /**
+   * Cierra un reembolso: `pagado` cuando la oficina ya devolvio el dinero,
+   * `descartado` (con motivo) cuando no procede. Una vez resuelto no se reabre.
+   */
+  async resolveRefund(
+    refundId: string,
+    dto: ResolveGroupRefundDto,
+    actor: Actor,
+  ) {
+    if (actor.rol !== 'admin') {
+      throw new ForbiddenException('Solo administración resuelve reembolsos');
+    }
+    const nota = dto.nota?.trim() || null;
+    if (dto.estado === 'descartado' && (nota?.length ?? 0) < 10) {
+      throw new BadRequestException(
+        'Explica por qué se descarta el reembolso (al menos 10 caracteres)',
+      );
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const reembolso = await manager.findOne(ServiceRefund, {
+        where: { id: refundId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!reembolso) throw new NotFoundException('Reembolso no encontrado');
+      if (reembolso.estado !== 'pendiente')
+        throw new ConflictException('Este reembolso ya fue resuelto');
+      reembolso.estado = dto.estado;
+      reembolso.resueltoPor = actor.id;
+      reembolso.resueltoAt = new Date();
+      reembolso.notaResolucion = nota;
+      const guardado = await manager.save(ServiceRefund, reembolso);
+      await manager.save(
+        ServiceGroupAudit,
+        manager.create(ServiceGroupAudit, {
+          serviceId: reembolso.serviceId,
+          requestId: null,
+          actorUserId: actor.id,
+          action: 'reembolso_resuelto',
+          before: { estado: 'pendiente', monto: Number(reembolso.monto) },
+          after: { estado: dto.estado },
+          reason: nota,
+        }),
+      );
+      return guardado;
+    });
   }
 
   async findService(serviceId: string, actor: Actor) {
@@ -2114,10 +2878,23 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       throw new ForbiddenException(
         'Solamente la responsable puede finalizar el servicio',
       );
-    return this.cerrarComoResponsable(
+    const cerrado = await this.cerrarComoResponsable(
       serviceId,
       access.participant.employee.usuarioId,
     );
+    /*
+     * Un resumen y no el servicio: devolver la entidad llevaba al portal la
+     * ficha completa del cliente, las fichas de las demas participantes y todos
+     * los viajes.
+     */
+    return {
+      duracion: `${Number(cerrado?.duracionFinalHoras ?? 0)} horas`,
+      horasFacturadas: Number(cerrado?.duracionFinalHoras ?? 0),
+      totalACobrar: Number(cerrado?.totalFinal ?? 0),
+      metodoPago: cerrado?.metodoPago ?? null,
+      clienteNombre: cerrado?.cliente?.nombre ?? null,
+      tieneServicioSiguiente: false,
+    };
   }
 
   /**
@@ -2127,7 +2904,12 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
    * puedan divergir: el saldo pendiente, el estado y los avisos son los mismos
    * se entre por donde se entre.
    */
-  private async cerrarComoResponsable(serviceId: string, actorUserId: string) {
+  private async cerrarComoResponsable(
+    serviceId: string,
+    actorUserId: string,
+    oficina?: { motivo: string },
+  ) {
+    const saldoAlCerrar = { monto: 0, jefeId: '' };
     await this.dataSource.transaction(async (manager) => {
       const service = await manager.findOne(Servicios, {
         where: { id: serviceId, serviceType: 'grupal' },
@@ -2137,14 +2919,28 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         throw new NotFoundException('Servicio grupal no encontrado');
       if (service.estado !== 'en_curso')
         throw new ConflictException('El servicio ya no está activo');
+      /*
+       * La responsable no cierra con saldo por transferir: es la regla que
+       * protege el cobro. La oficina si puede, con motivo, y el saldo queda
+       * como deuda del cliente (asentada en la auditoria).
+       */
       if (
+        !oficina &&
         service.metodoPago === 'transferencia' &&
         Number(service.pendingBalance) > 0.009
       )
         throw new ConflictException(
           'No se puede finalizar mientras exista saldo pendiente',
         );
+      saldoAlCerrar.jefeId = service.jefeId;
+      if (service.metodoPago === 'transferencia')
+        saldoAlCerrar.monto = Number(service.pendingBalance);
       const now = new Date();
+      if (oficina) {
+        service.cerradoPorOficinaUserId = actorUserId;
+        service.cerradoPorOficinaAt = now;
+        service.motivoCierreOficina = oficina.motivo;
+      }
       service.estado = 'finalizado';
       service.horaFinServicio = now;
       service.duracionFinalHoras = service.horaInicioServicio
@@ -2157,7 +2953,17 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         : Number(service.duracionPactadaHoras);
       service.estadoLiquidacion = 'transporte_pendiente';
       service.recordatoriosRegreso = 0;
-      service.proximoRecordatorioRegresoAt = new Date(Date.now() + 5 * 60_000);
+      // El recordatorio pide a la oficina que arme el regreso: si el grupo ya
+      // lo trae configurado no hay nada que recordar.
+      const regresosArmados = await manager.count(Viajes, {
+        where: {
+          servicioId: serviceId,
+          tipo: 'regreso',
+          estado: Not(In(['cancelado', 'rechazado'])),
+        },
+      });
+      service.proximoRecordatorioRegresoAt =
+        regresosArmados > 0 ? null : new Date(Date.now() + 5 * 60_000);
       await this.guardarServicio(manager, service);
 
       const active = await manager.find(ServiceParticipant, {
@@ -2201,21 +3007,170 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           after: {
             durationFinalHours: service.duracionFinalHoras,
             totalFinal: service.totalFinal,
+            cierre: oficina ? 'oficina' : 'responsable',
           },
+          reason: oficina?.motivo ?? null,
+        }),
+      );
+      if (oficina && saldoAlCerrar.monto > 0.009) {
+        await manager.save(
+          ServiceGroupAudit,
+          manager.create(ServiceGroupAudit, {
+            serviceId,
+            requestId: null,
+            actorUserId,
+            action: 'cerrado_con_saldo',
+            before: null,
+            after: { saldoPendiente: saldoAlCerrar.monto },
+            reason: oficina.motivo,
+          }),
+        );
+      }
+    });
+    // Si el sincronizado de la oficina falla, la modelo no debe ver un 500
+    // tras haber cerrado bien; el barrido de la oficina lo recoge.
+    await this.sincronizarOficina(serviceId);
+    await this.repartirRegresosAlCerrar(serviceId);
+    await this.avisarCierre(serviceId, saldoAlCerrar.jefeId);
+    return this.services.findOne({
+      where: { id: serviceId },
+      relations: { cliente: true },
+    });
+  }
+
+  /** Tras cerrar: el jefe ve el cambio en vivo y el cliente se entera. */
+  private async avisarCierre(serviceId: string, jefeId: string) {
+    this.realtime.emitToBoss(jefeId, {
+      type: 'group_service_finished',
+      data: { serviceId },
+    });
+    // El cierre ya esta hecho: ningun aviso que falle puede deshacerlo.
+    try {
+      await this.grupoWeb.avisarCierre(await this.origenWeb(serviceId));
+      // Un cierre con saldo por transferir vuelve a pedirselo al cliente.
+      const servicio = await this.services.findOne({
+        where: { id: serviceId },
+        select: { id: true, metodoPago: true, pendingBalance: true },
+      });
+      if (servicio) await this.notifyPendingTransfer(servicio);
+    } catch (error) {
+      this.logger.error(
+        `No se pudo avisar el cierre del grupal ${serviceId}: ${describeError(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Cierre de la oficina (jefe del servicio o admin). Reutiliza el cierre de la
+   * responsable, pero admite saldo por transferir y deja quien y por que: es la
+   * salida de un grupo en curso que nadie podia cerrar (una hora mas sin pagar)
+   * y que solo se podia cancelar siendo un servicio que si ocurrio.
+   */
+  async finishByOffice(
+    serviceId: string,
+    dto: CerrarPorOficinaDto,
+    actor: Actor,
+  ) {
+    const existente = await this.services.findOne({
+      where: { id: serviceId, serviceType: 'grupal' },
+      select: { id: true, jefeId: true, estado: true },
+    });
+    if (!existente)
+      throw new NotFoundException('Servicio grupal no encontrado');
+    if (actor.rol !== 'admin' && existente.jefeId !== actor.id)
+      throw new ForbiddenException('No puedes gestionar este servicio');
+    await this.cerrarComoResponsable(serviceId, actor.id, {
+      motivo: dto.motivo.trim(),
+    });
+    return this.findService(serviceId, actor);
+  }
+
+  /**
+   * Devuelve las horas de una ampliacion en curso que el cliente no pago
+   * (`pendingDurationHours`): las participantes vuelven a las horas de antes y
+   * el saldo a cero. La responsable no podia cerrar con esa ampliacion colgando.
+   */
+  async revertPendingDuration(
+    serviceId: string,
+    dto: RevertPendingDurationDto,
+    actor: Actor,
+  ) {
+    await this.dataSource.transaction(async (manager) => {
+      const service = await this.lockGroupService(manager, serviceId, actor);
+      this.assertGrupoAbierto(service, ['en_curso'], 'revertir una ampliación');
+      const pendientes = Number(service.pendingDurationHours ?? 0);
+      if (!pendientes)
+        throw new ConflictException(
+          'El servicio no tiene una ampliación por pagar',
+        );
+      const delta = pendientes - Number(service.duracionPactadaHoras);
+      const participantes = await manager.find(ServiceParticipant, {
+        where: { serviceId, status: 'activa' },
+      });
+      for (const participante of participantes) {
+        const horas = Math.max(
+          Number((Number(participante.billableHours) - delta).toFixed(2)),
+          0,
+        );
+        participante.billableHours = horas;
+        participante.confirmedSubtotal = multiplyMoney(
+          participante.hourlyRateSnapshot,
+          horas,
+        );
+      }
+      await manager.save(ServiceParticipant, participantes);
+      service.pendingDurationHours = null;
+      await this.guardarServicio(manager, service);
+      await this.resolverSaldoAFavor(manager, {
+        serviceId,
+        confirmar: dto.confirmarSaldoAFavor,
+        actorId: actor.id,
+        motivo: 'Ampliación de horas revertida',
+      });
+      await manager.save(
+        ServiceGroupAudit,
+        manager.create(ServiceGroupAudit, {
+          serviceId,
+          requestId: null,
+          actorUserId: actor.id,
+          action: 'ampliacion_revertida',
+          before: { pendingDurationHours: pendientes },
+          after: { durationHours: Number(service.duracionPactadaHoras) },
           reason: null,
         }),
       );
     });
-    await this.liquidationSync.syncOfficeRecord(serviceId);
-    return this.services.findOne({
-      where: { id: serviceId },
-      relations: {
-        cliente: true,
-        participantes: { employee: true },
-        viajes: true,
-        extrasServicios: { extraCatalogo: true, participant: true },
-      },
-    });
+    const result = await this.findService(serviceId, actor);
+    await this.notifyPendingTransfer(result);
+    return result;
+  }
+
+  /**
+   * Al cerrar el servicio las modelos ya estan listas para volver: es cuando
+   * salen los choferes de regreso. Un fallo aqui no deshace el cierre; el
+   * barrido de viajes sin chofer lo recoge.
+   */
+  private async repartirRegresosAlCerrar(serviceId: string): Promise<void> {
+    try {
+      const regresos = await this.trips.find({
+        where: {
+          servicioId: serviceId,
+          tipo: 'regreso',
+          proveedorTransporte: 'interno',
+          estado: 'notificado',
+        },
+        select: { id: true, choferId: true, ofertaExpiraEn: true },
+      });
+      await Promise.all(
+        regresos
+          .filter((trip) => !trip.choferId && !trip.ofertaExpiraEn)
+          .map((trip) => this.servicesService.dispatchViaje(trip.id)),
+      );
+    } catch (error) {
+      this.logger.error(
+        `No se pudo repartir el regreso del grupal ${serviceId}: ${describeError(error)}`,
+      );
+    }
   }
 
   private async findRequestForMutation(id: string, actor: Actor) {
@@ -2416,9 +3371,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       [service.id],
     );
     const ordinaryUnits = Math.max(...rows.map((row) => Number(row.count)), 0);
-    service.customerTransportCharge =
-      Number(service.transportFeeSnapshot) * ordinaryUnits +
-      Number(service.manualTransportAdjustment);
+    service.customerTransportCharge = sumMoney([
+      multiplyMoney(service.transportFeeSnapshot, ordinaryUnits),
+      service.manualTransportAdjustment,
+    ]);
     service.totalTransporte = Number(service.customerTransportCharge);
     await this.guardarServicio(manager, service);
   }
@@ -2446,13 +3402,38 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       : null;
   }
 
-  private async dispatchPendingTrips(service: Servicios) {
+  /**
+   * Solo un transfer con saldo frena el reparto. En efectivo o tarjeta el saldo
+   * existe hasta el final del servicio (se cobra al terminar), asi que exigir
+   * cero dejaba las unidades nuevas de un grupo en curso sin repartir nunca.
+   */
+  private saldoBloqueaReparto(
+    service: Pick<Servicios, 'metodoPago' | 'pendingBalance'>,
+  ): boolean {
+    return (
+      service.metodoPago === 'transferencia' &&
+      Number(service.pendingBalance) > 0.009
+    );
+  }
+
+  /**
+   * Reparte los viajes internos de un tramo que aun no tienen chofer ni oferta.
+   * El tramo se pide a proposito: la ida sale al iniciar y el regreso al cerrar;
+   * repartir ambos de una vez mandaba al chofer de regreso horas antes.
+   */
+  private async dispatchPendingTrips(
+    service: Servicios,
+    tipo: 'ida' | 'regreso',
+  ) {
     await Promise.all(
       (service.viajes ?? [])
         .filter(
           (trip) =>
+            trip.tipo === tipo &&
             trip.proveedorTransporte === 'interno' &&
-            trip.estado === 'notificado',
+            trip.estado === 'notificado' &&
+            !trip.choferId &&
+            !trip.ofertaExpiraEn,
         )
         .map((trip) => this.servicesService.dispatchViaje(trip.id)),
     );
@@ -2479,6 +3460,9 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     manager: EntityManager,
     service: Servicios,
   ) {
+    // Un servicio cancelado o finalizado ya no revive su solicitud ni sus
+    // participantes aunque el saldo llegue a cero.
+    if (!['pendiente', 'en_curso'].includes(service.estado)) return;
     if (service.pendingDurationHours) {
       service.duracionPactadaHoras = Number(service.pendingDurationHours);
       service.pendingDurationHours = null;
@@ -2618,6 +3602,79 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * La reserva vencio con dinero o una revision en camino y se alargo: el jefe
+   * tiene que saberlo para resolverlo. El push lleva clave de deduplicacion
+   * por solicitud; en su propio try/catch porque la reserva ya se alargo.
+   */
+  private async avisarReservaConTrabajoPendiente(
+    request: GroupServiceRequest,
+  ): Promise<void> {
+    this.realtime.emitToBoss(request.bossId, {
+      type: 'group_service_hold_needs_attention',
+      data: { requestId: request.id, serviceId: request.serviceId },
+    });
+    try {
+      await this.notifications.notificar(request.bossId, {
+        titulo: 'Un grupo espera tu revisión',
+        cuerpo:
+          'La reserva se alargó porque hay un pago o una aprobación pendiente.',
+        url: '/jefe?tab=grupos',
+        tag: `grupo-pendiente-${request.id}`,
+        requireInteraction: true,
+        relatedEntityId: request.serviceId ?? request.id,
+        dedupeKey: `group_hold_attention:${request.id}`,
+      });
+    } catch (err) {
+      this.logger.error(
+        'Error enviando el aviso push de la reserva alargada:',
+        err,
+      );
+    }
+  }
+
+  /**
+   * Un grupo en efectivo o tarjeta ya cotizado no vence solo (no hay pago que
+   * esperar), asi que nadie se enteraba de uno que se quedo sin iniciar. A las
+   * 2 h se le avisa una vez al jefe; el grupo sigue en "por aceptar".
+   */
+  private async avisarGruposSinIniciar(): Promise<void> {
+    const hace2h = new Date(
+      Date.now() - GroupServicesService.AVISO_SIN_INICIAR_MS,
+    );
+    const pendientes = await this.services.find({
+      where: {
+        serviceType: 'grupal',
+        estado: 'pendiente',
+        createdAt: LessThanOrEqual(hace2h),
+      },
+      select: { id: true, jefeId: true, metodoPago: true },
+    });
+    for (const servicio of pendientes) {
+      if (servicio.metodoPago === 'transferencia') continue;
+      this.realtime.emitToBoss(servicio.jefeId, {
+        type: 'group_service_not_started',
+        data: { serviceId: servicio.id },
+      });
+      try {
+        await this.notifications.notificar(servicio.jefeId, {
+          titulo: 'Un grupo sigue sin iniciar',
+          cuerpo: 'Lleva más de 2 horas por aceptar. Inícialo o cancélalo.',
+          url: '/jefe?tab=grupos',
+          tag: `grupo-sin-iniciar-${servicio.id}`,
+          requireInteraction: true,
+          relatedEntityId: servicio.id,
+          // Una sola vez por grupo: el aviso no se repite en cada pasada.
+          dedupeKey: `group_not_started:${servicio.id}`,
+        });
+      } catch (error) {
+        this.logger.error(
+          `No se pudo avisar del grupo sin iniciar ${servicio.id}: ${describeError(error)}`,
+        );
+      }
+    }
+  }
+
   private async releaseExpiredHolds() {
     const expired = await this.requests.find({
       where: {
@@ -2633,7 +3690,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       // solicitud seguia vigente con sus participantes ya cancelados, y la
       // siguiente pasada no los volvia a tocar. La fila se relee con bloqueo
       // porque otra replica, o el propio jefe, pudo resolverla entre medias.
-      const request = await this.dataSource.transaction(async (manager) => {
+      const resultado = await this.dataSource.transaction(async (manager) => {
         const actual = await manager.findOne(GroupServiceRequest, {
           where: { id: candidata.id },
           lock: { mode: 'pessimistic_write' },
@@ -2648,24 +3705,53 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         ) {
           return null;
         }
+        let cancelacion: CancelacionDeGrupo | null = null;
         if (actual.serviceId) {
-          const service = await manager.findOneBy(Servicios, {
-            id: actual.serviceId,
+          const service = await manager.findOne(Servicios, {
+            where: { id: actual.serviceId },
+            lock: { mode: 'pessimistic_write' },
           });
-          if (
-            service?.estado === 'pendiente' &&
-            Number(service.totalPaid) === 0
-          ) {
-            await manager.update(
-              ServiceParticipant,
-              {
-                serviceId: service.id,
-                status: In(['reservada', 'pendiente_pago']),
+          /*
+           * Con dinero en camino la reserva no se cancela: un pago, un
+           * comprobante en revision o una ubicacion que espera al jefe son
+           * trabajo de otra persona, y cancelar dejaba el dinero recibido sin
+           * ningun camino para aplicarse. Se alarga y se avisa.
+           */
+          if (service?.estado === 'pendiente') {
+            const enRevision = await manager.count(PaymentReceiptValidations, {
+              where: {
+                servicioId: service.id,
+                estado: Not(In(['RECHAZADO', 'PAGO_REGISTRADO'])),
               },
-              { status: 'cancelada', holdExpiresAt: null },
-            );
-            service.estado = 'cancelado';
-            await this.guardarServicio(manager, service);
+            });
+            if (
+              Number(service.totalPaid) > 0 ||
+              enRevision > 0 ||
+              ubicacionVetadaPorAprobar(service)
+            ) {
+              const alargada = new Date(
+                Date.now() + GroupServicesService.HOLD_MS,
+              );
+              await manager.update(
+                ServiceParticipant,
+                { serviceId: service.id, status: 'pendiente_pago' },
+                { holdExpiresAt: alargada },
+              );
+              actual.holdExpiresAt = alargada;
+              return {
+                request: await manager.save(GroupServiceRequest, actual),
+                alargada: true,
+                cancelacion: null,
+              };
+            }
+          }
+          if (service?.estado === 'pendiente') {
+            cancelacion = await this.cancelarGrupo(manager, service, {
+              actorId: null,
+              reason: 'problema_pago',
+              note: 'La reserva venció sin pago',
+              solicitud: 'vencida',
+            });
           }
         }
         await manager.update(
@@ -2675,9 +3761,21 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
         );
         actual.status = 'vencida';
         actual.holdExpiresAt = null;
-        return manager.save(GroupServiceRequest, actual);
+        return {
+          request: await manager.save(GroupServiceRequest, actual),
+          alargada: false,
+          cancelacion,
+        };
       });
-      if (!request) continue;
+      if (!resultado) continue;
+      const { request } = resultado;
+      if (resultado.alargada) {
+        await this.avisarReservaConTrabajoPendiente(request);
+        continue;
+      }
+      if (resultado.cancelacion) {
+        await this.despuesDeCancelar(resultado.cancelacion);
+      }
       this.realtime.emitToBoss(request.bossId, {
         type: 'group_service_hold_expired',
         data: { requestId: request.id, serviceId: request.serviceId },

@@ -36,6 +36,7 @@ const TONO: Record<string, BadgeTone> = {
   PENDIENTE_REVISION: "amber",
   DUPLICADO: "red",
   DUPLICADO_DETECTADO: "amber",
+  DUPLICADO_POR_REVISAR: "amber",
   REBOTADO: "red",
   RECHAZADO: "red",
   CUENTA_NO_AUTORIZADA: "red",

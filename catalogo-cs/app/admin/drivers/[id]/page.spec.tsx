@@ -29,6 +29,11 @@ jest.mock("@/app/admin/transport/actions", () => ({
   undoDriverSettlement: jest.fn(),
 }));
 jest.mock("@/components/dashboard/LiveMapDynamic", () => ({ __esModule: true, default: () => null }));
+jest.mock("@/lib/actions/baja-de-personas", () => ({
+  quitarPersonaAction: jest.fn(),
+  reactivarPersonaAction: jest.fn(),
+}));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 
 const usuario = getCurrentUser as jest.Mock;

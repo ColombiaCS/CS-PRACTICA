@@ -63,7 +63,7 @@ describe('servicio grupal: cambiar las horas recalcula a cada participante', () 
         (id, empleada_id, jefe_id, metodo_pago, duracion_pactada_horas,
          ubicacion_cliente_lat, ubicacion_cliente_lng,
          precio_base_hora_pactado, estado, estado_operativo, service_type)
-       VALUES ($1, $2, $3, 'efectivo', 4, 4.7, -74.0, 2500, 'agendado',
+       VALUES ($1, $2, $3, 'efectivo', 4, 4.7, -74.0, 2500, 'pendiente',
                'preparado', 'grupal')`,
       [IDS.service, IDS.empA, IDS.boss],
     );
@@ -87,7 +87,7 @@ describe('servicio grupal: cambiar las horas recalcula a cada participante', () 
   }
 
   it.each(['reservada', 'pendiente_pago', 'activa'])(
-    'participantes %s de un grupo agendado quedan en las horas nuevas',
+    'participantes %s de un grupo pendiente quedan en las horas nuevas',
     async (estado) => {
       await montar(estado);
 

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import AvisoDeNotificaciones from "@/components/pwa/AvisoDeNotificaciones";
 import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import AdminLayoutClient from "@/components/admin/AdminLayoutClient";
+import AvisosDeDuplicados from "@/components/erp/duplicados/avisos-de-duplicados";
+import BloqueDeDuplicados from "@/components/erp/duplicados/bloque-de-duplicados";
 
 export const metadata: Metadata = {
   title: "Panel de Administración -- Colombia Sexys",
@@ -21,7 +24,12 @@ export default function AdminLayout({
 }) {
   return (
     <>
-      <AdminLayoutClient>{children}</AdminLayoutClient>
+      <AdminLayoutClient>
+        <AvisoDeNotificaciones className="max-w-none px-0" />
+        <BloqueDeDuplicados base="/admin" />
+        <AvisosDeDuplicados base="/admin" />
+        {children}
+      </AdminLayoutClient>
       <ToasterDelPanel />
     </>
   );

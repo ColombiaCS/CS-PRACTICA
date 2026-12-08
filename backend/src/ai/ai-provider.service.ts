@@ -12,6 +12,12 @@ const DEFAULT_CHAT_MODEL = 'grok-4.3-latest';
 const DEFAULT_VISION_MODEL = 'grok-4.20-0309-non-reasoning';
 
 /**
+ * Modelo sin razonamiento para las tareas cortas y acotadas (la ayuda del
+ * personal): razonar solo suma costo y latencia a una respuesta de unas lineas.
+ */
+export const MODELO_SIN_RAZONAMIENTO = DEFAULT_VISION_MODEL;
+
+/**
  * Temperatura del chat con el cliente. Baja a proposito: el prompt de la modelo
  * son casi todo reglas duras (que no prometa besos, que no de horas de llegada,
  * que no confirme el servicio) y con temperaturas altas se las salta mucho mas.
@@ -70,6 +76,22 @@ const sleep = (ms: number): Promise<void> =>
     const timer = setTimeout(resolve, ms);
     timer.unref?.();
   });
+
+/** Ajustes por llamada; lo que falte se toma del entorno y de los valores del chat del cliente. */
+export interface OpcionesDeChat {
+  modelo?: string;
+  temperatura?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
+  maxReintentos?: number;
+  /** Pide al proveedor que responda un objeto JSON valido. */
+  formatoJson?: boolean;
+}
+
+export interface RespuestaDeChat {
+  contenido: string;
+  uso: { tokensEntrada: number | null; tokensSalida: number | null };
+}
 
 @Injectable()
 export class AiProviderService {
@@ -168,16 +190,36 @@ export class AiProviderService {
     siguiente?.();
   };
 
+  /** Hay clave del proveedor: permite degradar sin intentar una llamada que fallaria. */
+  estaConfigurada(): boolean {
+    return Boolean(this.getApiKey());
+  }
+
   async generateChatResponse(
     systemPrompt: string,
     history: { role: string; content: string }[],
+    opciones?: OpcionesDeChat,
   ): Promise<string> {
+    return (await this.generateChatCompletion(systemPrompt, history, opciones))
+      .contenido;
+  }
+
+  /**
+   * Igual que `generateChatResponse` pero devuelve tambien el uso de tokens, que
+   * es lo que permite registrar el costo de cada consulta.
+   */
+  async generateChatCompletion(
+    systemPrompt: string,
+    history: { role: string; content: string }[],
+    opciones: OpcionesDeChat = {},
+  ): Promise<RespuestaDeChat> {
     const apiKey = this.getApiKey();
     if (!apiKey) {
       throw new Error('XAI_API_KEY is not defined in environment variables');
     }
 
     const messages = [{ role: 'system', content: systemPrompt }, ...history];
+    const maxReintentos = opciones.maxReintentos ?? MAX_CHAT_RETRIES;
 
     /*
      * Reintento ante lo que es pasajero. Un 429 o un 5xx con varios clientes a
@@ -188,10 +230,10 @@ export class AiProviderService {
       const liberar = await this.tomarTurno();
       let esperaMs: number;
       try {
-        return await this.pedirRespuesta(apiKey, messages);
+        return await this.pedirRespuesta(apiKey, messages, opciones);
       } catch (err: unknown) {
         const reintentable = readRetryDelayMs(err);
-        if (reintentable === null || intento >= MAX_CHAT_RETRIES) throw err;
+        if (reintentable === null || intento >= maxReintentos) throw err;
         if (reintentable > MAX_CHAT_RETRY_WAIT_MS) {
           this.logger.warn(
             `El proveedor pide esperar ${Math.round(reintentable / 1000)} s; ` +
@@ -201,7 +243,7 @@ export class AiProviderService {
         }
         esperaMs = reintentable;
         this.logger.warn(
-          `Llamada a la IA reintentable (intento ${intento + 1}/${MAX_CHAT_RETRIES}), ` +
+          `Llamada a la IA reintentable (intento ${intento + 1}/${maxReintentos}), ` +
             `se repite en ${Math.round(esperaMs / 1000)} s.`,
         );
       } finally {
@@ -217,9 +259,12 @@ export class AiProviderService {
   private async pedirRespuesta(
     apiKey: string,
     messages: { role: string; content: string }[],
-  ): Promise<string> {
+    opciones: OpcionesDeChat,
+  ): Promise<RespuestaDeChat> {
+    const timeoutMs = opciones.timeoutMs ?? CHAT_TIMEOUT_MS;
+    const modelo = opciones.modelo || this.chatModel;
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       const response = await fetch('https://api.x.ai/v1/chat/completions', {
@@ -229,10 +274,13 @@ export class AiProviderService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: this.chatModel,
+          model: modelo,
           messages,
-          max_tokens: MAX_CHAT_TOKENS,
-          temperature: this.chatTemperature,
+          max_tokens: opciones.maxTokens ?? MAX_CHAT_TOKENS,
+          temperature: opciones.temperatura ?? this.chatTemperature,
+          ...(opciones.formatoJson
+            ? { response_format: { type: 'json_object' } }
+            : {}),
         }),
         signal: controller.signal,
       });
@@ -261,18 +309,26 @@ export class AiProviderService {
       // modelo agoto el presupuesto razonando, y eso conviene verlo en el log.
       if (!content.trim()) {
         this.logger.error(
-          `El modelo ${this.chatModel} devolvio una respuesta vacia ` +
+          `El modelo ${modelo} devolvio una respuesta vacia ` +
             `(finish_reason: ${data.choices?.[0]?.finish_reason ?? 'desconocido'}).`,
         );
         throw new Error('La IA devolvió una respuesta vacía.');
       }
 
-      return content;
+      const uso = data.usage as
+        { prompt_tokens?: number; completion_tokens?: number } | undefined;
+      return {
+        contenido: content,
+        uso: {
+          tokensEntrada: uso?.prompt_tokens ?? null,
+          tokensSalida: uso?.completion_tokens ?? null,
+        },
+      };
     } catch (err: any) {
       clearTimeout(timeoutId);
       if (err.name === 'AbortError') {
         this.logger.error(
-          `xAI API call timed out after ${CHAT_TIMEOUT_MS / 1000} seconds`,
+          `xAI API call timed out after ${timeoutMs / 1000} seconds`,
         );
         throw new Error(
           'La llamada a la API de IA superó el tiempo límite de espera.',

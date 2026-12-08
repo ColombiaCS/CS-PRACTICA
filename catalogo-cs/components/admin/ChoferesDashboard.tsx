@@ -10,13 +10,13 @@ import { Ban } from "lucide-react";
 import {
   getChoferesAction,
   createChoferAction,
-  deleteChoferAction,
   setChoferDisponibilidadAction,
   updateChoferAction,
 } from "@/lib/actions/choferes";
 import UbicacionBadge from "@/components/drivers/ubicacion-badge";
 import RestablecerContrasena from "@/components/cuenta/RestablecerContrasena";
-import ConfirmDialog from "../ui/ConfirmDialog";
+import QuitarOReactivarPersona from "./quitar-o-reactivar-persona";
+import EstadoDeBaja from "./estado-de-baja";
 import InputField from "../ui/InputField";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
@@ -44,6 +44,8 @@ interface Chofer {
   disponible: boolean;
   ubicacionVieja?: boolean;
   ultimaUbicacionAt?: string | null;
+  dadoDeBajaAt?: string | null;
+  dadoDeBajaMotivo?: string | null;
 }
 
 const formatPhoneNumber = (value: string): string => {
@@ -99,7 +101,6 @@ export default function ChoferesDashboard({
     onCerrar: () => setShowModal(false),
   });
 
-  const [confirmDelete, setConfirmDelete] = useState<Chofer | null>(null);
   const [selectedEvaluationUser, setSelectedEvaluationUser] = useState<{ id: string; name: string } | null>(null);
 
   const handleSaveChofer = async (e: React.FormEvent) => {
@@ -205,18 +206,32 @@ export default function ChoferesDashboard({
     );
   };
 
-  const handleDeleteChofer = async (chofer: Chofer) => {
-    setConfirmDelete(null);
-    try {
-      const res = await deleteChoferAction(chofer.id);
-      if (!res.success) {
-        throw new Error(res.error || "No se pudo eliminar el chofer");
-      }
-      toast.success("Chofer eliminado correctamente.");
-      setChoferes((prev) => prev.filter((c) => c.id !== chofer.id));
-    } catch (err: any) {
-      toast.error(err.message || "Error al eliminar el chofer");
-    }
+  /**
+   * El backend decide si borra o da de baja; la lista se ajusta a lo que paso
+   * sin pedirla de nuevo: una baja deja la fila con su marca, un borrado la
+   * quita, y reactivar le devuelve el acceso (sigue sin disponibilidad hasta
+   * que abra su jornada).
+   */
+  const handleResultadoDeBaja = (
+    chofer: Chofer,
+    resultado: "eliminado" | "baja" | "reactivada",
+    mensaje: string,
+  ) => {
+    toast.success(mensaje);
+    setChoferes((prev) =>
+      resultado === "eliminado"
+        ? prev.filter((c) => c.id !== chofer.id)
+        : prev.map((c) =>
+            c.id === chofer.id
+              ? {
+                  ...c,
+                  disponible: false,
+                  dadoDeBajaAt:
+                    resultado === "baja" ? new Date().toISOString() : null,
+                }
+              : c,
+          ),
+    );
   };
 
   const openCreateModal = () => {
@@ -253,20 +268,6 @@ export default function ChoferesDashboard({
 
   return (
     <div className="w-full">
-      {/* Dialogo de confirmacion */}
-      <AnimatePresence>
-        {confirmDelete && (
-          <ConfirmDialog
-            key="confirm-delete"
-            title={`Eliminar a "${confirmDelete.nombre}"`}
-            description="Esta acción es permanente. El chofer perderá acceso de inmediato a la aplicación."
-            labelConfirm="Si, eliminar"
-            onConfirm={() => handleDeleteChofer(confirmDelete)}
-            onCancel={() => setConfirmDelete(null)}
-          />
-        )}
-      </AnimatePresence>
-
       {/* Modal de Crear/Editar Chofer */}
       <AnimatePresence>
         {showModal && (
@@ -473,6 +474,10 @@ export default function ChoferesDashboard({
                       >
                         {chofer.nombre}
                       </Link>
+                      <EstadoDeBaja
+                        dadoDeBajaAt={chofer.dadoDeBajaAt}
+                        motivo={chofer.dadoDeBajaMotivo}
+                      />
                       {fueraDeJornada.has(chofer.usuarioId) && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-400">
                           Fuera de jornada
@@ -535,12 +540,18 @@ export default function ChoferesDashboard({
                         />
                       </span>
                     ) : null}
-                    <button
-                      onClick={() => setConfirmDelete(chofer)}
-                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-500 uppercase hover:text-red-400 transition-colors`}
-                    >
-                      Eliminar
-                    </button>
+                    <span className={CONTROL_INTERNO}>
+                      <QuitarOReactivarPersona
+                        tipo="chofer"
+                        id={chofer.id}
+                        nombre={chofer.nombre}
+                        dadoDeBajaAt={chofer.dadoDeBajaAt}
+                        onResultado={(r) =>
+                          handleResultadoDeBaja(chofer, r.resultado, r.mensaje)
+                        }
+                        className="text-[10px] tracking-widest"
+                      />
+                    </span>
                   </td>
                 </tr>
               ))}

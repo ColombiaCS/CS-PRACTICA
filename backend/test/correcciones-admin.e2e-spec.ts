@@ -72,7 +72,7 @@ describe('correcciones del admin (PostgreSQL)', () => {
       [IDS.employee, IDS.employeeUser, IDS.admin],
     );
     await dataSource.query(
-      `INSERT INTO "clientes" (id, usuario_id, nombre) VALUES ($1, $2, 'Cli')`,
+      `INSERT INTO "clientes" (id, usuario_id, nombre, acceso_estado) VALUES ($1, $2, 'Cli', 'concedido')`,
       [IDS.client, IDS.clientUser],
     );
     await dataSource.query(

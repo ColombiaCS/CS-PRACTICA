@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { apiFetch } from "@/lib/api-server";
 import { getCurrentUser } from "@/lib/auth";
+import type { EstadoDeAcceso } from "@/lib/acceso-cliente";
 import type { ClientDossier, ClientesPage } from "@/lib/types";
 
 /**
@@ -23,10 +24,12 @@ export async function getClientes(
   search?: string,
   limit = 50,
   offset = 0,
+  acceso?: EstadoDeAcceso,
 ): Promise<ClientesPage> {
   await requireOffice();
   const params = new URLSearchParams();
   if (search?.trim()) params.set("search", search.trim());
+  if (acceso) params.set("acceso", acceso);
   params.set("limit", String(limit));
   params.set("offset", String(offset));
   return apiFetch<ClientesPage>(`/clients?${params.toString()}`, {
