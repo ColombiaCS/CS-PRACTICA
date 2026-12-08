@@ -18,6 +18,7 @@ describe('ServicesService.confirmReceiptWithCep', () => {
   let booking: any;
   let saveReceipt: jest.Mock;
   let saveService: jest.Mock;
+  let query: jest.Mock;
 
   beforeEach(() => {
     receipt = {
@@ -41,7 +42,9 @@ describe('ServicesService.confirmReceiptWithCep', () => {
     saveService = jest
       .fn()
       .mockImplementation((value) => Promise.resolve(value));
+    query = jest.fn().mockResolvedValue([]);
     const manager = {
+      query,
       getRepository: (entity: unknown) => {
         if (entity === PaymentReceiptValidations)
           return {
@@ -85,6 +88,38 @@ describe('ServicesService.confirmReceiptWithCep', () => {
     expect(booking.comprobantePendiente).toBe(false);
     expect(saveReceipt).toHaveBeenCalled();
     expect(saveService).toHaveBeenCalled();
+  });
+
+  const porReferencia = {
+    ...input,
+    claveRastreo: undefined,
+    numeroReferencia: '1234567',
+  };
+
+  it('confirma con número de referencia cuando no hay clave', async () => {
+    receipt.idSpei = 'LEIDA-POR-LA-IA';
+    await service.confirmReceiptWithCep('receipt-1', porReferencia, actor);
+    expect(receipt.referencia).toBe('1234567');
+    expect(receipt.idSpei).toBeNull();
+    expect(receipt.pagoConfirmadoAt).toBeInstanceOf(Date);
+  });
+
+  it('no confirma dos veces la misma referencia, fecha y monto', async () => {
+    query.mockResolvedValue([{}]);
+    await expect(
+      service.confirmReceiptWithCep('receipt-1', porReferencia, actor),
+    ).rejects.toThrow('usa la clave de rastreo');
+    expect(saveReceipt).not.toHaveBeenCalled();
+  });
+
+  it('exige clave de rastreo o número de referencia', async () => {
+    await expect(
+      service.confirmReceiptWithCep(
+        'receipt-1',
+        { ...input, claveRastreo: undefined },
+        actor,
+      ),
+    ).rejects.toThrow('incompletos');
   });
 
   it('no confirma un CEP por debajo del monto esperado', async () => {

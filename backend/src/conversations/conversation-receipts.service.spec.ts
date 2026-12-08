@@ -104,7 +104,7 @@ describe('ConversationReceiptsService', () => {
   let notificar: jest.SpyInstance;
   let enviar: jest.SpyInstance;
 
-  function crear(): ConversationReceiptsService {
+  function crear(avisos?: object): ConversationReceiptsService {
     return new ConversationReceiptsService(
       dataSource as any,
       conversationsRepository as any,
@@ -117,6 +117,7 @@ describe('ConversationReceiptsService', () => {
       uploadService as any,
       aiProvider as any,
       realtime as any,
+      avisos as any,
     );
   }
 
@@ -695,13 +696,57 @@ describe('ConversationReceiptsService', () => {
       expect(estadoEmitido()).toBe('rechazado');
     });
 
-    it('un monto menor que el acordado pide otro comprobante', async () => {
+    it('un monto menor que el acordado lo revisa una persona', async () => {
       aiProvider.analyzeReceipt.mockResolvedValue({
         ...ANALISIS_BUENO,
         monto: '1000',
       });
-      await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
-      expect(dataSource.query).not.toHaveBeenCalled();
+      await expect(crear().analizar(recibido())).resolves.toBe('en_revision');
+      expect(enviar).not.toHaveBeenCalled();
+    });
+
+    it('avisa a quien lleva el chat para que verifique el pago', async () => {
+      const avisos = { notificar: jest.fn().mockResolvedValue(1) };
+      dataSource.query.mockImplementation(((sql: string) =>
+        Promise.resolve(
+          sql.includes('FROM usuarios')
+            ? [{ id: 'admin-1', rol: 'admin' }]
+            : [],
+        )) as any);
+      const entrada = recibido();
+      entrada.conversation.humanOwnerId = 'admin-1';
+
+      await crear(avisos).analizar(entrada);
+
+      expect(dataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('FROM usuarios'),
+        [['admin-1']],
+      );
+      expect(avisos.notificar).toHaveBeenCalledWith(
+        'admin-1',
+        expect.objectContaining({
+          titulo: 'Comprobante por verificar',
+          url: '/admin/chats-web',
+        }),
+      );
+    });
+
+    it('la modelo de prueba se coteja contra las cuentas de prueba', async () => {
+      empleadasRepository.findOne.mockResolvedValue({
+        id: MODELO,
+        jefeId: 'jefe-1',
+        esPrueba: true,
+      });
+      await crear().analizar(recibido());
+
+      expect(empleadasRepository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({ esPrueba: true }),
+        }),
+      );
+      expect(cuentasRepository.find).toHaveBeenCalledWith({
+        where: { activa: true, soloPruebas: true },
+      });
     });
 
     it('un fallo del analizador deja la validacion en error sin lanzar', async () => {

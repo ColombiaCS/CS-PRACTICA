@@ -294,14 +294,14 @@ export class AiProviderService {
 No eres un OCR. No eres un chatbot. Tu única función es inspeccionar la imagen y devolver un JSON perfectamente estructurado.
 Extrae únicamente datos visibles en la imagen. Si una clave de rastreo, fecha, banco, cuenta o monto no se distinguen, devuelve null para ese campo; no los inventes.
 
-Hoy es ${fechaDelNegocio(new Date())} (hora del centro de México). Una fecha igual o anterior a hoy es normal; solo es futura si es posterior a ese día, sin importar lo que supongas sobre el año actual.
+Hoy es ${fechaDelNegocio(new Date())} (hora del centro de México). No juzgues la fecha del comprobante ni la compares con lo que supongas del año actual: solo cópiala. La revisa una persona.
 
 Reglas de los campos:
 - cuentaDestino, clabe y ultimos4CuentaDestino son exclusivamente de quien RECIBE el dinero. La cuenta o CLABE de quien envía nunca va en estos campos.
 - fechaTransferencia en formato AAAA-MM-DD.
-- idSpei es solo la clave de rastreo SPEI. Un número de comprobante, operación o movimiento va en folio.
+- idSpei es solo la clave de rastreo SPEI. referencia es solo lo que el comprobante llame referencia o número de referencia. Un folio, número de comprobante, operación o movimiento va en folio, no en los otros dos.
 
-Sobre el fraude: posibleFraude es true únicamente si ves señales de manipulación en la imagen (texto encimado, tipografías o alineación que no corresponden, partes borradas o pegadas) o si la fecha es posterior a hoy. NO son señales de fraude, y no van en alertas: que el monto sea pequeño, que falten el concepto, la referencia o la clave de rastreo, que la cuenta aparezca enmascarada, ni que una imagen no pruebe por sí sola que el dinero se acreditó (eso lo confirma una persona después).
+Sobre el fraude: posibleFraude es true únicamente si ves señales de manipulación en la imagen (texto encimado, tipografías o alineación que no corresponden, partes borradas o pegadas). La fecha nunca es motivo. NO son señales de fraude, y no van en alertas: que el monto sea pequeño, que falten el concepto, la referencia o la clave de rastreo, que la cuenta aparezca enmascarada, ni que una imagen no pruebe por sí sola que el dinero se acreditó (eso lo confirma una persona después).
 
 Devuelve estrictamente un JSON con esta estructura (si un dato no existe usa null):
 {

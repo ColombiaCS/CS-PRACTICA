@@ -70,6 +70,12 @@ function normalizedName(value: unknown): string {
     : '';
 }
 
+/**
+ * Solo se rechaza solo lo que no es un comprobante. Todo lo demas que la IA no
+ * da por bueno pasa a una persona, que lo contrasta con el CEP y decide: el
+ * modelo se equivoca (llego a tomar la fecha de hoy por futura) y un rechazo
+ * suyo dejaba atorado a un cliente que si habia pagado.
+ */
 export function validateReceiptAnalysis(
   analysis: any,
   expectedAmount: number,
@@ -94,6 +100,7 @@ export function validateReceiptAnalysis(
     // Las alertas no se le cuentan al cliente: le dirian que corregir.
     return {
       valid: false,
+      needsManualReview: true,
       reason: 'La imagen no permite darlo por bueno.',
       notaInterna:
         analysis.analisisIA.alertas?.join(', ') ||
@@ -103,6 +110,7 @@ export function validateReceiptAnalysis(
   if (analysis?.estadoVisual?.textoLegible === false) {
     return {
       valid: false,
+      needsManualReview: true,
       reason: 'El texto del comprobante no es suficientemente legible.',
     };
   }
@@ -121,6 +129,7 @@ export function validateReceiptAnalysis(
     return {
       valid: false,
       amount,
+      needsManualReview: true,
       reason: `El comprobante muestra $${amount.toFixed(2)}, pero se esperaban $${expectedAmount.toFixed(2)}.`,
     };
   }
@@ -203,7 +212,7 @@ export function validateReceiptAnalysis(
     return {
       valid: false,
       amount,
-      needsManualReview: missingDestination,
+      needsManualReview: true,
       reason: missingDestination
         ? 'La foto no muestra la cuenta beneficiaria; se conserva para revisión.'
         : 'La cuenta, CLABE, últimos cuatro o titular del comprobante no coincide con una cuenta autorizada.',

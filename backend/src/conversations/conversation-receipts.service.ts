@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not, Repository } from 'typeorm';
@@ -26,6 +27,7 @@ import { Clientes } from '../clients/entities/client.entity';
 import { describeError } from '../common/errors/error-message';
 import { roundMoney } from '../common/money';
 import { Empleadas } from '../employees/entities/employee.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ubicacionVetadaPorAprobar } from '../transport-operations/cobro-por-cercania';
 import { RealtimeEventsService } from '../realtime/realtime.service';
 import { AuthorizedBankAccounts } from '../services/entities/authorized-bank-account.entity';
@@ -136,6 +138,7 @@ export class ConversationReceiptsService {
     private readonly uploadService: UploadService,
     private readonly aiProvider: AiProviderService,
     private readonly realtime: RealtimeEventsService,
+    @Optional() private readonly notificaciones?: NotificationsService,
   ) {}
 
   /**
@@ -293,7 +296,14 @@ export class ConversationReceiptsService {
     let resultado: ResultadoDeComprobante | null = null;
     const empleada = await this.empleadasRepository.findOne({
       where: { id: conversation.employeeId },
-      select: { id: true, jefeId: true, jefeSecundarioId: true },
+      // `esPrueba` decide contra que cuentas se compara: sin pedirlo llegaba
+      // vacio y la modelo de prueba se cotejaba con las cuentas reales.
+      select: {
+        id: true,
+        jefeId: true,
+        jefeSecundarioId: true,
+        esPrueba: true,
+      },
     });
 
     try {
@@ -395,7 +405,68 @@ export class ConversationReceiptsService {
     }
 
     await this.contarResultado(recibido, estado, resultado);
+    // Lo que hay que contrastar con el CEP, y el duplicado, se avisan.
+    if (estado === 'recibido' || estado === 'en_revision') {
+      await this.avisarAlResponsable(recibido, empleada, 'verificar');
+    } else if (resultado?.duplicado) {
+      await this.avisarAlResponsable(recibido, empleada, 'duplicado');
+    }
     return estado;
+  }
+
+  /**
+   * Aviso push a quien lleva el chat: quien tomo el control; si nadie, el jefe
+   * del cobro o los de la modelo; sin ninguno, todos los jefes y admins. Sin
+   * datos del cliente: se lee en la pantalla de bloqueo. Nunca lanza.
+   */
+  private async avisarAlResponsable(
+    recibido: ComprobanteRecibido,
+    empleada: Pick<Empleadas, 'jefeId' | 'jefeSecundarioId'> | null,
+    motivo: 'verificar' | 'duplicado',
+  ): Promise<void> {
+    if (!this.notificaciones) return;
+    const { conversation, cobro, validation } = recibido;
+    const preferidos = conversation.humanOwnerId
+      ? [conversation.humanOwnerId]
+      : cobro.jefeId
+        ? [cobro.jefeId]
+        : [empleada?.jefeId, empleada?.jefeSecundarioId];
+    const ids = preferidos.filter((id): id is string => Boolean(id));
+    try {
+      const destinatarios: Array<{ id: string; rol: string }> =
+        await this.dataSource.query(
+          `SELECT id, rol FROM usuarios
+            WHERE activo = true
+              AND CASE WHEN cardinality($1::uuid[]) > 0
+                       THEN id = ANY($1::uuid[])
+                       ELSE rol IN ('jefe', 'admin') END`,
+          [ids],
+        );
+      await Promise.allSettled(
+        destinatarios.map((usuario) =>
+          this.notificaciones!.notificar(usuario.id, {
+            titulo:
+              motivo === 'duplicado'
+                ? 'Comprobante duplicado'
+                : 'Comprobante por verificar',
+            cuerpo:
+              motivo === 'duplicado'
+                ? 'Un cliente mandó un comprobante que ya se había usado.'
+                : 'Revisa el pago en el CEP de Banxico y confírmalo desde el chat.',
+            url:
+              usuario.rol === 'admin' ? '/admin/chats-web' : '/jefe/chats-web',
+            tag: `chat-${conversation.id}`,
+            requireInteraction: true,
+            relatedEntityId: conversation.id,
+            dedupeKey: `comprobante:${validation.id}:${usuario.id}`,
+          }),
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo avisar del comprobante ${validation.id}: ${describeError(error)}`,
+      );
+    }
   }
 
   private async servicioDeLaConversacion(

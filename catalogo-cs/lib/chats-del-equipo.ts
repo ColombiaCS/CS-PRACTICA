@@ -1,3 +1,4 @@
+import type { ReceiptVerificationInfo } from "@/components/services/receipt-verification";
 import {
   normalizar,
   type EstadoConversacion,
@@ -67,6 +68,8 @@ export type MensajeParaElEquipo = Omit<MensajeDelChat, "attachment"> & {
     address?: string;
   } | null;
   receiptValidationId: string | null;
+  /** Lo leido del comprobante, para verificarlo desde el chat. */
+  receipt?: ReceiptVerificationInfo | null;
 };
 
 export type PaginaDelEquipo = {

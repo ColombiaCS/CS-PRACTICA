@@ -156,6 +156,7 @@ function EvidenceCard({
               destinationBank: item.destinationBank,
               destinationAccount: item.destinationAccount,
               trackingKey: item.trackingKey,
+              reference: item.reference,
               transferDate: item.transferDate,
               paymentConfirmedAt: item.paymentConfirmedAt,
               ubicacionPorAprobar: item.ubicacionPorAprobar,

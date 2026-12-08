@@ -35,14 +35,31 @@ describe('validateReceiptAnalysis', () => {
   });
 
   /** Comparado en centavos: 1249.99 no alcanza 1250 por mucho redondeo. */
-  it('rechaza un monto un centavo menor que el esperado', () => {
+  it('un monto un centavo menor que el esperado pasa a una persona', () => {
     const resultado = validateReceiptAnalysis(
       { ...legible, monto: '1249.99' },
       1250,
       [CUENTA],
     );
     expect(resultado.valid).toBe(false);
-    expect(resultado.needsManualReview).toBeUndefined();
+    expect(estadoDeValidacion(resultado)).toBe('PENDIENTE_REVISION');
+  });
+
+  it('la sospecha de fraude de la IA no rechaza sola', () => {
+    const resultado = validateReceiptAnalysis(
+      { ...legible, analisisIA: { posibleFraude: true, alertas: ['rara'] } },
+      1250,
+      [CUENTA],
+    );
+    expect(estadoDeValidacion(resultado)).toBe('PENDIENTE_REVISION');
+    expect(resultado.notaInterna).toBe('rara');
+  });
+
+  it('lo que no es un comprobante si se rechaza', () => {
+    const resultado = validateReceiptAnalysis({ esComprobante: false }, 1250, [
+      CUENTA,
+    ]);
+    expect(estadoDeValidacion(resultado)).toBe('RECHAZADO');
   });
 
   it('manda a revision si el analizador no respondio', () => {
