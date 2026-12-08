@@ -112,6 +112,23 @@ export const GUIA_JEFE: readonly Seccion[] = [
     ],
   },
   {
+    id: 'jefe-transferencias',
+    titulo: 'Comprobantes de transferencia por autorizar',
+    texto:
+      'Las transferencias no se comprueban solas. Cuando un cliente manda un comprobante te llega un aviso y el bloque "esperan tu autorizacion" aparece arriba de cada pantalla. Abre Transferencias (en el menu lateral, o en Secciones desde Hoy en el movil) y filtra por Pendientes, Autorizados o Rechazados. En cada tarjeta ves la foto, el monto esperado contra el detectado, el cliente y el servicio. Abre Banxico con el boton Consultar CEP, captura los datos del CEP y pulsa Registrar confirmacion manual para autorizar el pago, o marca la transferencia como rechazada con su motivo; al cliente se le pide reenviar el comprobante. Sin servicio vinculado, acepta primero la reserva desde el chat.',
+    roles: R,
+    pantallas: ['jefe-transferencias'],
+    palabrasClave: [
+      'transferencia',
+      'comprobante',
+      'autorizar',
+      'cep',
+      'banxico',
+      'rechazar',
+      'pago',
+    ],
+  },
+  {
     id: 'jefe-duplicados',
     titulo: 'Comprobantes duplicados',
     texto:

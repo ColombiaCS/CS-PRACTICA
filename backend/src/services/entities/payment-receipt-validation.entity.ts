@@ -246,6 +246,17 @@ export class PaymentReceiptValidations {
   })
   pagoConfirmacionFuente?: 'cep';
 
+  @Column({
+    name: 'autorizacion_avisada_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  @ApiPropertyOptional({
+    description:
+      'Cuando se aviso al equipo de que este comprobante espera autorizacion manual; una sola vez',
+  })
+  autorizacionAvisadaAt?: Date | null;
+
   @Column({ name: 'draft_payload', type: 'jsonb', nullable: true })
   @ApiPropertyOptional({
     description:

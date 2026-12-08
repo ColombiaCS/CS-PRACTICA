@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeftRight,
   Bell,
   ChevronDown,
   Clock3,
@@ -21,6 +22,7 @@ const secondaryLinks = [
   { href: "/jefe/equipo", label: "Equipo", icon: UsersRound },
   { href: "/jefe/caja", label: "Caja", icon: WalletCards },
   { href: "/jefe/historial", label: "Historial", icon: Clock3 },
+  { href: "/jefe/transferencias", label: "Transferencias", icon: ArrowLeftRight },
 ];
 
 export default function TodayHeader({

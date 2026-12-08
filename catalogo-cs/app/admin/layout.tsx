@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import AvisoDeNotificaciones from "@/components/pwa/AvisoDeNotificaciones";
 import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import AdminLayoutClient from "@/components/admin/AdminLayoutClient";
+import AvisosDeComprobantes from "@/components/erp/comprobantes/avisos-de-comprobantes";
+import BloqueDeComprobantes from "@/components/erp/comprobantes/bloque-de-comprobantes";
 import AvisosDeDuplicados from "@/components/erp/duplicados/avisos-de-duplicados";
 import BloqueDeDuplicados from "@/components/erp/duplicados/bloque-de-duplicados";
 
@@ -26,7 +28,9 @@ export default function AdminLayout({
     <>
       <AdminLayoutClient>
         <AvisoDeNotificaciones className="max-w-none px-0" />
+        <BloqueDeComprobantes base="/admin" />
         <BloqueDeDuplicados base="/admin" />
+        <AvisosDeComprobantes base="/admin" />
         <AvisosDeDuplicados base="/admin" />
         {children}
       </AdminLayoutClient>

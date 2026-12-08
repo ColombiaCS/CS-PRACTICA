@@ -17,6 +17,7 @@ import type { Modelo, ModeloPayload } from "@/types";
 import ModelModal from "./ModelModal";
 import QuitarOReactivarPersona from "./quitar-o-reactivar-persona";
 import EstadoDeBaja from "./estado-de-baja";
+import SeccionDeBajas from "./seccion-de-bajas";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
 import ReliabilityRating from "../ui/ReliabilityRating";
@@ -99,12 +100,14 @@ export default function ModelosDashboard({
       m.catalogoActivo !== false &&
       !m.dadoDeBajaAt
   );
+  /* Las bajas van a su propio apartado plegable, no a las inactivas/ocultas. */
   const inactiveModels = filtered.filter(
     (m) =>
-      m.availabilityStatus === "inactiva" ||
-      m.catalogoActivo === false ||
-      Boolean(m.dadoDeBajaAt)
+      !m.dadoDeBajaAt &&
+      (m.availabilityStatus === "inactiva" || m.catalogoActivo === false)
   );
+  const bajaModels = filtered.filter((m) => Boolean(m.dadoDeBajaAt));
+  const buscando = searchQuery.trim() !== "";
 
   const renderModelCard = (modelo: Modelo, index: number) => (
     <div
@@ -348,7 +351,7 @@ export default function ModelosDashboard({
               <div className="flex items-center gap-3 mb-6">
                 <span className="w-2 h-2 rounded-full bg-zinc-500"></span>
                 <h3 className="font-heading text-sm font-bold text-zinc-400 tracking-widest uppercase">
-                  Modelos Inactivas / Baja de Agencia ({inactiveModels.length})
+                  Modelos Inactivas / Ocultas ({inactiveModels.length})
                 </h3>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 opacity-75 hover:opacity-100 transition-opacity">
@@ -358,6 +361,21 @@ export default function ModelosDashboard({
               </div>
             </div>
           )}
+
+          <SeccionDeBajas
+            cantidad={bajaModels.length}
+            abrirAutomaticamente={
+              buscando &&
+              activeModels.length === 0 &&
+              inactiveModels.length === 0
+            }
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 opacity-75 hover:opacity-100 transition-opacity">
+              {bajaModels.map((modelo, index) =>
+                renderModelCard(modelo, index),
+              )}
+            </div>
+          </SeccionDeBajas>
         </div>
       )}
 

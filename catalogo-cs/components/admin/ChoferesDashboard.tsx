@@ -17,6 +17,7 @@ import UbicacionBadge from "@/components/drivers/ubicacion-badge";
 import RestablecerContrasena from "@/components/cuenta/RestablecerContrasena";
 import QuitarOReactivarPersona from "./quitar-o-reactivar-persona";
 import EstadoDeBaja from "./estado-de-baja";
+import SeccionDeBajas from "./seccion-de-bajas";
 import InputField from "../ui/InputField";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
@@ -265,6 +266,135 @@ export default function ChoferesDashboard({
     const nameMatch = c.nombre.toLowerCase().includes(searchQuery.toLowerCase());
     return emailMatch || nameMatch;
   });
+  /* Las bajas viven en su apartado y no cuentan como activas. */
+  const activos = filtered.filter((c) => !c.dadoDeBajaAt);
+  const bajas = filtered.filter((c) => Boolean(c.dadoDeBajaAt));
+  const buscando = searchQuery.trim() !== "";
+
+  const tabla = (lista: Chofer[]) => (
+    <div className="border border-zinc-800/80 bg-zinc-950/40 rounded-xl overflow-x-auto">
+      <table className="w-full min-w-[1250px] text-left border-collapse">
+        <thead>
+          <tr className="border-b border-zinc-800 bg-zinc-900/30">
+            <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
+              Nombre
+            </th>
+            <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
+              Teléfono
+            </th>
+            <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
+              Correo Electrónico
+            </th>
+            <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
+              Disponible
+            </th>
+            <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
+              Confiabilidad
+            </th>
+            <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
+              Ubicación
+            </th>
+            <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase text-right">
+              Acciones
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {lista.map((chofer) => (
+            <tr key={chofer.id} className={`border-b border-zinc-800/40 ${FILA_CLICABLE}`}>
+              <td className="px-6 py-4 text-base font-semibold text-white">
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/admin/drivers/${chofer.id}`}
+                    className={`hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
+                  >
+                    {chofer.nombre}
+                  </Link>
+                  <EstadoDeBaja
+                    dadoDeBajaAt={chofer.dadoDeBajaAt}
+                    motivo={chofer.dadoDeBajaMotivo}
+                  />
+                  {fueraDeJornada.has(chofer.usuarioId) && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                      Fuera de jornada
+                    </span>
+                  )}
+                  {chofer.sancionada && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-red-950/80 border border-red-500/40 px-2 py-0.5 text-[10px] font-bold text-red-400">
+                      <Ban size={11} />
+                      Sancionado
+                    </span>
+                  )}
+                </div>
+              </td>
+              <td className="px-6 py-4 text-sm font-medium text-zinc-300">
+                {chofer.telefono}
+              </td>
+              <td className="px-6 py-4 text-sm font-medium text-zinc-300">
+                {chofer.email}
+              </td>
+              <td className="px-6 py-4">
+                <div className={`${CONTROL_INTERNO} w-fit`}>
+                  <InterruptorDisponible
+                    chofer={chofer}
+                    onCambio={cambiarDisponibilidad}
+                  />
+                </div>
+              </td>
+              <td className="px-6 py-4">
+                <ReliabilityRating score={chofer.trustScore} compact />
+              </td>
+              <td className="px-6 py-4">
+                <UbicacionBadge
+                  ubicacionVieja={chofer.ubicacionVieja}
+                  ultimaUbicacionAt={chofer.ultimaUbicacionAt}
+                />
+              </td>
+              <td className="px-6 py-4 text-right space-x-4">
+                <button
+                  onClick={() => openEditModal(chofer)}
+                  className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors`}
+                >
+                  Editar
+                </button>
+                <button
+                  onClick={() =>
+                    setSelectedEvaluationUser({
+                      id: chofer.usuarioId || chofer.id,
+                      name: chofer.nombre,
+                    })
+                  }
+                  className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-[#C5A55A] uppercase hover:text-white transition-colors`}
+                >
+                  Exámenes
+                </button>
+                {chofer.usuarioId ? (
+                  <span className={CONTROL_INTERNO}>
+                    <RestablecerContrasena
+                      usuarioId={chofer.usuarioId}
+                      nombre={chofer.nombre}
+                    />
+                  </span>
+                ) : null}
+                <span className={CONTROL_INTERNO}>
+                  <QuitarOReactivarPersona
+                    tipo="chofer"
+                    id={chofer.id}
+                    nombre={chofer.nombre}
+                    dadoDeBajaAt={chofer.dadoDeBajaAt}
+                    onResultado={(r) =>
+                      handleResultadoDeBaja(chofer, r.resultado, r.mensaje)
+                    }
+                    className="text-[10px] tracking-widest"
+                  />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
     <div className="w-full">
@@ -436,128 +566,21 @@ export default function ChoferesDashboard({
           </p>
         </div>
       ) : (
-        <div className="border border-zinc-800/80 bg-zinc-950/40 rounded-xl overflow-x-auto">
-          <table className="w-full min-w-[1250px] text-left border-collapse">
-            <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-900/30">
-                <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
-                  Nombre
-                </th>
-                <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
-                  Teléfono
-                </th>
-                <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
-                  Correo Electrónico
-                </th>
-                <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
-                  Disponible
-                </th>
-                <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
-                  Confiabilidad
-                </th>
-                <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase">
-                  Ubicación
-                </th>
-                <th className="px-6 py-4 text-xs font-bold tracking-wider text-zinc-400 uppercase text-right">
-                  Acciones
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((chofer) => (
-                <tr key={chofer.id} className={`border-b border-zinc-800/40 ${FILA_CLICABLE}`}>
-                  <td className="px-6 py-4 text-base font-semibold text-white">
-                    <div className="flex items-center gap-2">
-                      <Link
-                        href={`/admin/drivers/${chofer.id}`}
-                        className={`hover:text-[#E8D5A3] ${ENLACE_ESTIRADO}`}
-                      >
-                        {chofer.nombre}
-                      </Link>
-                      <EstadoDeBaja
-                        dadoDeBajaAt={chofer.dadoDeBajaAt}
-                        motivo={chofer.dadoDeBajaMotivo}
-                      />
-                      {fueraDeJornada.has(chofer.usuarioId) && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-400">
-                          Fuera de jornada
-                        </span>
-                      )}
-                      {chofer.sancionada && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-red-950/80 border border-red-500/40 px-2 py-0.5 text-[10px] font-bold text-red-400">
-                          <Ban size={11} />
-                          Sancionado
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-zinc-300">
-                    {chofer.telefono}
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-zinc-300">
-                    {chofer.email}
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className={`${CONTROL_INTERNO} w-fit`}>
-                      <InterruptorDisponible
-                        chofer={chofer}
-                        onCambio={cambiarDisponibilidad}
-                      />
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <ReliabilityRating score={chofer.trustScore} compact />
-                  </td>
-                  <td className="px-6 py-4">
-                    <UbicacionBadge
-                      ubicacionVieja={chofer.ubicacionVieja}
-                      ultimaUbicacionAt={chofer.ultimaUbicacionAt}
-                    />
-                  </td>
-                  <td className="px-6 py-4 text-right space-x-4">
-                    <button
-                      onClick={() => openEditModal(chofer)}
-                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors`}
-                    >
-                      Editar
-                    </button>
-                    <button
-                      onClick={() =>
-                        setSelectedEvaluationUser({
-                          id: chofer.usuarioId || chofer.id,
-                          name: chofer.nombre,
-                        })
-                      }
-                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-[#C5A55A] uppercase hover:text-white transition-colors`}
-                    >
-                      Exámenes
-                    </button>
-                    {chofer.usuarioId ? (
-                      <span className={CONTROL_INTERNO}>
-                        <RestablecerContrasena
-                          usuarioId={chofer.usuarioId}
-                          nombre={chofer.nombre}
-                        />
-                      </span>
-                    ) : null}
-                    <span className={CONTROL_INTERNO}>
-                      <QuitarOReactivarPersona
-                        tipo="chofer"
-                        id={chofer.id}
-                        nombre={chofer.nombre}
-                        dadoDeBajaAt={chofer.dadoDeBajaAt}
-                        onResultado={(r) =>
-                          handleResultadoDeBaja(chofer, r.resultado, r.mensaje)
-                        }
-                        className="text-[10px] tracking-widest"
-                      />
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {activos.length > 0 ? (tabla(activos)) : (
+            <div className="border border-zinc-800 border-dashed py-12 text-center">
+              <p className="text-sm text-zinc-500 font-light">
+                No hay choferes activos que coincidan con la busqueda.
+              </p>
+            </div>
+          )}
+          <SeccionDeBajas
+            cantidad={bajas.length}
+            abrirAutomaticamente={buscando && activos.length === 0}
+          >
+            {tabla(bajas)}
+          </SeccionDeBajas>
+        </>
       )}
 
       <EvaluationHistorySheet

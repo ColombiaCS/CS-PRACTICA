@@ -28,6 +28,7 @@ import { roundMoney } from '../common/money';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { ubicacionVetadaPorAprobar } from '../transport-operations/cobro-por-cercania';
 import { RealtimeEventsService } from '../realtime/realtime.service';
+import { ReceiptAuthorizationsService } from '../receipt-authorizations/receipt-authorizations.service';
 import { ReceiptDuplicatesService } from '../receipt-duplicates/receipt-duplicates.service';
 import { AuthorizedBankAccounts } from '../services/entities/authorized-bank-account.entity';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
@@ -137,6 +138,7 @@ export class ConversationReceiptsService {
     private readonly aiProvider: AiProviderService,
     private readonly realtime: RealtimeEventsService,
     private readonly duplicados: ReceiptDuplicatesService,
+    private readonly autorizaciones: ReceiptAuthorizationsService,
   ) {}
 
   /**
@@ -410,6 +412,19 @@ export class ConversationReceiptsService {
     }
 
     await this.contarResultado(recibido, estado, resultado);
+    // Una transferencia no se comprueba sola: sea cual sea la lectura de la IA,
+    // el jefe se entera para autorizarla a mano. Quedan fuera el duplicado
+    // retenido (tiene su propia alerta) y el analisis fallido (no hay nada que
+    // autorizar; el cliente la reenvia y ese si avisa). Nunca lanza.
+    if (estado !== 'error' && !originalDelDuplicado) {
+      await this.autorizaciones.avisarComprobante({
+        validationId: validation.id,
+        empleadaId: conversation.employeeId,
+        jefeId: cobro.jefeId,
+        servicioId: servicioId,
+        tipoCobro: cobro.tipoCobro,
+      });
+    }
     return estado;
   }
 

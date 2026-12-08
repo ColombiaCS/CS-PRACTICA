@@ -79,6 +79,7 @@ describe('ConversationReceiptsService', () => {
   let servicioPendiente: Partial<Servicios> | null;
   let ultimoComprobante: Array<{ estado: string; created_at: Date }>;
   let duplicados: { buscarOriginal: jest.Mock; registrar: jest.Mock };
+  let autorizaciones: { avisarComprobante: jest.Mock };
   let validaciones: { create: jest.Mock; save: jest.Mock; update: jest.Mock };
   let manager: {
     findOne: jest.Mock;
@@ -118,6 +119,7 @@ describe('ConversationReceiptsService', () => {
       aiProvider as any,
       realtime as any,
       duplicados as any,
+      autorizaciones as any,
     );
   }
 
@@ -129,6 +131,9 @@ describe('ConversationReceiptsService', () => {
     duplicados = {
       buscarOriginal: jest.fn().mockResolvedValue(null),
       registrar: jest.fn().mockResolvedValue({ id: 'incidente-1' }),
+    };
+    autorizaciones = {
+      avisarComprobante: jest.fn().mockResolvedValue(undefined),
     };
     validaciones = {
       create: jest.fn((datos: object) => ({ ...datos })),
@@ -641,6 +646,80 @@ describe('ConversationReceiptsService', () => {
         ['jefe-1', null],
         expect.objectContaining({ type: RECEIPT_STATUS }),
       );
+    });
+
+    describe('aviso al jefe para autorizar a mano', () => {
+      it('un comprobante aprobado por la IA igual avisa para autorizarlo', async () => {
+        await crear().analizar(
+          recibido({ montoEsperado: 2500, servicioId: 'servicio-1' }),
+        );
+        expect(autorizaciones.avisarComprobante).toHaveBeenCalledTimes(1);
+        expect(autorizaciones.avisarComprobante).toHaveBeenCalledWith(
+          expect.objectContaining({
+            validationId: 'validacion-1',
+            empleadaId: MODELO,
+            servicioId: 'servicio-1',
+            tipoCobro: 'reserva',
+          }),
+        );
+      });
+
+      it('en revision y rechazado por la IA tambien avisan', async () => {
+        aiProvider.analyzeReceipt.mockResolvedValue({ aiCallFailed: true });
+        await crear().analizar(recibido());
+        aiProvider.analyzeReceipt.mockResolvedValue({
+          ...ANALISIS_BUENO,
+          monto: '1000',
+        });
+        await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
+        expect(autorizaciones.avisarComprobante).toHaveBeenCalledTimes(2);
+      });
+
+      it('en un cobro grupal pasa al jefe que lo organizo', async () => {
+        const entrada = recibido();
+        await crear().analizar({
+          ...entrada,
+          cobro: {
+            tipoCobro: 'grupal',
+            montoEsperado: 2500,
+            servicioId: 'servicio-1',
+            jefeId: 'jefe-organizador',
+          },
+        });
+        expect(autorizaciones.avisarComprobante).toHaveBeenCalledWith(
+          expect.objectContaining({
+            tipoCobro: 'grupal',
+            jefeId: 'jefe-organizador',
+          }),
+        );
+      });
+
+      it('un duplicado retenido no avisa: ya tiene su propia alerta', async () => {
+        duplicados.buscarOriginal.mockResolvedValue('original-1');
+        await crear().analizar(recibido());
+        expect(autorizaciones.avisarComprobante).not.toHaveBeenCalled();
+      });
+
+      it('un analisis fallido no avisa: no hay nada que autorizar', async () => {
+        aiProvider.analyzeReceipt.mockRejectedValue(new Error('sin clave'));
+        await expect(crear().analizar(recibido())).resolves.toBe('error');
+        expect(autorizaciones.avisarComprobante).not.toHaveBeenCalled();
+      });
+
+      it('el aviso no cambia lo que se le dice al cliente', async () => {
+        await crear().analizar(recibido());
+        expect(notificar).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            mensajeAlCliente: TEXTOS_DEL_COMPROBANTE.recibido,
+          }),
+        );
+        expect(estadoEmitido()).toBe('recibido');
+        expect(realtime.emitToClient).not.toHaveBeenCalledWith(
+          CLIENTE,
+          expect.objectContaining({ type: 'receipt.authorization.requested' }),
+        );
+      });
     });
 
     it('lo que no se lee con certeza queda en revision del equipo', async () => {

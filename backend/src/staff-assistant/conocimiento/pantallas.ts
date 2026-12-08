@@ -49,7 +49,8 @@ export const PANTALLAS: readonly Pantalla[] = [
     ruta: '/admin/transferencias',
     titulo: 'Transferencias',
     roles: A,
-    descripcion: 'Transferencias de clientes por conciliar.',
+    descripcion:
+      'Bandeja de comprobantes por autorizar (pendientes, autorizados y rechazados) y control de transferencias; aqui se consulta el CEP en Banxico y se autoriza o rechaza.',
   },
   {
     id: 'admin-duplicados',
@@ -299,6 +300,14 @@ export const PANTALLAS: readonly Pantalla[] = [
     titulo: 'Publicaciones',
     roles: J,
     descripcion: 'Cola de publicaciones de tu equipo por aprobar.',
+  },
+  {
+    id: 'jefe-transferencias',
+    ruta: '/jefe/transferencias',
+    titulo: 'Transferencias',
+    roles: J,
+    descripcion:
+      'Bandeja de comprobantes de tu equipo por autorizar, con filtros pendiente, autorizado y rechazado.',
   },
   {
     id: 'jefe-duplicados',

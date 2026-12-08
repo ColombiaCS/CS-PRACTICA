@@ -2582,3 +2582,16 @@ Pendiente: correr la evaluacion con la clave real (en produccion la clave falta,
 - Duplicados: el rechazo automatico con aviso al cliente por una clave de rastreo ya confirmada (`claveYaConfirmada`, `TEXTOS_DEL_COMPROBANTE.duplicado`, `resultado.duplicado`) ya no se usa en `ConversationReceiptsService.analizar`: manda el flujo silencioso (`DUPLICADO_POR_REVISAR`, sin aviso al cliente, sin enlazar al servicio hasta que el equipo lo apruebe). El estado `DUPLICADO` sigue vivo como marca manual del equipo (`markReceipt`, panel de transferencias) y como motivo de reanudar el CEP; `estadoDeValidacion` conserva la rama `duplicado` por si otro canal la usa. `markReceipt` rechaza marcar un `DUPLICADO_POR_REVISAR` a mano (se resuelve desde la alerta de duplicados).
 - Enlace al servicio: se enlazan tambien los comprobantes que la IA rechazo (de ellos), salvo el duplicado retenido (de esta rama).
 - Aceptar un pago mixto: ya no se manda el aviso generico de aceptacion (de esta rama); se conserva el aviso con la parte por transferencia (de ellos), que el cliente si necesita.
+
+## Comprobantes de transferencia por autorizar (aviso al jefe)
+
+Las transferencias no se comprueban solas: cada comprobante que llega avisa al
+jefe y al admin para que lo autoricen a mano.
+
+- Backend: modulo `receipt-authorizations` (servicio, `GET /receipt-authorizations?estado=pendiente|autorizado|rechazado`, roles admin, jefe y auditor solo lectura). `ConversationReceiptsService.analizar` llama a `avisarComprobante` al terminar, sea cual sea la lectura de la IA (aprobado, en revision o rechazado), en individual y grupal. Quedan fuera el duplicado retenido (tiene su alerta) y el analisis fallido (el cliente reenvia y ese si avisa).
+- Dedupe: migracion `1900000000049` agrega `autorizacion_avisada_at`; se reclama con un UPDATE condicionado, asi un reanalisis o dos replicas no repiten el aviso. El push ademas lleva `dedupeKey` por comprobante. No hay advisory lock nueva (no es ciclo periodico).
+- Destinatarios: jefe principal si atiende; si no, el secundario; si ninguno, todo jefe activo que atienda (mismo criterio que `ServicesService.create`); se suma el jefe que organizo un cobro grupal o final; los admin reciben siempre. SSE `receipt.authorization.requested` por `emitToBosses` (llega tambien al canal del admin) y push con texto sobrio sin nombres ni importes. Una modelo `es_prueba` se avisa como "de prueba".
+- Frontend: `/jefe/transferencias` y `/admin/transferencias` comparten `ListaDeComprobantes` (pestanas pendiente, autorizado, rechazado; foto, monto esperado y detectado, Banxico, `ReceiptVerification` para CEP y rechazo). Bloque con contador y toast en ambos layouts. Entrada en el menu lateral del jefe (no en la barra movil, que ya tiene seis celdas) y en Secciones de Hoy.
+- Auditoria del dinero: unica via que marca pago confirmado es `confirmReceiptWithCep` (humana); el grupal exige ese CEP. Se elimino `ServicesService.marcarCobroFinalRecibido`, codigo muerto que limpiaba `cobro_final_pendiente` sin comprobacion humana.
+- Rutas ya abiertas al jefe con alcance: `confirm-cep`, `mark`, `evidence`. `receipts/control` sigue solo admin.
+- Pendiente: el motivo del rechazo sigue siendo el `window.prompt` de `ReceiptVerification` (opcional); no hay pestana de rechazados para comprobantes de duplicado retenido.

@@ -12,7 +12,7 @@ import type { RolConGuia, Seccion } from './tipos';
  * Se sube con cada cambio del contenido y viaja en el registro de consultas:
  * asi se sabe con que version de la guia se dio una respuesta.
  */
-export const VERSION_DEL_CONOCIMIENTO = 1;
+export const VERSION_DEL_CONOCIMIENTO = 2;
 
 const GUIAS: Record<RolConGuia, readonly Seccion[]> = {
   admin: GUIA_ADMIN,

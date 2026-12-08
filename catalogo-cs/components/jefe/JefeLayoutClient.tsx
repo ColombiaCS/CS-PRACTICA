@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BriefcaseBusiness, ClipboardList, FileWarning, LayoutGrid, LogOut, MapPinned, ShieldCheck, Trophy } from "lucide-react";
+import { ArrowLeftRight, BriefcaseBusiness, ClipboardList, FileWarning, LayoutGrid, LogOut, MapPinned, ShieldCheck, Trophy } from "lucide-react";
 import { logoutAction } from "@/lib/actions/auth";
 import SessionKeeper from "@/components/auth/session-keeper";
 import ComprobarVersion from "@/components/ui/ComprobarVersion";
@@ -27,6 +27,12 @@ const links = [
   { href: "/jefe/reportes", label: "Reportes", corto: "Reportes", icon: FileWarning },
   { href: "/jefe/servicios-manuales", label: "Registros a mano", corto: "Registros", icon: ClipboardList },
   { href: "/jefe/retos", label: "Retos", corto: "Retos", icon: Trophy },
+  /*
+   * La barra del movil ya tiene sus seis celdas. Ahi se llega por el bloque
+   * "esperan tu autorizacion" que abre cada pantalla del panel y por Secciones
+   * en Hoy; en escritorio tiene su entrada fija.
+   */
+  { href: "/jefe/transferencias", label: "Transferencias", corto: "Transf.", icon: ArrowLeftRight, soloEscritorio: true },
 ];
 
 /*
@@ -144,7 +150,7 @@ export default function JefeLayoutClient({ children }: { children: React.ReactNo
       {/* Los seis destinos son acciones reales. Se mantienen en una sola fila
           con etiquetas cortas; Cerrar sesión permanece en la cabecera. */}
       <nav data-tutorial="jefe-navegacion" className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-6 gap-0.5 border-t border-zinc-800 bg-[#050505]/95 px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
-        {links.map(({ href, corto, icon: Icon }) => (
+        {links.filter((enlace) => !("soloEscritorio" in enlace)).map(({ href, corto, icon: Icon }) => (
           <Link key={href} href={href} data-tutorial={href === "/jefe/servicios" ? "jefe-nav-servicios" : undefined} className={`flex h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[9px] font-semibold ${esActivo(href, pathname) ? "bg-[#C5A55A]/10 text-[#C5A55A]" : "text-zinc-500"}`}>
             {/* La insignia va absoluta sobre el icono: no cambia el alto de la
                 celda ni empuja la etiqueta. */}

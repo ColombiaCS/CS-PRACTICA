@@ -11,6 +11,7 @@ import { ServicesModule } from '../services/services.module';
 import { CustomerBookingSession } from '../booking/entities/customer-booking-session.entity';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ReceiptDuplicatesModule } from '../receipt-duplicates/receipt-duplicates.module';
+import { ReceiptAuthorizationsModule } from '../receipt-authorizations/receipt-authorizations.module';
 import { UploadModule } from '../upload/upload.module';
 import { StaffConversationsController } from './staff-conversations.controller';
 import { StaffConversationsService } from './staff-conversations.service';
@@ -53,6 +54,8 @@ import { WebTurnHandler } from './web-turn-handler';
     ServicesModule,
     // Un comprobante con clave de rastreo repetida se retiene sin avisar al cliente.
     ReceiptDuplicatesModule,
+    // Cada comprobante avisa al jefe para que lo autorice a mano.
+    ReceiptAuthorizationsModule,
   ],
   controllers: [ConversationsController, StaffConversationsController],
   providers: [

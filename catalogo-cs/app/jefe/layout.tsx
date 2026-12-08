@@ -3,6 +3,8 @@ import AvisoDeNotificaciones from "@/components/pwa/AvisoDeNotificaciones";
 import ToasterDelPanel from "@/components/ui/ToasterDelPanel";
 import JefeLayoutClient from "@/components/jefe/JefeLayoutClient";
 import TurnoDePrimerUso from "@/components/tutorial/TurnoDePrimerUso";
+import AvisosDeComprobantes from "@/components/erp/comprobantes/avisos-de-comprobantes";
+import BloqueDeComprobantes from "@/components/erp/comprobantes/bloque-de-comprobantes";
 import AvisosDeDuplicados from "@/components/erp/duplicados/avisos-de-duplicados";
 import BloqueDeDuplicados from "@/components/erp/duplicados/bloque-de-duplicados";
 import { getCurrentUser } from "@/lib/auth";
@@ -27,7 +29,9 @@ export default async function JefeLayout({ children }: { children: React.ReactNo
   const panel = (
     <JefeLayoutClient>
       <AvisoDeNotificaciones className="max-w-none px-0" />
+      <BloqueDeComprobantes base={base} />
       <BloqueDeDuplicados base={base} />
+      <AvisosDeComprobantes base={base} />
       <AvisosDeDuplicados base={base} />
       {children}
       <ToasterDelPanel />

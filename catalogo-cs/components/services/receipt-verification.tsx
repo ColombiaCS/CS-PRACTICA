@@ -30,7 +30,7 @@ export type ReceiptVerificationInfo = {
   ubicacionPorAprobar?: boolean;
 };
 
-const BANXICO_CEP_URL = "https://www.banxico.org.mx/cep/";
+export const BANXICO_CEP_URL = "https://www.banxico.org.mx/cep/";
 const inputClass =
   "w-full rounded-lg border border-zinc-700 bg-black px-3 py-2.5 text-sm text-white outline-none focus:border-[#C5A55A]";
 

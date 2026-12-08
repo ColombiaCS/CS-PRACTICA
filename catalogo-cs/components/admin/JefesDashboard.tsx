@@ -15,6 +15,7 @@ import {
 import RestablecerContrasena from "@/components/cuenta/RestablecerContrasena";
 import QuitarOReactivarPersona from "./quitar-o-reactivar-persona";
 import EstadoDeBaja from "./estado-de-baja";
+import SeccionDeBajas from "./seccion-de-bajas";
 import InputField from "../ui/InputField";
 import SearchBar from "../ui/SearchBar";
 import CreateButton from "../ui/CreateButton";
@@ -152,6 +153,101 @@ export default function JefesDashboard({
     const nameMatch = fullName.includes(searchQuery.toLowerCase());
     return emailMatch || nameMatch;
   });
+  /* Las bajas viven en su apartado y no cuentan como activas. */
+  const activos = filtered.filter((j) => !j.dadoDeBajaAt);
+  const bajas = filtered.filter((j) => Boolean(j.dadoDeBajaAt));
+  const buscando = searchQuery.trim() !== "";
+
+  const tabla = (lista: Jefe[]) => (
+    <div className="border border-zinc-800/80 bg-zinc-950/40 rounded-xl overflow-x-auto">
+      <table className="w-full min-w-[900px] text-left border-collapse">
+        <thead>
+          <tr className="border-b border-zinc-800 bg-zinc-900/30">
+            <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
+              Nombre y Apellido
+            </th>
+            <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
+              Correo electrónico
+            </th>
+            <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
+              Rol
+            </th>
+            <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
+              Confiabilidad
+            </th>
+            <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase text-right">
+              Acciones
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {lista.map((jefe) => (
+            <tr key={jefe.id} className={`border-b border-zinc-800/40 ${FILA_CLICABLE}`}>
+              <td className="px-6 py-4 text-sm font-medium text-white">
+                <Link
+                  href={`/admin/jefes/${jefe.id}`}
+                  className={`underline decoration-zinc-700 underline-offset-4 hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
+                >
+                  {jefe.nombre || "-"} {jefe.apellido || ""}
+                </Link>
+                {fueraDeJornada.has(jefe.id) && (
+                  <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-400">
+                    Fuera de jornada
+                  </span>
+                )}
+              </td>
+              <td className="px-6 py-4 text-sm font-medium text-zinc-300">
+                {jefe.email}
+                <EstadoDeBaja
+                  dadoDeBajaAt={jefe.dadoDeBajaAt}
+                  motivo={jefe.dadoDeBajaMotivo}
+                  className="ml-2"
+                />
+              </td>
+              <td className="px-6 py-4">
+                <span
+                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                    jefe.rol === "admin" || jefe.rol === "auditor"
+                      ? "border-[#C5A55A]/50 bg-[#C5A55A]/10 text-[#E8D5A3]"
+                      : "border-zinc-700 bg-zinc-900/60 text-zinc-400"
+                  }`}
+                >
+                  {jefe.rol === "admin" ? "Administrador" : jefe.rol === "auditor" ? "Auditor" : "Jefe"}
+                </span>
+              </td>
+              <td className="px-6 py-4">
+                <ReliabilityRating score={jefe.trustScore} compact />
+              </td>
+              <td className="px-6 py-4 text-right space-x-4">
+                <button
+                  onClick={() => openEditModal(jefe)}
+                  className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors`}
+                >
+                  Editar
+                </button>
+                <span className={CONTROL_INTERNO}>
+                <RestablecerContrasena
+                  usuarioId={jefe.id}
+                  nombre={[jefe.nombre, jefe.apellido].filter(Boolean).join(" ") || jefe.email}
+                />
+                </span>
+                <span className={CONTROL_INTERNO}>
+                  <QuitarOReactivarPersona
+                    tipo="usuario"
+                    id={jefe.id}
+                    nombre={[jefe.nombre, jefe.apellido].filter(Boolean).join(" ") || jefe.email}
+                    dadoDeBajaAt={jefe.dadoDeBajaAt}
+                    onResultado={(r) => handleResultadoDeBaja(r.mensaje)}
+                    className="text-[10px] tracking-widest"
+                  />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
     <div className="w-full">
@@ -335,94 +431,21 @@ export default function JefesDashboard({
           </p>
         </div>
       ) : (
-        <div className="border border-zinc-800/80 bg-zinc-950/40 rounded-xl overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left border-collapse">
-            <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-900/30">
-                <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
-                  Nombre y Apellido
-                </th>
-                <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
-                  Correo electrónico
-                </th>
-                <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
-                  Rol
-                </th>
-                <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase">
-                  Confiabilidad
-                </th>
-                <th className="px-6 py-4 text-[10px] font-bold tracking-[0.2em] text-zinc-400 uppercase text-right">
-                  Acciones
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((jefe) => (
-                <tr key={jefe.id} className={`border-b border-zinc-800/40 ${FILA_CLICABLE}`}>
-                  <td className="px-6 py-4 text-sm font-medium text-white">
-                    <Link
-                      href={`/admin/jefes/${jefe.id}`}
-                      className={`underline decoration-zinc-700 underline-offset-4 hover:text-[#C5A55A] ${ENLACE_ESTIRADO}`}
-                    >
-                      {jefe.nombre || "-"} {jefe.apellido || ""}
-                    </Link>
-                    {fueraDeJornada.has(jefe.id) && (
-                      <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-400">
-                        Fuera de jornada
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-zinc-300">
-                    {jefe.email}
-                    <EstadoDeBaja
-                      dadoDeBajaAt={jefe.dadoDeBajaAt}
-                      motivo={jefe.dadoDeBajaMotivo}
-                      className="ml-2"
-                    />
-                  </td>
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        jefe.rol === "admin" || jefe.rol === "auditor"
-                          ? "border-[#C5A55A]/50 bg-[#C5A55A]/10 text-[#E8D5A3]"
-                          : "border-zinc-700 bg-zinc-900/60 text-zinc-400"
-                      }`}
-                    >
-                      {jefe.rol === "admin" ? "Administrador" : jefe.rol === "auditor" ? "Auditor" : "Jefe"}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <ReliabilityRating score={jefe.trustScore} compact />
-                  </td>
-                  <td className="px-6 py-4 text-right space-x-4">
-                    <button
-                      onClick={() => openEditModal(jefe)}
-                      className={`${CONTROL_INTERNO} text-[10px] font-bold tracking-widest text-zinc-400 uppercase hover:text-white transition-colors`}
-                    >
-                      Editar
-                    </button>
-                    <span className={CONTROL_INTERNO}>
-                    <RestablecerContrasena
-                      usuarioId={jefe.id}
-                      nombre={[jefe.nombre, jefe.apellido].filter(Boolean).join(" ") || jefe.email}
-                    />
-                    </span>
-                    <span className={CONTROL_INTERNO}>
-                      <QuitarOReactivarPersona
-                        tipo="usuario"
-                        id={jefe.id}
-                        nombre={[jefe.nombre, jefe.apellido].filter(Boolean).join(" ") || jefe.email}
-                        dadoDeBajaAt={jefe.dadoDeBajaAt}
-                        onResultado={(r) => handleResultadoDeBaja(r.mensaje)}
-                        className="text-[10px] tracking-widest"
-                      />
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {activos.length > 0 ? (tabla(activos)) : (
+            <div className="border border-zinc-800 border-dashed py-12 text-center">
+              <p className="text-sm text-zinc-500 font-light">
+                No hay jefes activos que coincidan con la busqueda.
+              </p>
+            </div>
+          )}
+          <SeccionDeBajas
+            cantidad={bajas.length}
+            abrirAutomaticamente={buscando && activos.length === 0}
+          >
+            {tabla(bajas)}
+          </SeccionDeBajas>
+        </>
       )}
     </div>
   );
