@@ -25,6 +25,7 @@ export type ReceiptVerificationInfo = {
   destinationAccount?: string | null;
   trackingKey?: string | null;
   reference?: string | null;
+  folio?: string | null;
   /** Por que quedo en revision; solo lo ve el equipo. */
   note?: string | null;
   transferDate?: string | null;
@@ -48,6 +49,19 @@ const MARCAS: Array<[EstadoMarcable, string]> = [
   ["DUPLICADO", "Marcar duplicada"],
   ["RECHAZADO", "Marcar rechazada"],
 ];
+
+/** Mismo criterio que el backend: entre cuentas del mismo banco no hay CEP. */
+function mismoBanco(uno?: string | null, otro?: string | null) {
+  const limpio = (nombre?: string | null) =>
+    (nombre ?? "")
+      .normalize("NFD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .replace(/mexico|bancomer|banco|cuenta/g, "");
+  const a = limpio(uno);
+  const b = limpio(otro);
+  return Boolean(a && b && (a.includes(b) || b.includes(a)));
+}
 
 function field(value?: string | number | null) {
   return value == null || String(value).trim() === ""
@@ -90,6 +104,10 @@ export default function ReceiptVerification({
   );
   const selectedAccount = accounts.find((account) => account.id === accountId);
   const selectedAccountNumber = selectedAccount?.clabe || selectedAccount?.cuenta;
+  const [folio, setFolio] = useState(receipt.folio ?? "");
+  const admiteFolio = mismoBanco(originBank, selectedAccount?.banco ?? receipt.destinationBank);
+  /* Sin clave ni referencia, lo que se registra es el abono visto en el banco. */
+  const porBanco = admiteFolio && !trackingKey.trim() && !reference.trim() && Boolean(folio.trim());
 
   function toggle() {
     if (!open && accounts.length === 0) {
@@ -119,14 +137,14 @@ export default function ReceiptVerification({
     if (!attested || cobroEnPausa) return;
     const parsedAmount = Number(amount);
     if (
-      (!trackingKey.trim() && !reference.trim()) ||
+      (!trackingKey.trim() && !reference.trim() && !porBanco) ||
       !originBank.trim() ||
       !/^\d{4}-\d{2}-\d{2}$/.test(transferDate) ||
       !accountId ||
       !Number.isFinite(parsedAmount) ||
       parsedAmount <= 0
     ) {
-      toast.error("Completa los datos comprobados en el CEP");
+      toast.error("Completa los datos que comprobaste");
       return;
     }
     startTransition(async () => {
@@ -134,13 +152,14 @@ export default function ReceiptVerification({
         const result = await desenvolver(confirmReceiptCep(receipt.id, {
           claveRastreo: trackingKey.trim() || undefined,
           numeroReferencia: reference.trim() || undefined,
+          folio: porBanco ? folio.trim() : undefined,
           fechaTransferencia: transferDate,
           bancoOrigen: originBank.trim(),
           cuentaDestinoId: accountId,
           monto: parsedAmount,
         }));
         setConfirmedAt(result.pagoConfirmadoAt ?? new Date().toISOString());
-        toast.success("Consulta del CEP registrada");
+        toast.success(porBanco ? "Abono registrado" : "Consulta del CEP registrada");
         if (receipt.serviceType === "grupal" && receipt.serviceId) {
           try {
             await desenvolver(applyConfirmedGroupReceipt(receipt.serviceId, receipt.id, parsedAmount));
@@ -227,6 +246,7 @@ export default function ReceiptVerification({
             {[
               ["Clave de rastreo", receipt.trackingKey],
               ["Número de referencia", receipt.reference],
+              ["Folio", receipt.folio],
               ["Fecha de transferencia", receipt.transferDate],
               ["Banco de origen", receipt.originBank],
               ["Banco de destino", receipt.destinationBank],
@@ -266,7 +286,8 @@ export default function ReceiptVerification({
           <p className="text-xs text-zinc-400">
             Banxico solicita un código de seguridad. Si falta un dato en la foto,
             consúltalo al cliente y escríbelo tras revisar el CEP oficial. Entre
-            cuentas del mismo banco Banxico no emite CEP.
+            cuentas del mismo banco no hay CEP: revisa que el abono esté en la
+            cuenta y regístralo con el folio.
           </p>
           {!receipt.serviceId && !confirmedAt && (
             <p className="text-xs text-[#E8D5A3]">
@@ -290,6 +311,12 @@ export default function ReceiptVerification({
                   <span>O número de referencia</span>
                   <input className={inputClass} inputMode="numeric" maxLength={7} value={reference} onChange={(event) => setReference(event.target.value.replace(/\D/g, ""))} />
                 </label>
+                {admiteFolio && (
+                  <label className="space-y-1 text-xs">
+                    <span>Folio (mismo banco)</span>
+                    <input className={inputClass} value={folio} onChange={(event) => setFolio(event.target.value)} />
+                  </label>
+                )}
                 <label className="space-y-1 text-xs">
                   <span>Fecha del CEP (AAAA-MM-DD)</span>
                   <input className={inputClass} value={transferDate} onChange={(event) => setTransferDate(event.target.value)} placeholder="AAAA-MM-DD" />
@@ -326,7 +353,11 @@ export default function ReceiptVerification({
               </div>
               <label className="flex items-start gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={attested} onChange={(event) => setAttested(event.target.checked)} />
-                <span>Consulté el CEP en Banxico y comprobé la clave o la referencia, el monto y la cuenta beneficiaria.</span>
+                <span>
+                  {porBanco
+                    ? "Vi el abono en la cuenta del banco y coinciden el monto, la fecha y el folio."
+                    : "Consulté el CEP en Banxico y comprobé la clave o la referencia, el monto y la cuenta beneficiaria."}
+                </span>
               </label>
               <button
                 type="button"
@@ -334,7 +365,11 @@ export default function ReceiptVerification({
                 disabled={pending || !attested || cobroEnPausa}
                 className="rounded-lg bg-[#C5A55A] px-4 py-2.5 text-xs font-bold text-black disabled:opacity-50"
               >
-                {pending ? "Guardando..." : "Registrar confirmación manual del CEP"}
+                {pending
+                  ? "Guardando..."
+                  : porBanco
+                    ? "Registrar abono visto en el banco"
+                    : "Registrar confirmación manual del CEP"}
               </button>
             </div>
           )}

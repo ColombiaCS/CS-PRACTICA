@@ -193,6 +193,7 @@ export type ComprobanteParaVerificar = {
   destinationAccount: string | null;
   trackingKey: string | null;
   reference: string | null;
+  folio: string | null;
   transferDate: string | null;
   paymentConfirmedAt: string | null;
   ubicacionPorAprobar: boolean;
@@ -389,6 +390,27 @@ export class StaffConversationsService {
       })),
       nextCursor,
     };
+  }
+
+  private async exigirComprobanteRastreable(
+    conversationId: string,
+  ): Promise<void> {
+    const filas: unknown[] = await this.dataSource.query(
+      `SELECT 1
+         FROM messages m
+         INNER JOIN payment_receipt_validations v
+                 ON v.id = m.receipt_validation_id
+        WHERE m.conversation_id = $1
+          AND v.estado IN ('PROCESANDO', 'PENDIENTE_REVISION', 'APROBADO')
+          AND COALESCE(v.id_spei, v.referencia, v.folio) IS NOT NULL
+        LIMIT 1`,
+      [conversationId],
+    );
+    if (filas.length === 0) {
+      throw new ConflictException(
+        'No hay un comprobante vigente con clave de rastreo, número de referencia o folio. Sin ese dato no se puede aceptar la solicitud.',
+      );
+    }
   }
 
   private async comprobantesDe(
@@ -730,6 +752,16 @@ export class StaffConversationsService {
         employee,
         parteTransferencia,
       );
+    }
+
+    // Por transferencia, sin comprobante rastreable no hay servicio. El mixto
+    // queda fuera: su parte se acuerda aqui mismo y se paga despues.
+    if (
+      !draft.serviceId &&
+      draft.paymentMethod === 'transferencia' &&
+      normalizarEstado(conversation.state).esperandoComprobante
+    ) {
+      await this.exigirComprobanteRastreable(conversationId);
     }
 
     let resultado: ResultadoDeAceptacion;
@@ -1352,6 +1384,7 @@ function aComprobanteParaVerificar(
     destinationAccount: v.clabe ?? v.cuentaDestino ?? null,
     trackingKey: v.idSpei ?? null,
     reference: v.referencia ?? null,
+    folio: v.folio ?? null,
     transferDate: v.fechaTransferencia ?? null,
     paymentConfirmedAt: v.pagoConfirmadoAt?.toISOString() ?? null,
     ubicacionPorAprobar: Boolean(

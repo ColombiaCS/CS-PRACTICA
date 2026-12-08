@@ -8,14 +8,21 @@ import {
 } from './upload-receipt.dto';
 
 describe('UploadReceiptDto', () => {
+  const dato = { tipoDato: 'clave', dato: 'MIFEL20261208' };
+
   it('admite el comprobante sin clientMessageId', async () => {
-    const errores = await validate(plainToInstance(UploadReceiptDto, {}));
+    const errores = await validate(plainToInstance(UploadReceiptDto, dato));
     expect(errores).toHaveLength(0);
+  });
+
+  it('sin clave, referencia ni folio no hay comprobante', async () => {
+    const errores = await validate(plainToInstance(UploadReceiptDto, {}));
+    expect(errores.map((e) => e.property)).toEqual(['tipoDato', 'dato']);
   });
 
   it('rechaza un clientMessageId que no es uuid', async () => {
     const errores = await validate(
-      plainToInstance(UploadReceiptDto, { clientMessageId: 'abc' }),
+      plainToInstance(UploadReceiptDto, { ...dato, clientMessageId: 'abc' }),
     );
     expect(errores).toHaveLength(1);
   });

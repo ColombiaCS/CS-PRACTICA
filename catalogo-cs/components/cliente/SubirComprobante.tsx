@@ -12,6 +12,18 @@ import { botonPrimario, ErrorDeFormulario } from "./Campo";
 
 const TIPOS = ["image/jpeg", "image/png", "image/webp"];
 
+/** Con que se rastrea el pago. Sin uno de ellos no se envia el comprobante. */
+const DATOS = {
+  clave: { etiqueta: "Clave de rastreo", forma: /^[A-Za-z0-9-]{5,30}$/ },
+  referencia: { etiqueta: "Número de referencia", forma: /^\d{1,7}$/ },
+  folio: { etiqueta: "Folio (solo si es el mismo banco)", forma: /^[A-Za-z0-9-]{5,30}$/ },
+} as const;
+
+type TipoDeDato = keyof typeof DATOS;
+
+const CAMPO =
+  "min-h-11 w-full rounded-lg border border-zinc-700 bg-black px-3 text-base text-white outline-none focus:border-[#C5A55A] sm:text-sm";
+
 /**
  * Subida del comprobante de la transferencia.
  *
@@ -34,6 +46,8 @@ export default function SubirComprobante({
   const inputRef = useRef<HTMLInputElement>(null);
   const [archivo, setArchivo] = useState<{ file: File; url: string; clientMessageId: string } | null>(null);
   const [error, setError] = useState("");
+  const [tipoDato, setTipoDato] = useState<TipoDeDato>("clave");
+  const [dato, setDato] = useState("");
   const [pendiente, startTransition] = useTransition();
 
   // La vista previa ocupa memoria hasta que se libera su URL.
@@ -66,6 +80,13 @@ export default function SubirComprobante({
       inputRef.current?.focus();
       return;
     }
+    const escrito = dato.replace(/\s/g, "");
+    if (!DATOS[tipoDato].forma.test(escrito)) {
+      setError(
+        `Escribe ${tipoDato === "folio" ? "el folio" : tipoDato === "clave" ? "la clave de rastreo" : "el número de referencia (hasta 7 dígitos)"} tal como aparece en el detalle de tu transferencia.`,
+      );
+      return;
+    }
     setError("");
     startTransition(async () => {
       try {
@@ -73,12 +94,15 @@ export default function SubirComprobante({
         const datos = new FormData();
         datos.append("file", comprimido, archivo.file.name);
         datos.append("clientMessageId", archivo.clientMessageId);
+        datos.append("tipoDato", tipoDato);
+        datos.append("dato", escrito);
         const resultado = await subirComprobanteAction(conversationId, datos);
         if (!resultado.success) {
           setError(resultado.error);
           return;
         }
         setArchivo(null);
+        setDato("");
         if (inputRef.current) inputRef.current.value = "";
         onEnviado(resultado.data);
       } catch (fallo) {
@@ -131,6 +155,40 @@ export default function SubirComprobante({
             </figcaption>
           </figure>
         ) : null}
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-xs leading-relaxed text-zinc-400">
+            Está en el detalle del movimiento, en la app de tu banco. Sin este
+            dato no podemos confirmar tu pago.
+          </legend>
+          <label htmlFor={`${id}-tipo`} className="sr-only">
+            Dato que vas a escribir
+          </label>
+          <select
+            id={`${id}-tipo`}
+            value={tipoDato}
+            onChange={(e) => setTipoDato(e.target.value as TipoDeDato)}
+            className={CAMPO}
+          >
+            {Object.entries(DATOS).map(([valor, { etiqueta }]) => (
+              <option key={valor} value={valor}>
+                {etiqueta}
+              </option>
+            ))}
+          </select>
+          <label htmlFor={`${id}-dato`} className="sr-only">
+            {DATOS[tipoDato].etiqueta}
+          </label>
+          <input
+            id={`${id}-dato`}
+            value={dato}
+            onChange={(e) => setDato(e.target.value)}
+            inputMode={tipoDato === "clave" ? "text" : "numeric"}
+            autoComplete="off"
+            maxLength={30}
+            placeholder={DATOS[tipoDato].etiqueta}
+            className={CAMPO}
+          />
+        </fieldset>
         <ErrorDeFormulario mensaje={error} />
         <button
           type="submit"

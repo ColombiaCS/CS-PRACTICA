@@ -42,6 +42,7 @@ import { OfficeLiquidationSyncService } from '../liquidations/office-liquidation
 import { fromCents, toCents } from '../common/money';
 import { finDelDia, inicioDelDia } from '../common/dias-del-negocio';
 import { montoPorTransferencia } from './monto-por-transferencia';
+import { mismoBanco } from '../booking/booking-receipts';
 import { SettlementsService } from '../transport-operations/settlements.service';
 import { ServiceAdminAudit } from './entities/service-admin-audit.entity';
 import { estadoOperativoParaViaje } from './operations/estado-operativo-de-viaje';
@@ -1191,6 +1192,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           destinationAccount: receipt.clabe ?? receipt.cuentaDestino ?? null,
           trackingKey: receipt.idSpei ?? null,
           reference: receipt.referencia ?? null,
+          folio: receipt.folio ?? null,
           transferDate: receipt.fechaTransferencia ?? null,
           paymentConfirmedAt: receipt.pagoConfirmadoAt?.toISOString() ?? null,
           serviceType: receipt.servicio?.serviceType ?? null,
@@ -1629,10 +1631,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
   ): Promise<PaymentReceiptValidations> {
     const key = dto.claveRastreo?.trim().toUpperCase() || null;
     const reference = dto.numeroReferencia?.trim() || null;
+    const folio = dto.folio?.trim() || null;
+    // Sin clave ni referencia solo queda el abono visto en el mismo banco.
+    const porBanco = !key && !reference && Boolean(folio);
     const originBank = dto.bancoOrigen.trim();
     const date = new Date(`${dto.fechaTransferencia}T12:00:00Z`);
     if (
-      (!key && !reference) ||
+      (!key && !reference && !folio) ||
       !originBank ||
       Number.isNaN(date.getTime()) ||
       date.toISOString().slice(0, 10) !== dto.fechaTransferencia
@@ -1732,6 +1737,26 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
               );
             const excedente = fromCents(toCents(dto.monto) - toCents(expected));
 
+            if (porBanco) {
+              if (!mismoBanco(originBank, account.banco))
+                throw new BadRequestException(
+                  'El folio solo vale entre cuentas del mismo banco; pide la clave de rastreo o la referencia',
+                );
+              const repetidos: unknown[] = await manager.query(
+                `SELECT 1 FROM payment_receipt_validations
+                  WHERE id <> $1
+                    AND pago_confirmado_at IS NOT NULL
+                    AND pago_confirmacion_fuente = 'banco'
+                    AND folio = $2
+                  LIMIT 1`,
+                [receipt.id, folio],
+              );
+              if (repetidos.length > 0)
+                throw new ConflictException('Ese folio ya confirmó otro pago');
+              receipt.folio = folio!;
+              // La referencia leida por la IA no se comprobo.
+              receipt.referencia = null;
+            }
             if (reference) {
               // Con clave solo se compara contra lo confirmado sin ella: dos
               // transferencias distintas pueden repetir referencia, y para
@@ -1779,7 +1804,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
             receipt.monto = dto.monto;
             receipt.pagoConfirmadoAt = new Date();
             receipt.pagoConfirmadoPorUserId = actor.id;
-            receipt.pagoConfirmacionFuente = 'cep';
+            receipt.pagoConfirmacionFuente = porBanco ? 'banco' : 'cep';
             await manager
               .getRepository(PaymentReceiptValidations)
               .save(receipt);
@@ -1789,7 +1814,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
               estadoAnterior,
               estadoNuevo: 'APROBADO',
               nota:
-                `Pago confirmado con CEP, ${key ? `clave ${key}` : `referencia ${reference}`}` +
+                (porBanco
+                  ? `Abono visto en el banco, folio ${folio}`
+                  : `Pago confirmado con CEP, ${key ? `clave ${key}` : `referencia ${reference}`}`) +
                 (excedente > 0
                   ? `. Excedente de $${excedente.toFixed(2)}`
                   : '') +
@@ -1838,13 +1865,19 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       ) {
         await this.registrarDuplicadoDetectado(
           validationId,
-          key ? `La clave ${key}` : `La referencia ${reference}`,
+          key
+            ? `La clave ${key}`
+            : reference
+              ? `La referencia ${reference}`
+              : `El folio ${folio}`,
           actor,
         );
         throw new ConflictException(
           key
             ? 'Esta clave SPEI ya confirmó otro pago'
-            : 'Esa referencia ya confirmó otro pago',
+            : reference
+              ? 'Esa referencia ya confirmó otro pago'
+              : 'Ese folio ya confirmó otro pago',
         );
       }
       throw error;

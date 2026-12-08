@@ -293,6 +293,10 @@ export interface NuevaValidacion {
   servicioId?: string;
   clienteNombre?: string | null;
   recibidaEn?: Date;
+  /** Lo que escribio el cliente para rastrear el pago: manda sobre la foto. */
+  idSpei?: string;
+  referencia?: string;
+  folio?: string;
 }
 
 /**
@@ -318,6 +322,9 @@ export function registrarValidacion(
       estado: 'PROCESANDO',
       servicioId: datos.servicioId,
       tipoCobro: datos.tipoCobro,
+      idSpei: datos.idSpei,
+      referencia: datos.referencia,
+      folio: datos.folio,
     }),
   );
 }
@@ -352,14 +359,22 @@ export function aplicarAnalisis(
     montoEsperado: extra?.expectedAmount,
     fechaTransferencia: analysis?.transferDate ?? analysis?.fechaTransferencia,
     horaTransferencia: analysis?.transferTime ?? analysis?.horaTransferencia,
-    referencia: analysis?.reference ?? analysis?.referencia,
-    folio: analysis?.folio,
-    idSpei: analysis?.trackingKey ?? analysis?.idSpei ?? analysis?.claveRastreo,
+    referencia:
+      validacion.referencia ?? analysis?.reference ?? analysis?.referencia,
+    folio: validacion.folio ?? analysis?.folio,
+    idSpei: validacion.idSpei ?? claveSpeiDe(analysis),
     concepto: analysis?.concept ?? analysis?.concepto,
     confianza: analysis?.confidence ?? analysis?.confianza,
     estado: estadoDeValidacion(resultado),
     observaciones:
-      resultado.notaInterna ?? resultado.reason ?? analysis?.reason ?? null,
+      [
+        resultado.notaInterna ?? resultado.reason ?? analysis?.reason,
+        claveDistinta(validacion.idSpei, claveSpeiDe(analysis))
+          ? 'La clave que escribió el cliente no coincide con la de la foto.'
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' ') || null,
     jsonIA: analysis,
     jefeId: extra?.jefeId,
     draftPayload: extra?.draftPayload ?? null,
@@ -394,6 +409,30 @@ export async function marcarErrorDeValidacion(
   validacion.observaciones =
     error instanceof Error ? error.message : 'Error inesperado de validación';
   await repositorio.save(validacion).catch(() => undefined);
+}
+
+function claveDistinta(
+  escrita: string | null | undefined,
+  leida: string | undefined,
+): boolean {
+  return Boolean(
+    escrita && leida && escrita.toUpperCase() !== leida.trim().toUpperCase(),
+  );
+}
+
+/**
+ * ¿Son el mismo banco? Entre cuentas del mismo banco no hay SPEI, ni clave de
+ * rastreo, ni CEP: el pago se comprueba viendo el abono.
+ */
+export function mismoBanco(
+  uno: string | null | undefined,
+  otro: string | null | undefined,
+): boolean {
+  const limpio = (nombre: string | null | undefined) =>
+    normalizedName(nombre).replace(/mexico|bancomer|banco|cuenta/g, '');
+  const a = limpio(uno);
+  const b = limpio(otro);
+  return Boolean(a && b && (a.includes(b) || b.includes(a)));
 }
 
 /** La clave de rastreo SPEI, venga con el nombre que venga. */

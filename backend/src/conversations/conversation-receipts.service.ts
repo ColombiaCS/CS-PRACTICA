@@ -170,6 +170,7 @@ export class ConversationReceiptsService {
     if (!archivo?.buffer?.length) {
       throw new BadRequestException('Adjunta la imagen del comprobante');
     }
+    const rastreo = datoDeRastreo(dto);
     // Todo lo que puede rechazar la peticion se comprueba antes de subir la
     // imagen: un comprobante que no se va a aceptar no debe quedar en R2.
     await this.exigirCobroPendiente(
@@ -216,6 +217,7 @@ export class ConversationReceiptsService {
         {
           imageUrl: subida.url,
           tipoCobro: cobroVigente.tipoCobro,
+          ...rastreo,
           // El grupal y el cobro final ya tienen servicio: la foto nace
           // enganchada a el para que el jefe la vea en su ficha.
           servicioId:
@@ -334,7 +336,7 @@ export class ConversationReceiptsService {
       // Una clave de rastreo ya usada es una captura reutilizada. No se le
       // dice nada al cliente --ni mensaje ni estado distinto--: el comprobante
       // sigue su camino aparente y el equipo lo decide desde el incidente.
-      const claveRastreo = claveSpeiDe(analysis);
+      const claveRastreo = validation.idSpei ?? claveSpeiDe(analysis);
       if (estadoDeValidacion(resultado) !== 'RECHAZADO') {
         originalDelDuplicado = await this.duplicados.buscarOriginal(
           claveRastreo,
@@ -719,6 +721,32 @@ export class ConversationReceiptsService {
 }
 
 const CONVERSACION_NO_ENCONTRADA = 'Conversación no encontrada';
+
+/** El dato del cliente, ya en la columna que le toca y con su forma exigida. */
+function datoDeRastreo(dto: UploadReceiptDto): {
+  idSpei?: string;
+  referencia?: string;
+  folio?: string;
+} {
+  const dato = dto.dato?.trim();
+  if (!dato) return {};
+  if (dto.tipoDato === 'referencia') {
+    if (!/^\d{1,7}$/.test(dato)) {
+      throw new BadRequestException(
+        'El número de referencia son de uno a siete dígitos',
+      );
+    }
+    return { referencia: dato };
+  }
+  if (dato.length < 5) {
+    throw new BadRequestException(
+      'Revisa la clave o el folio: está incompleto',
+    );
+  }
+  return dto.tipoDato === 'folio'
+    ? { folio: dato }
+    : { idSpei: dato.toUpperCase() };
+}
 
 function estadoDelComprobante(
   resultado: ResultadoDeComprobante | null,

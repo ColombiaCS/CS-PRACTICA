@@ -208,6 +208,7 @@ export default function ListaDeComprobantes({
                   destinationAccount: fila.cuentaDestino,
                   trackingKey: fila.claveRastreo,
                   reference: fila.referencia,
+                  folio: fila.folio,
                   transferDate: fila.fechaTransferencia,
                   paymentConfirmedAt: fila.confirmadoAt,
                   ubicacionPorAprobar: fila.ubicacionPorAprobar,

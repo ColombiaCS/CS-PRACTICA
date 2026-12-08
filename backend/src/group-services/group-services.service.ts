@@ -1051,9 +1051,10 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
           throw new ConflictException(
             'Este comprobante ya se aplicó al servicio',
           );
+        // `banco`: abono visto entre cuentas del mismo banco, donde no hay CEP.
         if (
           !receipt.pagoConfirmadoAt ||
-          receipt.pagoConfirmacionFuente !== 'cep'
+          !['cep', 'banco'].includes(receipt.pagoConfirmacionFuente ?? '')
         ) {
           throw new ConflictException('El pago requiere confirmación con CEP');
         }

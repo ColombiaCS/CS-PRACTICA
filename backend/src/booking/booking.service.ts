@@ -1429,7 +1429,7 @@ export function datosParaPagar(
       ? `Tu pago es mixto: la parte por transferencia va ${destino} y el resto se paga en efectivo. Al aceptar tu reserva te confirmo cuánto transferir.`
       : `Para confirmar tu reserva, transfiere ${monto === null ? 'el total acordado' : FORMATO_MONEDA.format(monto)} ${destino}.`;
   const comprobante =
-    'Cuando lo tengas, envía aquí la foto o captura del comprobante.';
+    'Cuando lo tengas, envía aquí la foto o captura del comprobante junto con la clave de rastreo o el número de referencia (si transfieres desde el mismo banco, el folio). Sin ese dato no se puede confirmar tu reserva.';
   return cuentas
     ? `${cuanto}\n\n${cuentas}\n\n${comprobante}`
     : `${cuanto} ${comprobante}`;

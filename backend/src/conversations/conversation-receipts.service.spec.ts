@@ -826,6 +826,17 @@ describe('ConversationReceiptsService', () => {
       await expect(crear().analizar(recibido())).resolves.toBe('recibido');
     });
 
+    it('guarda la clave que escribio el cliente, aunque la foto no la traiga', async () => {
+      const entrada = recibido();
+      entrada.validation.idSpei = 'CLAVEDELCLIENTE';
+
+      await crear().analizar(entrada);
+
+      expect(validaciones.save).toHaveBeenCalledWith(
+        expect.objectContaining({ idSpei: 'CLAVEDELCLIENTE' }),
+      );
+    });
+
     it('un monto menor que el acordado lo revisa una persona', async () => {
       aiProvider.analyzeReceipt.mockResolvedValue({
         ...ANALISIS_BUENO,

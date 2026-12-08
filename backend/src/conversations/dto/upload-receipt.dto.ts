@@ -1,10 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID } from 'class-validator';
+import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
 import { EVIDENCE_MAX_BYTES } from '../../upload/upload.service';
 
 /** Tipos que se admiten para un comprobante, los mismos que guarda R2. */
 export const TIPOS_DE_COMPROBANTE = ['image/jpeg', 'image/png', 'image/webp'];
+
+/** Con que se puede rastrear un pago; sin uno de ellos no hay comprobante. */
+export const TIPOS_DE_DATO = ['clave', 'referencia', 'folio'] as const;
+export type TipoDeDato = (typeof TIPOS_DE_DATO)[number];
 
 /**
  * Campos de texto del multipart de `POST /conversations/:id/receipt`. El
@@ -18,6 +22,18 @@ export class UploadReceiptDto {
   @IsOptional()
   @IsUUID()
   readonly clientMessageId?: string;
+
+  // Obligatorios en HTTP (el validador falla si faltan); el `?` es solo para
+  // no exigirlos al llamar al servicio desde dentro.
+  @IsIn(TIPOS_DE_DATO, {
+    message: 'Indica la clave de rastreo, el número de referencia o el folio',
+  })
+  readonly tipoDato?: TipoDeDato;
+
+  @Matches(/^[A-Za-z0-9-]{1,30}$/, {
+    message: 'Escribe la clave, referencia o folio sin espacios ni signos',
+  })
+  readonly dato?: string;
 }
 
 /**

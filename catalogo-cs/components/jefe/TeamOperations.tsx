@@ -1762,6 +1762,8 @@ function ReceiptEvidenceList({ service }: { service: Service }) {
               destinationBank: receipt.bancoDestino,
               destinationAccount: receipt.clabe || receipt.cuentaDestino,
               trackingKey: receipt.idSpei,
+              reference: receipt.referencia,
+              folio: receipt.folio,
               transferDate: receipt.fechaTransferencia,
               paymentConfirmedAt: receipt.pagoConfirmadoAt,
             }}

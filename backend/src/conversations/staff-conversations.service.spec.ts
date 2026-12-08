@@ -182,6 +182,9 @@ describe('StaffConversationsService', () => {
           fila.status = 'con_servicio';
           return Promise.resolve([]);
         }
+        if (sql.includes('COALESCE(v.id_spei')) {
+          return Promise.resolve(respuestas.rastreable ?? []);
+        }
         if (sql.includes('v.servicio_id IS NULL')) {
           return Promise.resolve(respuestas.comprobante ?? []);
         }
@@ -849,6 +852,16 @@ describe('StaffConversationsService', () => {
       });
     });
 
+    it('por transferencia sin clave, referencia ni folio no se acepta', async () => {
+      fila.state = { esquema: 1, esperandoComprobante: true };
+      borrador.paymentMethod = 'transferencia';
+
+      await expect(crear().aceptar(JEFE, CONVERSACION)).rejects.toThrow(
+        'Sin ese dato no se puede aceptar',
+      );
+      expect(servicesService.reserveNext).not.toHaveBeenCalled();
+    });
+
     it('con un cliente sin cuenta web crea el servicio, enlaza la conversacion y el comprobante', async () => {
       estado.state = {
         esquema: 1,
@@ -859,6 +872,8 @@ describe('StaffConversationsService', () => {
       };
       fila.state = estado.state as Record<string, unknown>;
       respuestas.comprobante = [{ id: 'validacion-1' }];
+      respuestas.rastreable = [{}];
+      borrador.paymentMethod = 'transferencia';
 
       const decision = await crear().aceptar(JEFE, CONVERSACION);
 

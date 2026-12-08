@@ -342,6 +342,8 @@ export type PaymentReceiptValidation = {
   cuentaDestino?: string | null;
   clabe?: string | null;
   idSpei?: string | null;
+  referencia?: string | null;
+  folio?: string | null;
   fechaTransferencia?: string | null;
   pagoConfirmadoAt?: string | null;
   observaciones?: string | null;
@@ -366,6 +368,7 @@ export type EvidenceItem = {
   destinationAccount?: string | null;
   trackingKey?: string | null;
   reference?: string | null;
+  folio?: string | null;
   transferDate?: string | null;
   paymentConfirmedAt?: string | null;
   serviceType?: "individual" | "grupal" | null;

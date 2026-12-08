@@ -18,6 +18,8 @@ export type ConfirmReceiptCepInput = {
   /** Va esta o `numeroReferencia`. */
   claveRastreo?: string;
   numeroReferencia?: string;
+  /** Solo entre cuentas del mismo banco. */
+  folio?: string;
   fechaTransferencia: string;
   bancoOrigen: string;
   cuentaDestinoId: string;

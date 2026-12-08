@@ -76,6 +76,8 @@ describe('POST /conversations/:id/receipt (HTTP)', () => {
     const respuesta = await request(servidor())
       .post(`/conversations/${CONVERSACION}/receipt`)
       .field('clientMessageId', '22222222-2222-4222-8222-222222222222')
+      .field('tipoDato', 'referencia')
+      .field('dato', '1234567')
       .attach('file', JPEG, { filename: 'c.jpg', contentType: 'image/jpeg' })
       .expect(201);
 
@@ -90,6 +92,8 @@ describe('POST /conversations/:id/receipt (HTTP)', () => {
     expect(archivo.buffer.equals(JPEG)).toBe(true);
     expect(dto).toEqual({
       clientMessageId: '22222222-2222-4222-8222-222222222222',
+      tipoDato: 'referencia',
+      dato: '1234567',
     });
   });
 
@@ -100,6 +104,8 @@ describe('POST /conversations/:id/receipt (HTTP)', () => {
     });
     await request(servidor())
       .post(`/conversations/${CONVERSACION}/receipt`)
+      .field('tipoDato', 'clave')
+      .field('dato', 'MIFEL20261208')
       .attach('file', JPEG, { filename: 'c.jpg', contentType: 'image/jpeg' })
       .expect(200);
   });

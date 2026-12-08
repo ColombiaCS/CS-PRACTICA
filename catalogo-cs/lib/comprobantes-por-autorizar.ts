@@ -26,6 +26,7 @@ export type ComprobantePorAutorizar = {
   cuentaDestino: string | null;
   claveRastreo: string | null;
   referencia: string | null;
+  folio?: string | null;
   fechaTransferencia: string | null;
   observaciones: string | null;
   ubicacionPorAprobar: boolean;

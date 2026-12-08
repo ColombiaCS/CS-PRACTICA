@@ -153,7 +153,7 @@ export class PaymentReceiptValidations {
   @ApiPropertyOptional({
     description: 'Referencia alfanumérica de la transferencia',
   })
-  referencia?: string;
+  referencia?: string | null;
 
   @Column({ name: 'folio', type: 'varchar', length: 50, nullable: true })
   @ApiPropertyOptional({ description: 'Folio o número de operación' })
@@ -244,7 +244,7 @@ export class PaymentReceiptValidations {
   @ApiPropertyOptional({
     description: 'Fuente utilizada para confirmar el abono',
   })
-  pagoConfirmacionFuente?: 'cep';
+  pagoConfirmacionFuente?: 'cep' | 'banco';
 
   @Column({
     name: 'autorizacion_avisada_at',

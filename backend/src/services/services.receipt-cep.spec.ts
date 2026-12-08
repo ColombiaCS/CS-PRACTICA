@@ -122,6 +122,31 @@ describe('ServicesService.confirmReceiptWithCep', () => {
     ).rejects.toThrow('incompletos');
   });
 
+  const porFolio = {
+    ...input,
+    claveRastreo: undefined,
+    folio: '0044305672',
+    bancoOrigen: 'Banco destino',
+  };
+
+  it('entre cuentas del mismo banco confirma el abono con el folio', async () => {
+    await service.confirmReceiptWithCep('receipt-1', porFolio, actor);
+    expect(receipt.pagoConfirmacionFuente).toBe('banco');
+    expect(receipt.folio).toBe('0044305672');
+    expect(booking.comprobantePendiente).toBe(false);
+  });
+
+  it('el folio no vale desde otro banco', async () => {
+    await expect(
+      service.confirmReceiptWithCep(
+        'receipt-1',
+        { ...porFolio, bancoOrigen: 'Mercado Pago' },
+        actor,
+      ),
+    ).rejects.toThrow('mismo banco');
+    expect(saveReceipt).not.toHaveBeenCalled();
+  });
+
   it('no confirma un CEP por debajo del monto esperado', async () => {
     await expect(
       service.confirmReceiptWithCep(

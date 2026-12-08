@@ -76,6 +76,7 @@ export interface FilaPorAutorizar {
   cuentaDestino: string | null;
   claveRastreo: string | null;
   referencia: string | null;
+  folio: string | null;
   fechaTransferencia: string | null;
   observaciones: string | null;
   ubicacionPorAprobar: boolean;
@@ -284,7 +285,7 @@ export class ReceiptAuthorizationsService {
                   v.monto::float AS monto, v.monto_esperado::float AS "montoEsperado",
                   v.banco_origen AS "bancoOrigen", v.banco_destino AS "bancoDestino",
                   COALESCE(v.clabe, v.cuenta_destino) AS "cuentaDestino",
-                  v.id_spei AS "claveRastreo", v.referencia,
+                  v.id_spei AS "claveRastreo", v.referencia, v.folio,
                   v.fecha_transferencia AS "fechaTransferencia",
                   v.observaciones,
                   (s.service_type = 'grupal'
