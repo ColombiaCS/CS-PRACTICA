@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { elegirServicioActivo } from './servicio-activo-del-portal';
 import {
   APP_LOCALE,
@@ -139,7 +140,43 @@ export class EmployeesService {
     private readonly telegramVinculos: TelegramVinculoService,
   ) {}
 
-  async create(createEmployeeDto: CreateEmployeeDto): Promise<Empleadas> {
+  /**
+   * La modelo con la que se prueba el cobro en produccion: un peso la hora,
+   * fuera del catalogo y a cargo del admin que la crea, para que sus avisos no
+   * le lleguen a un jefe real. Si ya existe una activa se devuelve esa.
+   */
+  async crearModeloDePrueba(
+    adminId: string,
+  ): Promise<{ id: string; nombre: string }> {
+    const existente = await this.empleadasRepository.findOne({
+      where: { esPrueba: true, catalogoActivo: true },
+    });
+    if (existente) {
+      return { id: existente.id, nombre: existente.nombreArtistico };
+    }
+    const sufijo = randomUUID().slice(0, 8);
+    const creada = await this.create(
+      {
+        email: `modelo-prueba-${sufijo}@pruebas.local`,
+        // Nadie entra con esta cuenta: la contrasena no se guarda en claro.
+        password: randomUUID(),
+        nombreReal: 'Modelo de prueba',
+        nombreArtistico: 'Prueba',
+        slugCatalogo: `prueba-${sufijo}`,
+        precioBaseHora: 1,
+        disponible: true,
+        catalogoActivo: true,
+        jefeId: adminId,
+      },
+      { esPrueba: true },
+    );
+    return { id: creada.id, nombre: creada.nombreArtistico };
+  }
+
+  async create(
+    createEmployeeDto: CreateEmployeeDto,
+    opciones: { esPrueba?: boolean } = {},
+  ): Promise<Empleadas> {
     const {
       email,
       password,
@@ -215,6 +252,7 @@ export class EmployeesService {
         precioBaseHora: Number(precioBaseHora),
         disponible: disponible ?? false,
         catalogoActivo: catalogoActivo ?? true,
+        esPrueba: opciones.esPrueba ?? false,
         ubicacionLat: ubicacionLat ? Number(ubicacionLat) : null,
         ubicacionLng: ubicacionLng ? Number(ubicacionLng) : null,
         // Misma razon que en la edicion: sin marca, el reparto la tomaria por
@@ -303,7 +341,7 @@ export class EmployeesService {
    */
   async findAllActive(): Promise<Empleadas[]> {
     const employees = await this.empleadasRepository.find({
-      where: { catalogoActivo: true },
+      where: { catalogoActivo: true, esPrueba: false },
       relationLoadStrategy: 'query',
       relations: {
         usuario: true,
@@ -1029,7 +1067,7 @@ export class EmployeesService {
 
     // 1. Leaderboard / Ranking
     const allModels = await this.empleadasRepository.find({
-      where: { catalogoActivo: true },
+      where: { catalogoActivo: true, esPrueba: false },
       relations: { usuario: true },
     });
     const allWithTrust = await this.attachTrustScores(allModels);

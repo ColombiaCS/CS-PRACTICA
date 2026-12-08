@@ -45,6 +45,10 @@ export class AuthorizedBankAccounts {
   })
   activa: boolean;
 
+  /** Solo se muestra en el chat de la modelo de prueba. */
+  @Column({ name: 'solo_pruebas', type: 'boolean', default: false })
+  soloPruebas: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

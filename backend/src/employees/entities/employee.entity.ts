@@ -162,6 +162,10 @@ export class Empleadas {
   @ApiProperty({ description: 'Catalogo Activo', example: true })
   catalogoActivo: boolean;
 
+  /** No sale en el catalogo; solo se llega a su chat con el enlace. */
+  @Column('boolean', { name: 'es_prueba', default: () => 'false' })
+  esPrueba: boolean;
+
   @Column('integer', { name: 'total_servicios_valorados', default: 0 })
   @ApiProperty({ description: 'Total de servicios valorados', example: 12 })
   totalServiciosValorados: number;

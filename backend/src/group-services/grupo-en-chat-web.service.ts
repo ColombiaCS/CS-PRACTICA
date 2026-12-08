@@ -498,7 +498,10 @@ export class GrupoEnChatWebService {
     try {
       const activas = await this.dataSource
         .getRepository(AuthorizedBankAccounts)
-        .find({ where: { activa: true }, order: { banco: 'ASC' } });
+        .find({
+          where: { activa: true, soloPruebas: false },
+          order: { banco: 'ASC' },
+        });
       return cuentasParaTransferir(activas);
     } catch (error) {
       this.logger.warn(

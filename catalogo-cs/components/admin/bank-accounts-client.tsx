@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  crearModeloDePrueba,
   deleteBankAccount,
   saveBankAccount,
   type BankAccount,
@@ -18,6 +19,7 @@ const emptyAccount: BankAccountInput = {
   clabe: "",
   alias: "",
   activa: true,
+  soloPruebas: false,
 };
 
 const inputClass =
@@ -32,6 +34,21 @@ export default function BankAccountsClient({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<BankAccountInput>(emptyAccount);
   const [pending, startTransition] = useTransition();
+  const [enlaceDePrueba, setEnlaceDePrueba] = useState("");
+
+  function prepararPrueba() {
+    startTransition(async () => {
+      try {
+        const modelo = await crearModeloDePrueba();
+        setEnlaceDePrueba(`${window.location.origin}/chats?modelo=${modelo.id}`);
+        toast.success("Modelo de prueba lista");
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "No se pudo crear la modelo",
+        );
+      }
+    });
+  }
 
   function edit(account: BankAccount) {
     setEditingId(account.id);
@@ -43,6 +60,7 @@ export default function BankAccountsClient({
       clabe: account.clabe || "",
       alias: account.alias || "",
       activa: account.activa,
+      soloPruebas: Boolean(account.soloPruebas),
     });
   }
 
@@ -117,6 +135,11 @@ export default function BankAccountsClient({
                   >
                     {account.activa ? "Activa" : "Inactiva"}
                   </span>
+                  {account.soloPruebas && (
+                    <span className="rounded-full border border-[#C5A55A]/50 px-2 py-1 text-[10px] font-bold uppercase text-[#E8D5A3]">
+                      Solo pruebas
+                    </span>
+                  )}
                 </div>
                 <p className="mt-1 text-sm text-zinc-400">{account.titular}</p>
                 {account.cuenta && (
@@ -156,6 +179,24 @@ export default function BankAccountsClient({
             </div>
           </article>
         ))}
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5">
+          <h2 className="font-heading text-xl">Prueba de cobro</h2>
+          <p className="mt-2 text-sm text-zinc-400">
+            Crea una modelo de un peso la hora que no sale en el catálogo. Su
+            chat solo muestra las cuentas marcadas como solo para pruebas.
+          </p>
+          <button
+            type="button"
+            onClick={prepararPrueba}
+            disabled={pending}
+            className="mt-4 rounded-xl border border-[#C5A55A] px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#E8D5A3] disabled:opacity-40"
+          >
+            Obtener enlace de prueba
+          </button>
+          {enlaceDePrueba && (
+            <p className="mt-3 break-all text-sm text-white">{enlaceDePrueba}</p>
+          )}
+        </div>
         {!accounts.length && (
           <div className="rounded-2xl border border-dashed border-zinc-800 p-16 text-center text-sm text-zinc-500">
             Todavía no hay cuentas configuradas.
@@ -214,6 +255,17 @@ export default function BankAccountsClient({
               className="accent-[#C5A55A]"
             />
             Compartir esta cuenta con clientes
+          </label>
+          <label className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-black px-4 py-3 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              checked={Boolean(form.soloPruebas)}
+              onChange={(event) =>
+                setForm({ ...form, soloPruebas: event.target.checked })
+              }
+              className="accent-[#C5A55A]"
+            />
+            Solo para la modelo de prueba
           </label>
         </div>
         <div className="mt-5 flex gap-2">

@@ -184,4 +184,12 @@ describe('ServicesService.confirmReceiptWithCep', () => {
     expect(saveService).not.toHaveBeenCalled();
     expect(booking.comprobantePendiente).toBe(true);
   });
+
+  it('una cuenta de prueba no cobra un servicio real, ni al reves', async () => {
+    booking.empleada = { esPrueba: true };
+    await expect(
+      service.confirmReceiptWithCep('receipt-1', input, actor),
+    ).rejects.toThrow('Cuenta beneficiaria no autorizada');
+    expect(saveReceipt).not.toHaveBeenCalled();
+  });
 });

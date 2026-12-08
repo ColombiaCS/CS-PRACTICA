@@ -12,6 +12,7 @@ export type BankAccount = {
   clabe?: string | null;
   alias?: string | null;
   activa: boolean;
+  soloPruebas?: boolean;
 };
 
 export type BankAccountInput = Omit<BankAccount, "id">;
@@ -38,4 +39,12 @@ export async function saveBankAccount(
 export async function deleteBankAccount(id: string) {
   await apiFetch(`/services/bank-accounts/${id}`, { method: "DELETE" });
   revalidatePath("/admin/bank-accounts");
+}
+
+/** Crea (o devuelve) la modelo oculta de un peso para probar el cobro. */
+export async function crearModeloDePrueba() {
+  return apiFetch<{ id: string; nombre: string }>(
+    "/employees/modelo-de-prueba",
+    { method: "POST" },
+  );
 }

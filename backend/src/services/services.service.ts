@@ -1275,9 +1275,15 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async findActiveReceiptBankAccounts(): Promise<AuthorizedBankAccounts[]> {
+  /** Las cuentas de prueba solo las elige el admin al confirmar. */
+  async findActiveReceiptBankAccounts(
+    actor?: Pick<Usuarios, 'rol'>,
+  ): Promise<AuthorizedBankAccounts[]> {
     return this.bankAccountsRepository.find({
-      where: { activa: true },
+      where:
+        actor?.rol === 'admin'
+          ? { activa: true }
+          : { activa: true, soloPruebas: false },
       order: { banco: 'ASC', titular: 'ASC' },
     });
   }
@@ -1652,7 +1658,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
                 id: dto.cuentaDestinoId,
                 activa: true,
               });
-            if (!account || (!account.clabe && !account.cuenta))
+            if (
+              !account ||
+              (!account.clabe && !account.cuenta) ||
+              // Una cuenta de prueba no cobra servicios reales, ni al reves.
+              Boolean(account.soloPruebas) !==
+                Boolean(service.empleada?.esPrueba)
+            )
               throw new BadRequestException(
                 'Cuenta beneficiaria no autorizada',
               );
@@ -1796,14 +1808,15 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     return { deleted: true };
   }
 
-  async bankTransferDetails(): Promise<string> {
+  async bankTransferDetails(soloPruebas = false): Promise<string> {
     const accounts = (
       await this.bankAccountsRepository.find({
-        where: { activa: true },
+        where: { activa: true, soloPruebas },
         order: { banco: 'ASC', titular: 'ASC' },
       })
     ).filter((account) => account.cuenta || account.clabe);
     if (!accounts.length) {
+      if (soloPruebas) return 'No hay ninguna cuenta de prueba activa.';
       return (
         this.configService.get<string>('BANK_ACCOUNT_DETAILS') ||
         'Consulta con el equipo los datos bancarios autorizados.'
@@ -6467,7 +6480,9 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
             ? `por la parte de ${formatoMoneda.format(Number(parte))} (el resto en efectivo)`
             : 'por la parte que acordamos por transferencia';
       try {
-        const bankDetails = await this.bankTransferDetails();
+        const bankDetails = await this.bankTransferDetails(
+          Boolean(servicio.empleada?.esPrueba),
+        );
         mensaje += `\n\n${bankDetails}\n\nMándame una *FOTO* del comprobante ${porCuanto}, porfa.`;
       } catch (error) {
         this.logger.error(

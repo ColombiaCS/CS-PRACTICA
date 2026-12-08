@@ -303,7 +303,7 @@ export class ConversationReceiptsService {
         recibido.imageUrl,
       );
       const cuentas = await this.cuentasRepository.find({
-        where: { activa: true },
+        where: { activa: true, soloPruebas: Boolean(empleada?.esPrueba) },
       });
       resultado = validateReceiptAnalysis(
         analysis,
