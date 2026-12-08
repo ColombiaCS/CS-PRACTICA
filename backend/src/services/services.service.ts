@@ -1,3 +1,4 @@
+import { servicioEsperaComprobante } from '../conversations/comprobante-pendiente';
 import {
   Injectable,
   NotFoundException,
@@ -39,6 +40,8 @@ import { ReferralsService } from '../referrals/referrals.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import { OfficeLiquidationSyncService } from '../liquidations/office-liquidation-sync.service';
 import { fromCents, toCents } from '../common/money';
+import { finDelDia, inicioDelDia } from '../common/dias-del-negocio';
+import { montoPorTransferencia } from './monto-por-transferencia';
 import { SettlementsService } from '../transport-operations/settlements.service';
 import { ServiceAdminAudit } from './entities/service-admin-audit.entity';
 import { estadoOperativoParaViaje } from './operations/estado-operativo-de-viaje';
@@ -115,6 +118,24 @@ const SIN_APROBACION_DE_VETADO = {
   cercaDeVetadoAprobadoAt: null,
   cercaDeVetadoAprobadoPor: null,
 } as const;
+
+const MOTIVO_DE_LA_MARCA: Record<MarkReceiptDto['estado'], string> = {
+  REBOTADO: 'Tu transferencia rebotó: el dinero no llegó a la cuenta.',
+  DUPLICADO:
+    'El comprobante que enviaste está duplicado: esa transferencia ya se había registrado.',
+  RECHAZADO: 'No pudimos acreditar tu transferencia.',
+};
+
+/** Lo que lee el cliente en su chat cuando el equipo marca su comprobante. */
+export function avisoDeTransferenciaMarcada(
+  estado: MarkReceiptDto['estado'],
+  puedeEnviarOtro: boolean,
+): string {
+  const siguiente = puedeEnviarOtro
+    ? 'Envía por aquí el comprobante de una nueva transferencia.'
+    : 'Escríbenos por aquí para revisarlo.';
+  return `${MOTIVO_DE_LA_MARCA[estado]} ${siguiente}`;
+}
 
 const DISPATCHED_TRIP_STATES = ['aceptado', 'en_camino', 'llegado', 'en_curso'];
 
@@ -1217,19 +1238,12 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    * Una cadena que no se entienda se ignora en vez de reventar la consulta: un
    * filtro mal escrito debe devolver de mas, nunca un error.
    */
-  private parseEvidenceDate(
-    value?: string,
-    finDelDia = false,
-  ): Date | undefined {
+  private parseEvidenceDate(value?: string, alFinal = false): Date | undefined {
     const texto = value?.trim();
     if (!texto) return undefined;
 
-    const soloFecha = /^\d{4}-\d{2}-\d{2}$/.test(texto);
-    const fecha = new Date(
-      soloFecha
-        ? `${texto}T${finDelDia ? '23:59:59.999' : '00:00:00.000'}Z`
-        : texto,
-    );
+    // El dia es el de Mexico: en UTC, lo de despues de las 18:00 cambiaba de dia.
+    const fecha = alFinal ? finDelDia(texto) : inicioDelDia(texto);
     return Number.isNaN(fecha.getTime()) ? undefined : fecha;
   }
 
@@ -1315,74 +1329,161 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     dto: MarkReceiptDto,
     actor: Usuarios,
   ): Promise<PaymentReceiptValidations> {
-    return this.paymentReceiptValidationsRepository.manager.transaction(
-      async (manager) => {
-        const receipt = await manager
-          .getRepository(PaymentReceiptValidations)
-          .findOne({
-            where: { id: validationId },
-            lock: { mode: 'pessimistic_write' },
-          });
-        if (!receipt) throw new NotFoundException('Comprobante no encontrado');
-        if (receipt.estado === 'PAGO_REGISTRADO') {
-          throw new ConflictException(
-            'Este pago ya se aplicó al servicio grupal; un administrador debe anular el pago desde el detalle del servicio grupal y luego marcar el comprobante',
-          );
-        }
-        if (receipt.estado === dto.estado) return receipt;
-
-        const service = receipt.servicioId
-          ? await manager.getRepository(Servicios).findOne({
-              where: { id: receipt.servicioId },
-              relations: { empleada: true },
-            })
-          : null;
-        if (service) this.assertActorCanManageService(service, actor);
-
-        const estadoAnterior = receipt.estado ?? null;
-        const estabaConfirmado = Boolean(receipt.pagoConfirmadoAt);
-        receipt.estado = dto.estado;
-        receipt.revisadoPorUserId = actor.id;
-        receipt.revisadoAt = new Date();
-        await manager.getRepository(PaymentReceiptValidations).save(receipt);
-        if (estabaConfirmado) {
-          // Se retira la confirmacion y se libera la clave SPEI: el pago no
-          // entro, y el indice unico de claves confirmadas no debe seguir
-          // bloqueando un pago bueno con esa clave. save ignora los
-          // undefined, por eso va como UPDATE explicito a NULL.
-          await manager
-            .createQueryBuilder()
-            .update(PaymentReceiptValidations)
-            .set({
-              pagoConfirmadoAt: () => 'NULL',
-              pagoConfirmadoPorUserId: () => 'NULL',
-              pagoConfirmacionFuente: () => 'NULL',
-              idSpei: () => 'NULL',
-            })
-            .where('id = :id', { id: receipt.id })
-            .execute();
-        }
-
-        if (estabaConfirmado && service && service.serviceType !== 'grupal') {
-          if (receipt.tipoCobro === 'reserva') {
-            service.comprobantePendiente = true;
-          } else if (receipt.tipoCobro === 'final') {
-            service.cobroFinalPendiente = true;
+    let cambio = false;
+    let servicioMarcado: Servicios | null = null;
+    const marcado =
+      await this.paymentReceiptValidationsRepository.manager.transaction(
+        async (manager) => {
+          const receipt = await manager
+            .getRepository(PaymentReceiptValidations)
+            .findOne({
+              where: { id: validationId },
+              lock: { mode: 'pessimistic_write' },
+            });
+          if (!receipt)
+            throw new NotFoundException('Comprobante no encontrado');
+          if (receipt.estado === 'PAGO_REGISTRADO') {
+            throw new ConflictException(
+              'Este pago ya se aplicó al servicio grupal; un administrador debe anular el pago desde el detalle del servicio grupal y luego marcar el comprobante',
+            );
           }
-          await manager.getRepository(Servicios).save(service);
-        }
+          if (receipt.estado === dto.estado) return receipt;
 
-        await manager.getRepository(PaymentReceiptEvent).save({
-          receiptId: receipt.id,
-          servicioId: receipt.servicioId ?? null,
-          estadoAnterior,
-          estadoNuevo: dto.estado,
-          nota: dto.nota?.trim() || null,
-          usuarioId: actor.id,
-        });
-        return receipt;
-      },
-    );
+          const service = receipt.servicioId
+            ? await manager.getRepository(Servicios).findOne({
+                where: { id: receipt.servicioId },
+                relations: { empleada: true },
+              })
+            : null;
+          if (service) this.assertActorCanManageService(service, actor);
+          else await this.exigirAlcanceSinServicio(manager, receipt, actor);
+
+          cambio = true;
+          servicioMarcado = service;
+          const estadoAnterior = receipt.estado ?? null;
+          const estabaConfirmado = Boolean(receipt.pagoConfirmadoAt);
+          receipt.estado = dto.estado;
+          receipt.revisadoPorUserId = actor.id;
+          receipt.revisadoAt = new Date();
+          await manager.getRepository(PaymentReceiptValidations).save(receipt);
+          if (estabaConfirmado) {
+            // Se retira la confirmacion y se libera la clave SPEI: el pago no
+            // entro, y el indice unico de claves confirmadas no debe seguir
+            // bloqueando un pago bueno con esa clave. save ignora los
+            // undefined, por eso va como UPDATE explicito a NULL.
+            await manager
+              .createQueryBuilder()
+              .update(PaymentReceiptValidations)
+              .set({
+                pagoConfirmadoAt: () => 'NULL',
+                pagoConfirmadoPorUserId: () => 'NULL',
+                pagoConfirmacionFuente: () => 'NULL',
+                idSpei: () => 'NULL',
+              })
+              .where('id = :id', { id: receipt.id })
+              .execute();
+          }
+
+          if (estabaConfirmado && service && service.serviceType !== 'grupal') {
+            if (receipt.tipoCobro === 'reserva') {
+              service.comprobantePendiente = true;
+            } else if (receipt.tipoCobro === 'final') {
+              service.cobroFinalPendiente = true;
+            }
+            await manager.getRepository(Servicios).save(service);
+          }
+
+          await manager.getRepository(PaymentReceiptEvent).save({
+            receiptId: receipt.id,
+            servicioId: receipt.servicioId ?? null,
+            estadoAnterior,
+            estadoNuevo: dto.estado,
+            nota: dto.nota?.trim() || null,
+            usuarioId: actor.id,
+          });
+          return receipt;
+        },
+      );
+    if (cambio) {
+      await this.avisarTransferenciaMarcada(
+        marcado.id,
+        dto.estado,
+        servicioMarcado,
+        actor,
+      );
+    }
+    return marcado;
+  }
+
+  /**
+   * Un comprobante sin servicio sigue siendo de alguien: del jefe que lo tiene
+   * asignado o de los jefes de la modelo del chat donde llego.
+   */
+  private async exigirAlcanceSinServicio(
+    manager: EntityManager,
+    receipt: PaymentReceiptValidations,
+    actor: Usuarios,
+  ): Promise<void> {
+    if (actor.rol === 'admin') return;
+    if (actor.rol === 'jefe') {
+      if (receipt.jefeId === actor.id) return;
+      const filas: unknown[] = await manager.query(
+        `SELECT 1
+           FROM messages m
+           JOIN conversations c ON c.id = m.conversation_id
+           JOIN empleadas e ON e.id = c.employee_id
+          WHERE m.receipt_validation_id = $1
+            AND (e.jefe_id = $2 OR e.jefe_secundario_id = $2)
+          LIMIT 1`,
+        [receipt.id, actor.id],
+      );
+      if (filas.length) return;
+    }
+    throw new ConflictException('No puedes gestionar este comprobante');
+  }
+
+  /**
+   * Le dice al cliente que paso con su transferencia y, si lo marco otra
+   * persona, tambien al jefe del servicio. La nota interna no viaja al cliente.
+   * Nunca lanza: la marca ya esta guardada.
+   */
+  private async avisarTransferenciaMarcada(
+    validationId: string,
+    estado: MarkReceiptDto['estado'],
+    servicio: Servicios | null,
+    actor: Usuarios,
+  ): Promise<void> {
+    if (servicio?.jefeId && servicio.jefeId !== actor.id) {
+      await this.avisar(servicio.jefeId, {
+        titulo: `Transferencia ${estado.toLowerCase()}`,
+        cuerpo: 'Un comprobante de tu servicio quedó marcado; revisa el cobro.',
+        url: '/jefe',
+        relatedEntityId: servicio.id,
+        dedupeKey: `comprobante-${validationId}-${estado}`,
+      });
+    }
+    if (!this.conversationNotifier) return;
+    try {
+      const filas: Array<{ conversation_id: string }> =
+        await this.paymentReceiptValidationsRepository.manager.query(
+          `SELECT conversation_id FROM messages
+            WHERE receipt_validation_id = $1 LIMIT 1`,
+          [validationId],
+        );
+      if (!filas[0]) return;
+      await this.conversationNotifier.escribir({
+        conversationId: filas[0].conversation_id,
+        sender: 'sistema',
+        texto: avisoDeTransferenciaMarcada(
+          estado,
+          !servicio || servicioEsperaComprobante(servicio),
+        ),
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo avisar al cliente del comprobante ${validationId}: ${describeError(error)}`,
+      );
+    }
   }
 
   /**
@@ -1414,8 +1515,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
       creadoAt: string;
     }>;
   }> {
-    const desde = rango.from ? new Date(rango.from) : null;
-    const hasta = rango.to ? new Date(rango.to) : null;
+    const desde = rango.from ? inicioDelDia(rango.from) : null;
+    const hasta = rango.to ? finDelDia(rango.to) : null;
     if (
       (desde && Number.isNaN(desde.getTime())) ||
       (hasta && Number.isNaN(hasta.getTime()))
@@ -1424,12 +1525,17 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     }
     const manager = this.paymentReceiptValidationsRepository.manager;
     const filtro = `($1::timestamptz IS NULL OR v.created_at >= $1)
-      AND ($2::timestamptz IS NULL OR v.created_at < $2)`;
+      AND ($2::timestamptz IS NULL OR v.created_at <= $2)`;
     const parametros = [desde, hasta];
 
     const [porEstado, marcados, eventos] = await Promise.all([
       manager.query(
-        `SELECT COALESCE(v.estado, 'SIN_ESTADO') AS estado,
+        `SELECT CASE
+                  WHEN v.estado = 'PAGO_REGISTRADO'
+                    OR (v.estado = 'APROBADO' AND v.pago_confirmado_at IS NOT NULL)
+                  THEN 'CONFIRMADO'
+                  ELSE COALESCE(v.estado, 'SIN_ESTADO')
+                END AS estado,
                 COUNT(*)::int AS cantidad,
                 COALESCE(SUM(v.monto), 0)::float AS monto
            FROM payment_receipt_validations v
@@ -1459,7 +1565,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
            FROM payment_receipt_events e
            LEFT JOIN usuarios u ON u.id = e.usuario_id
           WHERE ($1::timestamptz IS NULL OR e.created_at >= $1)
-            AND ($2::timestamptz IS NULL OR e.created_at < $2)
+            AND ($2::timestamptz IS NULL OR e.created_at <= $2)
           ORDER BY e.created_at DESC
           LIMIT 100`,
         parametros,
@@ -1506,7 +1612,13 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
               );
             if (receipt.pagoConfirmadoAt)
               throw new ConflictException('Este pago ya fue confirmado');
+            // La IA solo lee la foto: lo que ella rechazo lo puede dar por
+            // bueno una persona con el CEP. Lo que rechazo una persona, no.
+            const rechazadoPorLaIa =
+              ['RECHAZADO', 'DUPLICADO'].includes(receipt.estado ?? '') &&
+              !receipt.revisadoPorUserId;
             if (
+              !rechazadoPorLaIa &&
               !['APROBADO', 'PENDIENTE_REVISION'].includes(receipt.estado ?? '')
             )
               throw new ConflictException(
@@ -1544,21 +1656,35 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
               throw new BadRequestException(
                 'Cuenta beneficiaria no autorizada',
               );
-            const expected = Number(receipt.montoEsperado ?? 0);
-            if (!Number.isFinite(expected) || expected <= 0)
+            let expected =
+              Number(receipt.montoEsperado ?? 0) ||
+              montoPorTransferencia(service, receipt.tipoCobro ?? 'reserva');
+            // Mixto que nacio sin parte pactada: la fija quien comprobo el CEP.
+            let fijaLaParte = false;
+            if (!expected && service.metodoPago === 'mixto') {
+              if (toCents(dto.monto) > toCents(service.totalFinal))
+                throw new BadRequestException(
+                  'La parte por transferencia no puede superar el total del servicio',
+                );
+              expected = dto.monto;
+              fijaLaParte = true;
+            }
+            if (!expected || expected <= 0)
               throw new ConflictException(
                 'El comprobante no tiene un monto esperado; requiere revisión administrativa',
               );
-            if (Math.abs(dto.monto - expected) > 0.009)
+            // Pagar de mas no bloquea: el excedente queda anotado.
+            if (toCents(dto.monto) < toCents(expected))
               throw new BadRequestException(
-                `El monto del CEP debe coincidir con $${expected.toFixed(2)}`,
+                `El monto del CEP debe cubrir al menos $${expected.toFixed(2)}`,
               );
+            const excedente = fromCents(toCents(dto.monto) - toCents(expected));
 
             // La misma acción humana resuelve la revisión de imagen pendiente;
             // no puede quedar un botón de rechazo activo tras confirmar el pago.
             const estadoAnterior = receipt.estado ?? null;
-            if (receipt.estado === 'PENDIENTE_REVISION')
-              receipt.estado = 'APROBADO';
+            receipt.estado = 'APROBADO';
+            receipt.montoEsperado = expected;
             receipt.idSpei = key;
             receipt.fechaTransferencia = dto.fechaTransferencia;
             receipt.bancoOrigen = originBank;
@@ -1577,10 +1703,19 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
               servicioId: receipt.servicioId ?? null,
               estadoAnterior,
               estadoNuevo: 'APROBADO',
-              nota: `Pago confirmado con CEP, clave ${key}`,
+              nota:
+                `Pago confirmado con CEP, clave ${key}` +
+                (excedente > 0
+                  ? `. Excedente de $${excedente.toFixed(2)}`
+                  : '') +
+                (fijaLaParte ? '. Parte por transferencia fijada aquí' : ''),
               usuarioId: actor.id,
             });
 
+            if (fijaLaParte) {
+              service.montoTransferenciaPactado = expected;
+              await manager.getRepository(Servicios).save(service);
+            }
             if (service.serviceType !== 'grupal') {
               if (
                 receipt.tipoCobro === 'reserva' &&
@@ -1599,6 +1734,15 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
             return receipt;
           },
         );
+      // Con el cobro final saldado, la liquidacion ya puede cerrarse.
+      if (confirmed.tipoCobro === 'final' && confirmed.servicioId) {
+        await this.cerrarLiquidacionSiProcede(confirmed.servicioId).catch(
+          (error: unknown) =>
+            this.logger.error(
+              `No se pudo cerrar la liquidacion del servicio ${confirmed.servicioId}: ${describeError(error)}`,
+            ),
+        );
+      }
       return confirmed;
     } catch (error: unknown) {
       if (
@@ -3197,6 +3341,8 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     if (!servicio) return;
     if (servicio.estado !== 'finalizado') return;
     if (servicio.estadoLiquidacion === 'cerrada') return;
+    // Mismo criterio que el cierre del chofer: falta cobrar.
+    if (servicio.cobroFinalPendiente) return;
 
     const viajes = servicio.viajes ?? [];
     const regreso = viajes.find((viaje) => viaje.tipo === 'regreso');
@@ -6309,10 +6455,20 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     // la cuenta. Con esto al menos sabe el total y que le pasan los datos.
     let respaldoWeb = `${cuenta}\n\nEn un momentico te paso los datos para la transferencia.`;
 
-    if (servicio.metodoPago === 'transferencia') {
+    if (
+      servicio.metodoPago === 'transferencia' ||
+      servicio.metodoPago === 'mixto'
+    ) {
+      const parte = servicio.montoTransferenciaPactado;
+      const porCuanto =
+        servicio.metodoPago !== 'mixto'
+          ? 'por ese total'
+          : parte
+            ? `por la parte de ${formatoMoneda.format(Number(parte))} (el resto en efectivo)`
+            : 'por la parte que acordamos por transferencia';
       try {
         const bankDetails = await this.bankTransferDetails();
-        mensaje += `\n\n${bankDetails}\n\nMándame una *FOTO* del comprobante por ese total, porfa 😘`;
+        mensaje += `\n\n${bankDetails}\n\nMándame una *FOTO* del comprobante ${porCuanto}, porfa.`;
       } catch (error) {
         this.logger.error(
           'No se pudieron obtener las cuentas para el cobro final:',

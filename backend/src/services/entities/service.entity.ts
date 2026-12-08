@@ -120,6 +120,19 @@ export class Servicios {
   })
   metodoPago: 'efectivo' | 'tarjeta' | 'transferencia' | 'mixto';
 
+  /** Solo en pago mixto: la parte que llega por transferencia. */
+  @Column('numeric', {
+    name: 'monto_transferencia_pactado',
+    nullable: true,
+    precision: 10,
+    scale: 2,
+    transformer: new ColumnNumericTransformer(),
+  })
+  @ApiPropertyOptional({
+    description: 'Parte del pago mixto que llega por transferencia',
+  })
+  montoTransferenciaPactado?: number | null;
+
   @Column('numeric', {
     name: 'duracion_pactada_horas',
     precision: 4,

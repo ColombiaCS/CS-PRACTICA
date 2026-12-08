@@ -1,5 +1,8 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { ServicesService } from './services.service';
+import {
+  avisoDeTransferenciaMarcada,
+  ServicesService,
+} from './services.service';
 import { PaymentReceiptEvent } from './entities/payment-receipt-event.entity';
 import { PaymentReceiptValidations } from './entities/payment-receipt-validation.entity';
 import { Servicios } from './entities/service.entity';
@@ -86,6 +89,26 @@ function armar(opciones: {
 }
 
 describe('ServicesService.markReceipt', () => {
+  it('un jefe ajeno no marca un comprobante sin servicio', async () => {
+    const { servicio, guardados } = armar({
+      receipt: { servicioId: undefined },
+      servicio: null,
+    });
+    Object.assign(servicio, {
+      exigirAlcanceSinServicio: jest
+        .fn()
+        .mockRejectedValue(new ConflictException('No puedes')),
+    });
+
+    await expect(
+      servicio.markReceipt('r1', { estado: 'RECHAZADO' }, {
+        id: 'jefe-2',
+        rol: 'jefe',
+      } as never),
+    ).rejects.toThrow(ConflictException);
+    expect(guardados).toHaveLength(0);
+  });
+
   it('marca el comprobante y deja el evento con quien y por que', async () => {
     const { servicio, guardados } = armar({});
 
@@ -148,5 +171,23 @@ describe('ServicesService.markReceipt', () => {
     const { servicio, guardados } = armar({ receipt: { estado: 'DUPLICADO' } });
     await servicio.markReceipt('r1', { estado: 'DUPLICADO' }, ACTOR);
     expect(guardados).toHaveLength(0);
+  });
+});
+
+describe('aviso al cliente de una transferencia marcada', () => {
+  it('distingue la rebotada de la duplicada', () => {
+    expect(avisoDeTransferenciaMarcada('REBOTADO', true)).toContain('rebotó');
+    expect(avisoDeTransferenciaMarcada('DUPLICADO', true)).toContain(
+      'duplicado',
+    );
+  });
+
+  it('solo pide otro comprobante si el servicio todavia lo admite', () => {
+    expect(avisoDeTransferenciaMarcada('REBOTADO', true)).toContain(
+      'Envía por aquí',
+    );
+    expect(avisoDeTransferenciaMarcada('REBOTADO', false)).toContain(
+      'Escríbenos',
+    );
   });
 });

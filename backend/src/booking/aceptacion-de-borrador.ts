@@ -42,6 +42,8 @@ export interface OpcionesDeAceptacion {
   jefeId: string;
   /** Si el servicio nace esperando el comprobante de la transferencia. */
   comprobantePendiente: boolean;
+  /** En pago mixto, la parte que llega por transferencia. */
+  montoTransferencia?: number;
   /**
    * Engancha la conversacion del canal al servicio. Se llama en todos los
    * caminos que acaban con servicio, tambien al recuperar uno que ya existia.
@@ -224,6 +226,9 @@ export async function aceptarBorradorDeReserva(
       notas: draft.locationNotes || null,
       habitacion: draft.room,
       comprobantePendiente: opciones.comprobantePendiente,
+      ...(opciones.montoTransferencia
+        ? { montoTransferenciaPactado: opciones.montoTransferencia }
+        : {}),
       iaActiva: false,
       presetLocationId: draft.presetLocationId,
       locationNameSnapshot: draft.locationName,

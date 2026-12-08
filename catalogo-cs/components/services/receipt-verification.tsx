@@ -9,6 +9,8 @@ import {
   getReceiptBankAccounts,
   type ReceiptBankAccount,
 } from "@/lib/actions/evidence";
+import { marcarTransferencia } from "@/lib/actions/transferencias";
+import type { EstadoMarcable } from "@/lib/transferencias";
 import { desenvolver } from "@/lib/resultado-accion";
 
 export type ReceiptVerificationInfo = {
@@ -32,6 +34,18 @@ const BANXICO_CEP_URL = "https://www.banxico.org.mx/cep/";
 const inputClass =
   "w-full rounded-lg border border-zinc-700 bg-black px-3 py-2.5 text-sm text-white outline-none focus:border-[#C5A55A]";
 
+const AVISO_DE_ESTADO: Record<string, string> = {
+  REBOTADO: "Transferencia rebotada: el dinero no llegó",
+  DUPLICADO: "Comprobante duplicado: esa transferencia ya se había registrado",
+  RECHAZADO: "Comprobante rechazado",
+};
+
+const MARCAS: Array<[EstadoMarcable, string]> = [
+  ["REBOTADO", "Marcar rebotada"],
+  ["DUPLICADO", "Marcar duplicada"],
+  ["RECHAZADO", "Marcar rechazada"],
+];
+
 function field(value?: string | number | null) {
   return value == null || String(value).trim() === ""
     ? "No visible en la foto"
@@ -53,6 +67,10 @@ export default function ReceiptVerification({
     receipt.status === "PAGO_REGISTRADO",
   );
   const [attested, setAttested] = useState(false);
+  const [status, setStatus] = useState(receipt.status);
+  /* Lo que marca una persona ya no se puede confirmar con el CEP. */
+  const [marcadoAqui, setMarcadoAqui] = useState(false);
+  const avisoDeEstado = AVISO_DE_ESTADO[status ?? ""];
   const [trackingKey, setTrackingKey] = useState(receipt.trackingKey ?? "");
   const [transferDate, setTransferDate] = useState(receipt.transferDate ?? "");
   const [originBank, setOriginBank] = useState(receipt.originBank ?? "");
@@ -147,16 +165,41 @@ export default function ReceiptVerification({
     });
   }
 
+  function marcar(estado: EstadoMarcable) {
+    const nota = window.prompt(
+      "Nota para el historial (opcional). El cliente recibirá un aviso en su chat.",
+      "",
+    );
+    if (nota === null) return;
+    startTransition(async () => {
+      const resultado = await marcarTransferencia(receipt.id, estado, nota);
+      if (!resultado.ok) {
+        toast.error(resultado.error);
+        return;
+      }
+      setStatus(estado);
+      setMarcadoAqui(true);
+      setConfirmedAt(null);
+      setAttested(false);
+      toast.success("Transferencia marcada");
+      onConfirmed?.();
+    });
+  }
+
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-sm text-zinc-200">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="font-semibold text-white">Verificación de transferencia</p>
-          <p className="text-xs text-zinc-400">
-            {confirmedAt
-              ? "CEP comprobado manualmente"
-              : "La lectura de la foto no confirma que el dinero llegó"}
-          </p>
+          {avisoDeEstado ? (
+            <p className="text-xs font-semibold text-red-400">{avisoDeEstado}</p>
+          ) : (
+            <p className="text-xs text-zinc-400">
+              {confirmedAt
+                ? "CEP comprobado manualmente"
+                : "La lectura de la foto no confirma que el dinero llegó"}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -218,7 +261,7 @@ export default function ReceiptVerification({
               Ubicación pendiente de aprobación: el jefe o un administrador debe aprobarla desde el servicio grupal antes de confirmar o aplicar pagos.
             </p>
           )}
-          {!confirmedAt && receipt.serviceId && (
+          {!confirmedAt && !marcadoAqui && status !== "REBOTADO" && receipt.serviceId && (
             <div className="space-y-3 border-t border-zinc-800 pt-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-xs">
@@ -282,6 +325,21 @@ export default function ReceiptVerification({
             >
               Aplicar pago confirmado al servicio grupal
             </button>
+          )}
+          {!groupApplied && (
+            <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-3">
+              {MARCAS.filter(([estado]) => estado !== status).map(([estado, texto]) => (
+                <button
+                  key={estado}
+                  type="button"
+                  onClick={() => marcar(estado)}
+                  disabled={pending}
+                  className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold text-zinc-300 hover:border-[#C5A55A] hover:text-[#E8D5A3] disabled:opacity-50"
+                >
+                  {texto}
+                </button>
+              ))}
+            </div>
           )}
         </div>
       )}

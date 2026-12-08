@@ -68,6 +68,7 @@ describe('ServicesService.confirmReceiptWithCep', () => {
       },
     };
     service = Object.create(ServicesService.prototype);
+    service.cerrarLiquidacionSiProcede = jest.fn().mockResolvedValue(undefined);
     service.paymentReceiptValidationsRepository = {
       manager: {
         transaction: (run: (value: typeof manager) => unknown) =>
@@ -93,7 +94,7 @@ describe('ServicesService.confirmReceiptWithCep', () => {
         { ...input, monto: 1000 },
         actor,
       ),
-    ).rejects.toThrow('debe coincidir');
+    ).rejects.toThrow('debe cubrir al menos');
     expect(saveReceipt).not.toHaveBeenCalled();
     expect(booking.comprobantePendiente).toBe(true);
   });
@@ -119,6 +120,51 @@ describe('ServicesService.confirmReceiptWithCep', () => {
     await service.confirmReceiptWithCep('receipt-1', input, actor);
     expect(booking.cobroFinalPendiente).toBe(false);
     expect(booking.comprobantePendiente).toBe(true);
+    expect(service.cerrarLiquidacionSiProcede).toHaveBeenCalledWith(
+      'service-1',
+    );
+  });
+
+  it('acepta un pago de más', async () => {
+    await service.confirmReceiptWithCep(
+      'receipt-1',
+      { ...input, monto: 1300 },
+      actor,
+    );
+    expect(receipt.monto).toBe(1300);
+    expect(booking.comprobantePendiente).toBe(false);
+  });
+
+  it('una persona puede dar por bueno lo que rechazó la IA', async () => {
+    receipt.estado = 'RECHAZADO';
+    await service.confirmReceiptWithCep('receipt-1', input, actor);
+    expect(receipt.estado).toBe('APROBADO');
+  });
+
+  it('lo que rechazó una persona no se confirma', async () => {
+    receipt.estado = 'RECHAZADO';
+    receipt.revisadoPorUserId = 'boss-2';
+    await expect(
+      service.confirmReceiptWithCep('receipt-1', input, actor),
+    ).rejects.toThrow('terminar su revisión');
+  });
+
+  it('en mixto compara con la parte pactada', async () => {
+    receipt.montoEsperado = null;
+    booking.metodoPago = 'mixto';
+    booking.montoTransferenciaPactado = 1500;
+    await expect(
+      service.confirmReceiptWithCep('receipt-1', input, actor),
+    ).rejects.toThrow('debe cubrir al menos');
+  });
+
+  it('en mixto sin parte pactada la fija quien comprueba el CEP', async () => {
+    receipt.montoEsperado = null;
+    booking.metodoPago = 'mixto';
+    booking.totalFinal = 2400;
+    await service.confirmReceiptWithCep('receipt-1', input, actor);
+    expect(booking.montoTransferenciaPactado).toBe(1200);
+    expect(booking.comprobantePendiente).toBe(false);
   });
 
   it('rechaza a un jefe ajeno al servicio', async () => {

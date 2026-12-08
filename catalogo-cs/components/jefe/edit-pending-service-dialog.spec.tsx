@@ -15,6 +15,9 @@ import {
 import type { Service } from "@/lib/types";
 import { EditPendingServiceDialog } from "@/components/jefe/TeamOperations";
 
+jest.mock("@/lib/actions/transferencias", () => ({
+  marcarTransferencia: jest.fn(),
+}));
 jest.mock("@/lib/actions/jefe-panel", () => ({
   getServiceFullNotes: jest.fn(),
   updatePendingServiceAction: jest.fn(),

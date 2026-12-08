@@ -1423,7 +1423,7 @@ export function datosParaPagar(
     : 'a la cuenta que el equipo te compartirá por aquí';
   const cuanto =
     estado.metodoPago === 'mixto' && monto === null
-      ? `Tu pago es mixto: la parte por transferencia va ${destino} y el resto se paga en efectivo.`
+      ? `Tu pago es mixto: la parte por transferencia va ${destino} y el resto se paga en efectivo. Al aceptar tu reserva te confirmo cuánto transferir.`
       : `Para confirmar tu reserva, transfiere ${monto === null ? 'el total acordado' : FORMATO_MONEDA.format(monto)} ${destino}.`;
   const comprobante =
     'Cuando lo tengas, envía aquí la foto o captura del comprobante.';

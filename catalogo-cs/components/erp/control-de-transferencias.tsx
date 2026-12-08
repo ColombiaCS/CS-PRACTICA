@@ -25,12 +25,14 @@ import {
   cantidadDe,
   ESTADOS_DEL_CONTROL,
   etiquetaDeEstado,
+  etiquetaDeIndicador,
   type ControlDeTransferencias as Control,
   type EstadoMarcable,
   type TransferenciaMarcada,
 } from "@/lib/transferencias";
 
 const TONO: Record<string, BadgeTone> = {
+  CONFIRMADO: "green",
   APROBADO: "green",
   PAGO_REGISTRADO: "green",
   PENDIENTE_REVISION: "amber",
@@ -84,13 +86,13 @@ export default function ControlDeTransferencias({ control }: { control: Control 
 
   return (
     <div className="flex flex-col gap-6">
-      <KpiGrid columns={5}>
+      <KpiGrid columns={6}>
         {ESTADOS_DEL_CONTROL.map((estado) => {
           const fila = control.porEstado.find((f) => f.estado === estado);
           return (
             <KpiCard
               key={estado}
-              label={etiquetaDeEstado(estado)}
+              label={etiquetaDeIndicador(estado)}
               value={cantidadDe(control.porEstado, estado)}
               footnote={formatCurrency(fila?.monto ?? 0)}
             />

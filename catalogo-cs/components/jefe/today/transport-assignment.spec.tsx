@@ -15,6 +15,9 @@ import {
 import type { Service, Trip } from "@/lib/types";
 import { TransportPanel } from "@/components/jefe/TeamOperations";
 
+jest.mock("@/lib/actions/transferencias", () => ({
+  marcarTransferencia: jest.fn(),
+}));
 jest.mock("@/lib/actions/jefe-panel", () => ({
   assignInternalTransport: jest.fn().mockResolvedValue({ success: true }),
   assignExternalTransport: jest.fn().mockResolvedValue({ success: true }),

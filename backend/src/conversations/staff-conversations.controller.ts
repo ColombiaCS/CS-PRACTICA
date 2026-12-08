@@ -161,6 +161,7 @@ export class StaffConversationsController {
       actor,
       id,
       dto?.confirmarUbicacionVetada === true,
+      dto?.montoTransferencia,
     );
   }
 

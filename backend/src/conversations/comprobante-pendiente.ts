@@ -16,7 +16,7 @@ import type { ConversationStatus } from './entities/conversation.entity';
 /** Metodos de pago cuyo cobro se acredita con comprobante. */
 export const METODOS_CON_COMPROBANTE = ['transferencia', 'mixto'] as const;
 
-/** Estados de un servicio que ya no admiten comprobante. */
+/** Estados de un servicio que ya no admiten el cobro por adelantado. */
 export const SERVICIO_CERRADO = ['cancelado', 'finalizado'] as const;
 
 /**
@@ -47,7 +47,12 @@ export interface SituacionDelComprobante {
   estado: unknown;
   servicioLoEspera: boolean;
   /** El ultimo comprobante de la conversacion, si hay alguno. */
-  ultimoComprobante: { estado?: string | null; createdAt: Date } | null;
+  ultimoComprobante: {
+    estado?: string | null;
+    createdAt: Date;
+    pagoConfirmadoAt?: Date | null;
+    tipoCobro?: string | null;
+  } | null;
 }
 
 /**
@@ -68,6 +73,8 @@ export function admiteComprobante(
       ? {
           estado: situacion.ultimoComprobante.estado ?? undefined,
           createdAt: situacion.ultimoComprobante.createdAt,
+          pagoConfirmadoAt: situacion.ultimoComprobante.pagoConfirmadoAt,
+          tipoCobro: situacion.ultimoComprobante.tipoCobro,
         }
       : null,
     VENTANA_ANALISIS_MS,
@@ -76,28 +83,37 @@ export function admiteComprobante(
 }
 
 /**
- * El servicio de la conversacion espera comprobante (ya filtrado por metodo y
- * por estado abierto con `METODOS_CON_COMPROBANTE` y `SERVICIO_CERRADO`).
+ * El servicio de la conversacion espera comprobante (ya filtrado por metodo
+ * con `METODOS_CON_COMPROBANTE` y sin los cancelados).
  *
- * Un servicio individual lo dice con `comprobante_pendiente`. Uno grupal no
- * usa esa marca: lo que espera es su saldo (`pending_balance`, que calcula el
- * trigger `calcular_total_servicio`), y solo por transferencia, que es el unico
- * metodo grupal que se acredita con CEP (`GroupServicesService.registerPayment`).
- * Una ampliacion del grupo vuelve a abrir saldo y, con el, el comprobante.
+ * Un servicio individual lo dice con `comprobante_pendiente` (el cobro por
+ * adelantado, que se cierra al finalizar) o con `cobro_final_pendiente` (la
+ * duracion abierta, que se cobra justo cuando ya esta finalizado). Uno grupal
+ * no usa esas marcas: lo que espera es su saldo (`pending_balance`, que calcula
+ * el trigger `calcular_total_servicio`), y solo por transferencia, que es el
+ * unico metodo grupal que se acredita con CEP
+ * (`GroupServicesService.registerPayment`). Una ampliacion del grupo vuelve a
+ * abrir saldo y, con el, el comprobante.
  */
 export function servicioEsperaComprobante(servicio: {
+  estado?: string | null;
   serviceType?: string | null;
   metodoPago?: string | null;
   comprobantePendiente?: boolean | null;
+  cobroFinalPendiente?: boolean | null;
   pendingBalance?: number | string | null;
 }): boolean {
+  if (servicio.estado === 'cancelado') return false;
+  const finalizado = servicio.estado === 'finalizado';
   if (servicio.serviceType === 'grupal') {
     return (
+      !finalizado &&
       servicio.metodoPago === 'transferencia' &&
       toCents(servicio.pendingBalance) > 0
     );
   }
-  return Boolean(servicio.comprobantePendiente);
+  if (servicio.cobroFinalPendiente) return true;
+  return !finalizado && Boolean(servicio.comprobantePendiente);
 }
 
 /**
@@ -111,17 +127,20 @@ export function joinServicioQueEsperaComprobante(
   parametroMetodos: string,
   parametroCerrados: string,
 ): string {
+  const abierto = `${alias}.estado::text <> ALL(${parametroCerrados}::text[])`;
   return `LEFT JOIN servicios ${alias}
          ON ${alias}.id = ${conversacion}.service_id
         AND ${alias}.metodo_pago::text = ANY(${parametroMetodos}::text[])
+        AND ${alias}.estado::text <> 'cancelado'
         AND (
           (${alias}.service_type <> 'grupal'
-           AND ${alias}.comprobante_pendiente = true)
+           AND (${alias}.cobro_final_pendiente = true
+                OR (${alias}.comprobante_pendiente = true AND ${abierto})))
           OR (${alias}.service_type = 'grupal'
               AND ${alias}.metodo_pago::text = 'transferencia'
-              AND ${alias}.pending_balance > 0)
-        )
-        AND ${alias}.estado::text <> ALL(${parametroCerrados}::text[])`;
+              AND ${alias}.pending_balance > 0
+              AND ${abierto})
+        )`;
 }
 
 /** El ultimo comprobante de la conversacion, como en la subida. */
@@ -130,7 +149,7 @@ export function lateralUltimoComprobante(
   conversacion: string,
 ): string {
   return `LEFT JOIN LATERAL (
-         SELECT v.estado, v.created_at, v.pago_confirmado_at
+         SELECT v.estado, v.created_at, v.pago_confirmado_at, v.tipo_cobro
          FROM messages rm
          INNER JOIN payment_receipt_validations v
                  ON v.id = rm.receipt_validation_id

@@ -31,6 +31,7 @@ import { RealtimeEventsService } from '../realtime/realtime.service';
 import { AuthorizedBankAccounts } from '../services/entities/authorized-bank-account.entity';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
 import { Servicios } from '../services/entities/service.entity';
+import { montoPorTransferencia } from '../services/monto-por-transferencia';
 import {
   UploadService,
   type UploadedFilePayload,
@@ -45,7 +46,6 @@ import {
 import {
   hayCobroPendiente,
   METODOS_CON_COMPROBANTE,
-  SERVICIO_CERRADO,
   servicioEsperaComprobante,
   VENTANA_ANALISIS_MS,
 } from './comprobante-pendiente';
@@ -73,9 +73,12 @@ export const TEXTOS_DEL_COMPROBANTE = {
 
 /** Lo que se le pide al comprobante que llega por esta conversacion. */
 export interface CobroPendiente {
-  /** `grupal`: el saldo de un servicio grupal cotizado desde el panel. */
-  tipoCobro: 'reserva' | 'grupal';
-  /** `null` cuando no hay monto con el que comparar (mixto sin parte fijada). */
+  /**
+   * `grupal`: el saldo de un servicio grupal cotizado desde el panel.
+   * `final`: la cuenta de un servicio de duracion abierta ya terminado.
+   */
+  tipoCobro: 'reserva' | 'final' | 'grupal';
+  /** `null` cuando no hay monto con el que comparar (mixto sin parte pactada). */
   montoEsperado: number | null;
   servicioId: string | null;
   /**
@@ -210,10 +213,10 @@ export class ConversationReceiptsService {
         {
           imageUrl: subida.url,
           tipoCobro: cobroVigente.tipoCobro,
-          // El grupal ya tiene servicio: la foto nace
+          // El grupal y el cobro final ya tienen servicio: la foto nace
           // enganchada a el para que el jefe la vea en su ficha.
           servicioId:
-            cobroVigente.tipoCobro === 'grupal' && cobroVigente.servicioId
+            cobroVigente.tipoCobro !== 'reserva' && cobroVigente.servicioId
               ? cobroVigente.servicioId
               : undefined,
         },
@@ -298,7 +301,6 @@ export class ConversationReceiptsService {
       // funciones de `booking-receipts`, que no se fian de ningun campo.
       const analysis: unknown = await this.aiProvider.analyzeReceipt(
         recibido.imageUrl,
-        cobro.montoEsperado ?? 0,
       );
       const cuentas = await this.cuentasRepository.find({
         where: { activa: true },
@@ -329,6 +331,7 @@ export class ConversationReceiptsService {
           valid: false,
           amount: resultado.amount,
           reason: TEXTOS_DEL_COMPROBANTE.duplicado,
+          duplicado: true,
         };
       }
 
@@ -367,9 +370,9 @@ export class ConversationReceiptsService {
     // la foto no quede suelta (al aceptar solo se enlaza lo que ya habia).
     const servicioId =
       cobro.servicioId ?? (await this.servicioDeLaConversacion(conversation));
-    // El servicio que lo esperaba se entera en cuanto la foto no esta
-    // descartada; asi el equipo puede confirmar el CEP desde el panel.
-    if (servicioId && (estado === 'recibido' || estado === 'en_revision')) {
+    // Tambien se enlaza la que la IA rechazo: la ultima palabra es de una
+    // persona, que necesita verla en el servicio para confirmar el CEP.
+    if (servicioId && estado !== 'error') {
       await enlazarComprobanteAServicio(
         {
           servicios: this.serviciosRepository,
@@ -382,6 +385,8 @@ export class ConversationReceiptsService {
           this.logger.error(
             `No se pudo enlazar el comprobante ${validation.id} al servicio ${servicioId}: ${describeError(error)}`,
           ),
+        // Llego con la reserva en borrador: manda el monto del servicio.
+        cobro.tipoCobro === 'reserva' && !cobro.servicioId,
       ).catch((error: unknown) =>
         this.logger.error(
           `No se pudo enlazar el comprobante ${validation.id}: ${describeError(error)}`,
@@ -510,15 +515,23 @@ export class ConversationReceiptsService {
           where: {
             id: conversation.serviceId,
             metodoPago: In([...METODOS_CON_COMPROBANTE]),
-            estado: Not(In([...SERVICIO_CERRADO])),
+            estado: Not('cancelado'),
           },
           select: {
             id: true,
             jefeId: true,
+            estado: true,
             serviceType: true,
             metodoPago: true,
             comprobantePendiente: true,
+            cobroFinalPendiente: true,
             pendingBalance: true,
+            montoTransferenciaPactado: true,
+            totalBase: true,
+            descuentoCliente: true,
+            customerTransportCharge: true,
+            totalTransporte: true,
+            totalFinal: true,
             cercaDeVetadoId: true,
             cercaDeVetadoAprobadoAt: true,
           },
@@ -549,7 +562,27 @@ export class ConversationReceiptsService {
         jefeId: servicio.jefeId,
       };
     }
+    if (servicio?.cobroFinalPendiente) {
+      return {
+        tipoCobro: 'final',
+        montoEsperado: montoPorTransferencia(servicio, 'final'),
+        servicioId: servicio.id,
+        jefeId: servicio.jefeId,
+      };
+    }
     if (!hayCobroPendiente(estado, Boolean(servicio))) return null;
+
+    // Con el servicio creado manda su monto; el borrador es de antes.
+    const delServicio = servicio
+      ? montoPorTransferencia(servicio, 'reserva')
+      : null;
+    if (servicio && delServicio !== null) {
+      return {
+        tipoCobro: 'reserva',
+        montoEsperado: delServicio,
+        servicioId: servicio.id,
+      };
+    }
 
     const empleada = await manager.findOne(Empleadas, {
       where: { id: conversation.employeeId },
@@ -569,21 +602,30 @@ export class ConversationReceiptsService {
     manager: EntityManager,
     conversationId: string,
   ): Promise<boolean> {
-    const filas: Array<{ estado: string | null; created_at: Date }> =
-      await manager.query(
-        `SELECT v.estado, v.created_at
+    const filas: Array<{
+      estado: string | null;
+      created_at: Date;
+      pago_confirmado_at: Date | null;
+      tipo_cobro: string | null;
+    }> = await manager.query(
+      `SELECT v.estado, v.created_at, v.pago_confirmado_at, v.tipo_cobro
          FROM messages m
          INNER JOIN payment_receipt_validations v
                  ON v.id = m.receipt_validation_id
          WHERE m.conversation_id = $1
          ORDER BY m.created_at DESC, m.id DESC
          LIMIT 1`,
-        [conversationId],
-      );
+      [conversationId],
+    );
     const ultimo = filas[0];
     return comprobanteEnCurso(
       ultimo
-        ? { estado: ultimo.estado ?? undefined, createdAt: ultimo.created_at }
+        ? {
+            estado: ultimo.estado ?? undefined,
+            createdAt: ultimo.created_at,
+            pagoConfirmadoAt: ultimo.pago_confirmado_at,
+            tipoCobro: ultimo.tipo_cobro,
+          }
         : null,
       ConversationReceiptsService.VENTANA_ANALISIS_MS,
     );

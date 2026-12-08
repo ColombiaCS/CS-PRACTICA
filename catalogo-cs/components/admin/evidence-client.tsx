@@ -69,6 +69,8 @@ export default function EvidenceClient({ initialPage }: { initialPage: EvidenceP
             <option value="PAGO_REGISTRADO">Pago registrado</option>
             <option value="PENDIENTE_REVISION">Pendiente de revisión</option>
             <option value="RECHAZADO">Rechazado</option>
+            <option value="DUPLICADO">Duplicado</option>
+            <option value="REBOTADO">Rebotado</option>
             <option value="ERROR_VALIDACION">Error de validación</option>
           </select>
         </label>

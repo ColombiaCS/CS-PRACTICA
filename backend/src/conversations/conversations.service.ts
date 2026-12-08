@@ -130,6 +130,8 @@ type FilaResumen = {
   servicio_espera_comprobante: boolean;
   comprobante_estado: string | null;
   comprobante_created_at: Date | null;
+  comprobante_confirmado_at?: Date | null;
+  comprobante_tipo_cobro?: string | null;
 };
 
 export type FilaMensaje = {
@@ -516,7 +518,9 @@ export class ConversationsService {
               c.state,
               (sc.id IS NOT NULL) AS servicio_espera_comprobante,
               rc.estado AS comprobante_estado,
-              rc.created_at AS comprobante_created_at
+              rc.created_at AS comprobante_created_at,
+              rc.pago_confirmado_at AS comprobante_confirmado_at,
+              rc.tipo_cobro AS comprobante_tipo_cobro
        FROM conversations c
        INNER JOIN empleadas e ON e.id = c.employee_id
        LEFT JOIN LATERAL (
@@ -568,6 +572,8 @@ export class ConversationsService {
           ? {
               estado: fila.comprobante_estado,
               createdAt: fila.comprobante_created_at,
+              pagoConfirmadoAt: fila.comprobante_confirmado_at,
+              tipoCobro: fila.comprobante_tipo_cobro,
             }
           : null,
       }),

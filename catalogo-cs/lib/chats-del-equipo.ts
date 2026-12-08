@@ -51,6 +51,8 @@ export type ConversacionDelEquipo = {
   /** Lugar registrado con el que se equipara el cobro del pin, si lo hay. */
   cobradoComo?: { id: string; name: string; distanciaM: number } | null;
   comprobanteEnRevision: boolean;
+  /** Pago mixto por aceptar: hay que indicar la parte por transferencia. */
+  requiereMontoTransferencia?: boolean;
   comprobantePendiente: boolean;
 };
 

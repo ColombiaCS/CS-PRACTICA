@@ -8,6 +8,8 @@ import {
   IsUUID,
   MaxLength,
   MinLength,
+  IsNumber,
+  Min,
 } from 'class-validator';
 import {
   CONVERSATION_STATUSES,
@@ -107,4 +109,13 @@ export class AcceptBookingDraftDto {
   @IsOptional()
   @IsBoolean()
   readonly confirmarUbicacionVetada?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'En pago mixto, cuanto llega por transferencia; el resto se cobra en efectivo.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  readonly montoTransferencia?: number;
 }
