@@ -36,6 +36,7 @@ function fila(extra: Partial<ComprobantePorAutorizar> = {}): ComprobantePorAutor
     bancoDestino: null,
     cuentaDestino: null,
     claveRastreo: null,
+    referencia: null,
     fechaTransferencia: null,
     observaciones: null,
     ubicacionPorAprobar: false,

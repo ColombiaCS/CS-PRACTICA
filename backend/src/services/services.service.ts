@@ -1190,6 +1190,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           destinationBank: receipt.bancoDestino ?? null,
           destinationAccount: receipt.clabe ?? receipt.cuentaDestino ?? null,
           trackingKey: receipt.idSpei ?? null,
+          reference: receipt.referencia ?? null,
           transferDate: receipt.fechaTransferencia ?? null,
           paymentConfirmedAt: receipt.pagoConfirmadoAt?.toISOString() ?? null,
           serviceType: receipt.servicio?.serviceType ?? null,
@@ -1326,7 +1327,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
    */
   private async registrarDuplicadoDetectado(
     validationId: string,
-    claveRastreo: string,
+    identificador: string,
     actor: Usuarios,
   ): Promise<void> {
     try {
@@ -1342,7 +1343,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
           servicioId: receipt.servicioId ?? null,
           estadoAnterior: receipt.estado ?? null,
           estadoNuevo: 'DUPLICADO_DETECTADO',
-          nota: `La clave ${claveRastreo} ya confirmó otro pago`,
+          nota: `${identificador} ya confirmó otro pago`,
           usuarioId: actor.id,
         });
     } catch (error) {
@@ -1626,10 +1627,12 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
     dto: ConfirmReceiptCepDto,
     actor: Usuarios,
   ): Promise<PaymentReceiptValidations> {
-    const key = dto.claveRastreo.trim().toUpperCase();
+    const key = dto.claveRastreo?.trim().toUpperCase() || null;
+    const reference = dto.numeroReferencia?.trim() || null;
     const originBank = dto.bancoOrigen.trim();
     const date = new Date(`${dto.fechaTransferencia}T12:00:00Z`);
     if (
+      (!key && !reference) ||
       !originBank ||
       Number.isNaN(date.getTime()) ||
       date.toISOString().slice(0, 10) !== dto.fechaTransferencia
@@ -1729,11 +1732,44 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
               );
             const excedente = fromCents(toCents(dto.monto) - toCents(expected));
 
+            if (reference) {
+              // Con clave solo se compara contra lo confirmado sin ella: dos
+              // transferencias distintas pueden repetir referencia, y para
+              // distinguirlas esta la clave.
+              const repetidas: unknown[] = await manager.query(
+                `SELECT 1 FROM payment_receipt_validations
+                  WHERE id <> $1
+                    AND pago_confirmado_at IS NOT NULL
+                    AND referencia = $2
+                    AND fecha_transferencia = $3
+                    AND UPPER(banco_origen) = UPPER($4)
+                    AND monto = $5
+                    AND COALESCE(clabe, cuenta_destino, '') = $6
+                    AND ($7::boolean IS FALSE OR id_spei IS NULL)
+                  LIMIT 1`,
+                [
+                  receipt.id,
+                  reference,
+                  dto.fechaTransferencia,
+                  originBank,
+                  dto.monto,
+                  account.clabe ?? account.cuenta ?? '',
+                  Boolean(key),
+                ],
+              );
+              if (repetidas.length > 0)
+                throw new ConflictException(
+                  'Ya hay un pago confirmado con esa referencia, fecha, banco y monto; si es otra transferencia, usa la clave de rastreo',
+                );
+              receipt.referencia = reference;
+            }
+
             // La misma acción humana resuelve la revisión de imagen pendiente;
             // no puede quedar un botón de rechazo activo tras confirmar el pago.
             const estadoAnterior = receipt.estado ?? null;
             receipt.estado = 'APROBADO';
             receipt.montoEsperado = expected;
+            // Sin clave comprobada no se conserva la que leyo la IA.
             receipt.idSpei = key;
             receipt.fechaTransferencia = dto.fechaTransferencia;
             receipt.bancoOrigen = originBank;
@@ -1753,7 +1789,7 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
               estadoAnterior,
               estadoNuevo: 'APROBADO',
               nota:
-                `Pago confirmado con CEP, clave ${key}` +
+                `Pago confirmado con CEP, ${key ? `clave ${key}` : `referencia ${reference}`}` +
                 (excedente > 0
                   ? `. Excedente de $${excedente.toFixed(2)}`
                   : '') +
@@ -1800,8 +1836,16 @@ export class ServicesService implements OnModuleInit, OnModuleDestroy {
         'code' in error &&
         error.code === '23505'
       ) {
-        await this.registrarDuplicadoDetectado(validationId, key, actor);
-        throw new ConflictException('Esta clave SPEI ya confirmó otro pago');
+        await this.registrarDuplicadoDetectado(
+          validationId,
+          key ? `La clave ${key}` : `La referencia ${reference}`,
+          actor,
+        );
+        throw new ConflictException(
+          key
+            ? 'Esta clave SPEI ya confirmó otro pago'
+            : 'Esa referencia ya confirmó otro pago',
+        );
       }
       throw error;
     }

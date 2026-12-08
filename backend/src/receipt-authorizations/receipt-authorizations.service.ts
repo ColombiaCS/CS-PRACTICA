@@ -55,6 +55,8 @@ export interface NuevoComprobanteParaAutorizar {
   /** Quien organizo el cobro (grupal o cobro final), si no es el jefe de la modelo. */
   jefeId?: string | null;
   servicioId?: string | null;
+  /** Quien tomo el chat: verifica el pago con el CEP, asi que tambien se entera. */
+  atiendeId?: string | null;
   tipoCobro: 'reserva' | 'final' | 'grupal';
 }
 
@@ -73,6 +75,7 @@ export interface FilaPorAutorizar {
   bancoDestino: string | null;
   cuentaDestino: string | null;
   claveRastreo: string | null;
+  referencia: string | null;
   fechaTransferencia: string | null;
   observaciones: string | null;
   ubicacionPorAprobar: boolean;
@@ -138,7 +141,7 @@ export class ReceiptAuthorizationsService {
         relations: { jefe: true, jefeSecundario: true },
       });
       const [jefes, admins] = await Promise.all([
-        this.jefesResponsables(empleada, entrada.jefeId),
+        this.jefesResponsables(empleada, entrada.jefeId, entrada.atiendeId),
         this.usuarios.find({
           where: { rol: 'admin', activo: true },
           select: { id: true },
@@ -182,6 +185,7 @@ export class ReceiptAuthorizationsService {
   private async jefesResponsables(
     empleada: Empleadas | null,
     organizadorId: string | null | undefined,
+    atiendeId?: string | null,
   ): Promise<string[]> {
     const jefes = new Set<string>();
     const atiende = (jefe: Usuarios | null | undefined): jefe is Usuarios =>
@@ -205,6 +209,14 @@ export class ReceiptAuthorizationsService {
         select: { id: true },
       });
       if (organizador) jefes.add(organizador.id);
+    }
+    // Un admin que tomo el chat ya recibe el aviso como admin.
+    if (atiendeId) {
+      const atiende = await this.usuarios.findOne({
+        where: { id: atiendeId, rol: 'jefe', activo: true },
+        select: { id: true },
+      });
+      if (atiende) jefes.add(atiende.id);
     }
     return [...jefes];
   }
@@ -272,7 +284,7 @@ export class ReceiptAuthorizationsService {
                   v.monto::float AS monto, v.monto_esperado::float AS "montoEsperado",
                   v.banco_origen AS "bancoOrigen", v.banco_destino AS "bancoDestino",
                   COALESCE(v.clabe, v.cuenta_destino) AS "cuentaDestino",
-                  v.id_spei AS "claveRastreo",
+                  v.id_spei AS "claveRastreo", v.referencia,
                   v.fecha_transferencia AS "fechaTransferencia",
                   v.observaciones,
                   (s.service_type = 'grupal'

@@ -441,6 +441,11 @@ export default function ConversacionChatWeb({
     }
   }
 
+  function alVerificar() {
+    void sincronizar();
+    onReleerBandeja();
+  }
+
   const corte = useMemo(() => {
     const i = mensajes.findIndex((m) => !historial.has(m.id));
     return i === -1 ? mensajes.length : i;
@@ -600,12 +605,23 @@ export default function ConversacionChatWeb({
 
           <ol aria-label="Mensajes anteriores" className="space-y-3">
             {antiguos.map((m) => (
-              <MensajeDelEquipo key={m.id} mensaje={m} onVerImagen={setImagen} />
+              <MensajeDelEquipo
+                key={m.id}
+                mensaje={m}
+                onVerImagen={setImagen}
+                onVerificado={alVerificar}
+              />
             ))}
           </ol>
           <ol role="log" aria-live="polite" aria-label="Mensajes nuevos" className="space-y-3">
             {nuevos.map((m) => (
-              <MensajeDelEquipo key={m.id} mensaje={m} onVerImagen={setImagen} animar />
+              <MensajeDelEquipo
+                key={m.id}
+                mensaje={m}
+                onVerImagen={setImagen}
+                onVerificado={alVerificar}
+                animar
+              />
             ))}
           </ol>
 

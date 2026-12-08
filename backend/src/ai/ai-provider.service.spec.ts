@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { AiProviderService } from './ai-provider.service';
+import { fechaDelNegocio } from '../common/locale';
 
 /** Lee el getter privado sin exponerlo: solo interesa el valor resuelto. */
 const temperatureOf = (service: AiProviderService): number =>
@@ -218,5 +219,24 @@ describe('AiProviderService - opciones por llamada', () => {
       build().generateChatResponse('s', [], { maxReintentos: 0 }),
     ).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AiProviderService — lectura de comprobantes', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('le dice al modelo que dia es, para que no tome hoy por una fecha futura', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(respuestaOk('{"esComprobante":true}') as never);
+    const service = new AiProviderService({
+      get: (key: string) => (key === 'XAI_API_KEY' ? 'clave' : undefined),
+    } as unknown as ConfigService);
+
+    await service.analyzeReceipt('https://ejemplo.local/foto.png');
+
+    const cuerpo = fetchMock.mock.calls[0][1]?.body as string;
+    expect(cuerpo).toContain(`Hoy es ${fechaDelNegocio(new Date())}`);
+    expect(cuerpo).toContain('quien RECIBE el dinero');
   });
 });

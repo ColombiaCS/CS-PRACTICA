@@ -5,13 +5,29 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class ConfirmReceiptCepDto {
-  @IsString()
+  /** Va esta o `numeroReferencia`: no todos los bancos muestran la clave. */
+  @ValidateIf(
+    (dto: ConfirmReceiptCepDto) =>
+      !dto.numeroReferencia || dto.claveRastreo !== undefined,
+  )
+  @IsString({ message: 'Indica la clave de rastreo o el número de referencia' })
   @MaxLength(100)
   @Matches(/^[A-Za-z0-9-]+$/)
-  claveRastreo: string;
+  claveRastreo?: string;
+
+  /** Referencia numerica del SPEI, de hasta siete digitos. */
+  @ValidateIf(
+    (dto: ConfirmReceiptCepDto) =>
+      !dto.claveRastreo || dto.numeroReferencia !== undefined,
+  )
+  @Matches(/^\d{1,7}$/, {
+    message: 'El número de referencia son de uno a siete dígitos',
+  })
+  numeroReferencia?: string;
 
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)

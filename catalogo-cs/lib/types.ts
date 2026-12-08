@@ -365,6 +365,7 @@ export type EvidenceItem = {
   destinationBank?: string | null;
   destinationAccount?: string | null;
   trackingKey?: string | null;
+  reference?: string | null;
   transferDate?: string | null;
   paymentConfirmedAt?: string | null;
   serviceType?: "individual" | "grupal" | null;

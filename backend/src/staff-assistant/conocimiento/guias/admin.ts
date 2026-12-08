@@ -43,7 +43,7 @@ export const GUIA_ADMIN: readonly Seccion[] = [
     id: 'admin-comprobantes',
     titulo: 'Evidencias, transferencias y duplicados',
     texto:
-      'Las transferencias no se comprueban solas: cada comprobante te avisa (aviso y contador arriba) y espera tu autorizacion. En Transferencias, la bandeja filtra por Pendientes, Autorizados y Rechazados; cada tarjeta trae la foto, monto esperado contra detectado, el boton de Banxico para el CEP y los botones para autorizar o rechazar con motivo. Evidencias es el archivo de fotos. Duplicados muestra los comprobantes repetidos que el sistema marco para que decidas si son validos. Las Cuentas Bancarias, en Finanzas, son donde depositan los clientes.',
+      'Las transferencias no se comprueban solas: cada comprobante te avisa (aviso y contador arriba) y espera tu autorizacion. En Transferencias, la bandeja filtra por Pendientes, Autorizados y Rechazados; cada tarjeta trae la foto, monto esperado contra detectado, el boton de Banxico para el CEP (clave de rastreo o numero de referencia) y los botones para autorizar o rechazar con motivo. Evidencias es el archivo de fotos. Duplicados muestra los comprobantes repetidos que el sistema marco para que decidas si son validos. Las Cuentas Bancarias, en Finanzas, son donde depositan los clientes.',
     roles: R,
     pantallas: [
       'admin-evidencias',

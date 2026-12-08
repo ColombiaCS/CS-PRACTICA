@@ -161,7 +161,7 @@ export class PaymentReceiptValidations {
 
   @Column({ name: 'id_spei', type: 'varchar', length: 100, nullable: true })
   @ApiPropertyOptional({ description: 'Clave de rastreo o ID SPEI' })
-  idSpei?: string;
+  idSpei?: string | null;
 
   @Column({ name: 'concepto', type: 'varchar', length: 255, nullable: true })
   @ApiPropertyOptional({ description: 'Concepto de pago' })

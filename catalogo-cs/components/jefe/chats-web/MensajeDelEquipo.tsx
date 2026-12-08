@@ -2,6 +2,7 @@ import { MapPin, Receipt } from "lucide-react";
 
 import { ItemMensaje } from "@/components/chat/animaciones";
 import ReproductorDeAudio from "@/components/chat/ReproductorDeAudio";
+import ReceiptVerification from "@/components/services/receipt-verification";
 
 import {
   enlaceAlMapa,
@@ -9,6 +10,10 @@ import {
   type MensajeParaElEquipo,
 } from "@/lib/chats-del-equipo";
 import { horaDelMensaje } from "@/lib/conversaciones";
+
+/** Mientras se analiza, o si el analisis fallo, no hay nada que verificar. */
+/* Un posible duplicado se resuelve desde su alerta, no confirmando el CEP. */
+const SIN_VERIFICACION = new Set(["PROCESANDO", "ERROR_VALIDACION", "DUPLICADO_POR_REVISAR"]);
 
 /**
  * Un mensaje visto por el operador.
@@ -22,10 +27,13 @@ import { horaDelMensaje } from "@/lib/conversaciones";
 export default function MensajeDelEquipo({
   mensaje,
   onVerImagen,
+  onVerificado,
   animar = false,
 }: {
   mensaje: MensajeParaElEquipo;
   onVerImagen: (imagen: { url: string; titulo: string }) => void;
+  /** Se confirmo o marco el comprobante. */
+  onVerificado?: () => void;
   /** Solo lo que llega con la conversacion abierta entra con movimiento. */
   animar?: boolean;
 }) {
@@ -56,13 +64,22 @@ export default function MensajeDelEquipo({
   const cliente = mensaje.sender === "cliente";
   const jefe = mensaje.sender === "jefe";
 
+  const verificable =
+    mensaje.receipt && !SIN_VERIFICACION.has(mensaje.receipt.status ?? "")
+      ? mensaje.receipt
+      : null;
+
   return (
     <ItemMensaje
       lado={cliente ? "izquierda" : "derecha"}
       animar={animar}
       className={`flex ${cliente ? "justify-start" : "justify-end"}`}
     >
-      <div className={`flex max-w-[85%] flex-col ${cliente ? "items-start" : "items-end"}`}>
+      <div
+        className={`flex max-w-[85%] flex-col ${cliente ? "items-start" : "items-end"} ${
+          verificable ? "w-full" : ""
+        }`}
+      >
         <p
           className={`mb-1 px-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${
             jefe ? "text-[#D4AF37]" : cliente ? "text-zinc-400" : "text-[#8B7635]"
@@ -84,6 +101,16 @@ export default function MensajeDelEquipo({
           {mensaje.body ? <p className="whitespace-pre-wrap break-words">{mensaje.body}</p> : null}
         </div>
         <div className="mt-1 px-1">{hora}</div>
+        {verificable ? (
+          <div className="mt-2 w-full">
+            <ReceiptVerification
+              // El formulario nace de estos datos: si cambian, se arma de nuevo.
+              key={`${verificable.status}-${verificable.serviceId}-${verificable.paymentConfirmedAt}`}
+              receipt={verificable}
+              onConfirmed={onVerificado}
+            />
+          </div>
+        ) : null}
       </div>
     </ItemMensaje>
   );

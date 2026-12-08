@@ -2595,3 +2595,10 @@ jefe y al admin para que lo autoricen a mano.
 - Auditoria del dinero: unica via que marca pago confirmado es `confirmReceiptWithCep` (humana); el grupal exige ese CEP. Se elimino `ServicesService.marcarCobroFinalRecibido`, codigo muerto que limpiaba `cobro_final_pendiente` sin comprobacion humana.
 - Rutas ya abiertas al jefe con alcance: `confirm-cep`, `mark`, `evidence`. `receipts/control` sigue solo admin.
 - Pendiente: el motivo del rechazo sigue siendo el `window.prompt` de `ReceiptVerification` (opcional); no hay pestana de rechazados para comprobantes de duplicado retenido.
+
+### Segunda fusion con origin/main (verificacion por referencia)
+
+- Se integraron 53d6841 (la IA ya no juzga la fecha; todo lo dudoso pasa a una persona) y 2f7efb8 (verificacion del comprobante desde el chat, con clave de rastreo o numero de referencia; migracion `1900000000037-ConfirmacionPorReferencia`, sin choque con 042-049).
+- Avisos: se descarto el push propio de `ConversationReceiptsService` (`avisarAlResponsable`, titulos "por verificar" y "duplicado") porque duplicaba el aviso al jefe de `ReceiptAuthorizationsService`. Lo que aportaba (avisar a quien tomo el chat) pasa a `avisarComprobante` con `atiendeId` (un jefe que atiende se suma a los avisados; un admin ya recibe el aviso).
+- Duplicado: sigue el flujo silencioso. El chat del equipo no ofrece verificar un comprobante en `DUPLICADO_POR_REVISAR`.
+- La bandeja de autorizacion muestra tambien el numero de referencia que lea la IA.

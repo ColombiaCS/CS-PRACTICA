@@ -669,7 +669,7 @@ describe('ConversationReceiptsService', () => {
         await crear().analizar(recibido());
         aiProvider.analyzeReceipt.mockResolvedValue({
           ...ANALISIS_BUENO,
-          monto: '1000',
+          esComprobante: false,
         });
         await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
         expect(autorizaciones.avisarComprobante).toHaveBeenCalledTimes(2);
@@ -807,9 +807,11 @@ describe('ConversationReceiptsService', () => {
     });
 
     it('un comprobante ya rechazado no busca duplicado', async () => {
+      // Solo lo que no es un comprobante se rechaza solo: lo demas lo ve una
+      // persona.
       aiProvider.analyzeReceipt.mockResolvedValue({
         ...ANALISIS_BUENO,
-        monto: '1000',
+        esComprobante: false,
       });
 
       await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
@@ -824,13 +826,42 @@ describe('ConversationReceiptsService', () => {
       await expect(crear().analizar(recibido())).resolves.toBe('recibido');
     });
 
-    it('un monto menor que el acordado pide otro comprobante', async () => {
+    it('un monto menor que el acordado lo revisa una persona', async () => {
       aiProvider.analyzeReceipt.mockResolvedValue({
         ...ANALISIS_BUENO,
         monto: '1000',
       });
-      await expect(crear().analizar(recibido())).resolves.toBe('rechazado');
-      expect(duplicados.buscarOriginal).not.toHaveBeenCalled();
+      await expect(crear().analizar(recibido())).resolves.toBe('en_revision');
+      expect(enviar).not.toHaveBeenCalled();
+    });
+
+    it('el aviso al jefe incluye a quien lleva el chat para que verifique el pago', async () => {
+      const entrada = recibido();
+      entrada.conversation.humanOwnerId = 'jefe-5';
+
+      await crear().analizar(entrada);
+
+      expect(autorizaciones.avisarComprobante).toHaveBeenCalledWith(
+        expect.objectContaining({ atiendeId: 'jefe-5' }),
+      );
+    });
+
+    it('la modelo de prueba se coteja contra las cuentas de prueba', async () => {
+      empleadasRepository.findOne.mockResolvedValue({
+        id: MODELO,
+        jefeId: 'jefe-1',
+        esPrueba: true,
+      });
+      await crear().analizar(recibido());
+
+      expect(empleadasRepository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({ esPrueba: true }),
+        }),
+      );
+      expect(cuentasRepository.find).toHaveBeenCalledWith({
+        where: { activa: true, soloPruebas: true },
+      });
     });
 
     it('un fallo del analizador deja la validacion en error sin lanzar', async () => {

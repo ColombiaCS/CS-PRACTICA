@@ -190,6 +190,15 @@ describe('ReceiptAuthorizationsService', () => {
       );
     });
 
+    it('suma al jefe que tomo el chat, que es quien verifica el pago', async () => {
+      organizador = { id: 'jefe-5' };
+      await service.avisarComprobante({ ...ENTRADA, atiendeId: 'jefe-5' });
+      expect(realtime.emitToBosses).toHaveBeenCalledWith(
+        ['jefe-1', 'jefe-5'],
+        expect.anything(),
+      );
+    });
+
     it('lo de una modelo de prueba se avisa como de prueba, no como real', async () => {
       empleada = { ...empleada, esPrueba: true };
       await service.avisarComprobante(ENTRADA);

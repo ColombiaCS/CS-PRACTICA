@@ -297,7 +297,14 @@ export class ConversationReceiptsService {
     let originalDelDuplicado: string | null = null;
     const empleada = await this.empleadasRepository.findOne({
       where: { id: conversation.employeeId },
-      select: { id: true, jefeId: true, jefeSecundarioId: true },
+      // `esPrueba` decide contra que cuentas se compara: sin pedirlo llegaba
+      // vacio y la modelo de prueba se cotejaba con las cuentas reales.
+      select: {
+        id: true,
+        jefeId: true,
+        jefeSecundarioId: true,
+        esPrueba: true,
+      },
     });
 
     try {
@@ -423,6 +430,8 @@ export class ConversationReceiptsService {
         jefeId: cobro.jefeId,
         servicioId: servicioId,
         tipoCobro: cobro.tipoCobro,
+        // Quien tomo el chat es quien verifica el pago con el CEP: tambien se entera.
+        atiendeId: conversation.humanOwnerId,
       });
     }
     return estado;

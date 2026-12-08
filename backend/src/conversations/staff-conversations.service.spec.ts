@@ -76,7 +76,7 @@ describe('StaffConversationsService', () => {
     update: jest.Mock;
   };
   let serviciosRepository: { findOne: jest.Mock };
-  let validacionesRepository: { update: jest.Mock };
+  let validacionesRepository: { update: jest.Mock; find: jest.Mock };
   let realtime: {
     emitToClient: jest.Mock;
     emitToBosses: jest.Mock;
@@ -273,7 +273,10 @@ describe('StaffConversationsService', () => {
         ),
       ),
     };
-    validacionesRepository = { update: jest.fn().mockResolvedValue(undefined) };
+    validacionesRepository = {
+      update: jest.fn().mockResolvedValue(undefined),
+      find: jest.fn().mockResolvedValue([]),
+    };
     realtime = {
       emitToClient: jest.fn(),
       emitToBosses: jest.fn(),
@@ -551,6 +554,14 @@ describe('StaffConversationsService', () => {
         ]),
       );
 
+      validacionesRepository.find.mockResolvedValue([
+        {
+          id: 'validacion-1',
+          estado: 'PENDIENTE_REVISION',
+          referencia: '1234',
+        },
+      ]);
+
       const pagina = await crear().listarMensajes(JEFE, CONVERSACION, {
         limit: 5,
       });
@@ -558,6 +569,7 @@ describe('StaffConversationsService', () => {
       expect(pagina.items[0]).toMatchObject({
         attachment: { type: 'comprobante', url: 'https://r2/x.jpg' },
         receiptValidationId: 'validacion-1',
+        receipt: { status: 'PENDIENTE_REVISION', reference: '1234' },
       });
       expect(pagina.items[1].attachment).toEqual({
         type: 'ubicacion',

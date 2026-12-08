@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { quitarEmojis } from '../ai/ai-guardrails';
 import { palabrasVetadasEn } from '../ai/vocabulario-vetado';
 import {
@@ -33,6 +33,7 @@ import { APP_LOCALE } from '../common/locale';
 import { toCents } from '../common/money';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { RealtimeEventsService } from '../realtime/realtime.service';
+import { ubicacionVetadaPorAprobar } from '../transport-operations/cobro-por-cercania';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
 import { Servicios } from '../services/entities/service.entity';
 import { ServicesService } from '../services/services.service';
@@ -174,8 +175,29 @@ export type MensajeParaElEquipo = {
     address?: string;
   } | null;
   receiptValidationId: string | null;
+  /** Lo leido del comprobante, para verificarlo desde el chat. */
+  receipt?: ComprobanteParaVerificar | null;
   clientMessageId: string | null;
   createdAt: Date;
+};
+
+export type ComprobanteParaVerificar = {
+  id: string;
+  serviceId: string | null;
+  serviceType: string | null;
+  status: string | null;
+  amount: number | null;
+  expectedAmount: number | null;
+  originBank: string | null;
+  destinationBank: string | null;
+  destinationAccount: string | null;
+  trackingKey: string | null;
+  reference: string | null;
+  transferDate: string | null;
+  paymentConfirmedAt: string | null;
+  ubicacionPorAprobar: boolean;
+  /** Por que quedo asi; solo lo ve el equipo. */
+  note: string | null;
 };
 
 export type ControlDeConversacion = {
@@ -350,6 +372,9 @@ export class StaffConversationsService {
       conversationId,
       query,
     );
+    const comprobantes = await this.comprobantesDe(
+      filas.flatMap((fila) => fila.receipt_validation_id ?? []),
+    );
     return {
       items: filas.map((fila) => ({
         id: fila.id,
@@ -358,11 +383,25 @@ export class StaffConversationsService {
         body: fila.body,
         attachment: adjuntoParaElEquipo(fila.attachment),
         receiptValidationId: fila.receipt_validation_id ?? null,
+        receipt: comprobantes.get(fila.receipt_validation_id ?? '') ?? null,
         clientMessageId: fila.client_message_id,
         createdAt: fila.created_at,
       })),
       nextCursor,
     };
+  }
+
+  private async comprobantesDe(
+    ids: string[],
+  ): Promise<Map<string, ComprobanteParaVerificar>> {
+    if (ids.length === 0) return new Map();
+    const validaciones = await this.validacionesRepository.find({
+      where: { id: In(ids) },
+      relations: { servicio: true },
+    });
+    return new Map(
+      validaciones.map((v) => [v.id, aComprobanteParaVerificar(v)]),
+    );
   }
 
   // ------------------------------------------------------- toma de control
@@ -1295,6 +1334,31 @@ function adjuntoParaElEquipo(
     ...(adjunto.type === 'audio' && adjunto.durationMs
       ? { durationMs: adjunto.durationMs }
       : {}),
+  };
+}
+
+function aComprobanteParaVerificar(
+  v: PaymentReceiptValidations,
+): ComprobanteParaVerificar {
+  return {
+    id: v.id,
+    serviceId: v.servicioId ?? null,
+    serviceType: v.servicio?.serviceType ?? null,
+    status: v.estado ?? null,
+    amount: v.monto == null ? null : Number(v.monto),
+    expectedAmount: v.montoEsperado == null ? null : Number(v.montoEsperado),
+    originBank: v.bancoOrigen ?? null,
+    destinationBank: v.bancoDestino ?? null,
+    destinationAccount: v.clabe ?? v.cuentaDestino ?? null,
+    trackingKey: v.idSpei ?? null,
+    reference: v.referencia ?? null,
+    transferDate: v.fechaTransferencia ?? null,
+    paymentConfirmedAt: v.pagoConfirmadoAt?.toISOString() ?? null,
+    ubicacionPorAprobar: Boolean(
+      v.servicio?.serviceType === 'grupal' &&
+      ubicacionVetadaPorAprobar(v.servicio),
+    ),
+    note: v.observaciones ?? null,
   };
 }
 

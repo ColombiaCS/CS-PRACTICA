@@ -24,6 +24,9 @@ export type ReceiptVerificationInfo = {
   destinationBank?: string | null;
   destinationAccount?: string | null;
   trackingKey?: string | null;
+  reference?: string | null;
+  /** Por que quedo en revision; solo lo ve el equipo. */
+  note?: string | null;
   transferDate?: string | null;
   paymentConfirmedAt?: string | null;
   /** Grupal con la ubicacion sin aprobar: el cobro queda en pausa. */
@@ -72,6 +75,10 @@ export default function ReceiptVerification({
   const [marcadoAqui, setMarcadoAqui] = useState(false);
   const avisoDeEstado = AVISO_DE_ESTADO[status ?? ""];
   const [trackingKey, setTrackingKey] = useState(receipt.trackingKey ?? "");
+  /* Solo se precarga si tiene forma de referencia numerica del SPEI. */
+  const [reference, setReference] = useState(
+    /^\d{1,7}$/.test(receipt.reference ?? "") ? String(receipt.reference) : "",
+  );
   const [transferDate, setTransferDate] = useState(receipt.transferDate ?? "");
   const [originBank, setOriginBank] = useState(receipt.originBank ?? "");
   const [accountId, setAccountId] = useState("");
@@ -112,7 +119,7 @@ export default function ReceiptVerification({
     if (!attested || cobroEnPausa) return;
     const parsedAmount = Number(amount);
     if (
-      !trackingKey.trim() ||
+      (!trackingKey.trim() && !reference.trim()) ||
       !originBank.trim() ||
       !/^\d{4}-\d{2}-\d{2}$/.test(transferDate) ||
       !accountId ||
@@ -125,7 +132,8 @@ export default function ReceiptVerification({
     startTransition(async () => {
       try {
         const result = await desenvolver(confirmReceiptCep(receipt.id, {
-          claveRastreo: trackingKey.trim(),
+          claveRastreo: trackingKey.trim() || undefined,
+          numeroReferencia: reference.trim() || undefined,
           fechaTransferencia: transferDate,
           bancoOrigen: originBank.trim(),
           cuentaDestinoId: accountId,
@@ -212,9 +220,13 @@ export default function ReceiptVerification({
 
       {open && (
         <div className="mt-4 space-y-4">
+          {receipt.note && !confirmedAt && (
+            <p className="text-xs text-[#E8D5A3]">Observación: {receipt.note}</p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             {[
               ["Clave de rastreo", receipt.trackingKey],
+              ["Número de referencia", receipt.reference],
               ["Fecha de transferencia", receipt.transferDate],
               ["Banco de origen", receipt.originBank],
               ["Banco de destino", receipt.destinationBank],
@@ -253,8 +265,14 @@ export default function ReceiptVerification({
           </a>
           <p className="text-xs text-zinc-400">
             Banxico solicita un código de seguridad. Si falta un dato en la foto,
-            consúltalo al cliente y escríbelo tras revisar el CEP oficial.
+            consúltalo al cliente y escríbelo tras revisar el CEP oficial. Entre
+            cuentas del mismo banco Banxico no emite CEP.
           </p>
+          {!receipt.serviceId && !confirmedAt && (
+            <p className="text-xs text-[#E8D5A3]">
+              Acepta primero la solicitud para poder registrar el CEP.
+            </p>
+          )}
 
           {cobroEnPausa && (
             <p role="status" className="rounded-lg border border-[#8B7635] p-3 text-xs text-[#E8D5A3]">
@@ -267,6 +285,10 @@ export default function ReceiptVerification({
                 <label className="space-y-1 text-xs">
                   <span>Clave de rastreo del CEP</span>
                   <input className={inputClass} value={trackingKey} onChange={(event) => setTrackingKey(event.target.value)} />
+                </label>
+                <label className="space-y-1 text-xs">
+                  <span>O número de referencia</span>
+                  <input className={inputClass} inputMode="numeric" maxLength={7} value={reference} onChange={(event) => setReference(event.target.value.replace(/\D/g, ""))} />
                 </label>
                 <label className="space-y-1 text-xs">
                   <span>Fecha del CEP (AAAA-MM-DD)</span>
@@ -304,7 +326,7 @@ export default function ReceiptVerification({
               </div>
               <label className="flex items-start gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={attested} onChange={(event) => setAttested(event.target.checked)} />
-                <span>Consulté el CEP en Banxico y comprobé la clave, el monto y la cuenta beneficiaria.</span>
+                <span>Consulté el CEP en Banxico y comprobé la clave o la referencia, el monto y la cuenta beneficiaria.</span>
               </label>
               <button
                 type="button"
