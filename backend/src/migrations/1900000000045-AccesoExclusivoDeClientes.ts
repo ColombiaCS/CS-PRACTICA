@@ -16,8 +16,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * `IF [NOT] EXISTS` en todo: reintentar el despliegue es seguro.
  */
-export class AccesoExclusivoDeClientes1900000000038 implements MigrationInterface {
-  name = 'AccesoExclusivoDeClientes1900000000038';
+export class AccesoExclusivoDeClientes1900000000045 implements MigrationInterface {
+  name = 'AccesoExclusivoDeClientes1900000000045';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     // CREATE TYPE no admite IF NOT EXISTS: se atrapa el duplicado.

@@ -55,6 +55,12 @@ export class EmployeesController {
     return this.employeesService.create(createEmployeeDto);
   }
 
+  @Post('modelo-de-prueba')
+  @Roles('admin')
+  crearModeloDePrueba(@GetUser() actor: Usuarios) {
+    return this.employeesService.crearModeloDePrueba(actor.id);
+  }
+
   @Get()
   @ApiFindAllDocs({ tag: 'employees', entity: Empleadas, protected: true })
   findAll() {

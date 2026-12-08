@@ -1,8 +1,8 @@
-import { AsistenteDelPersonal1900000000041 } from './1900000000041-AsistenteDelPersonal';
+import { AsistenteDelPersonal1900000000048 } from './1900000000048-AsistenteDelPersonal';
 
 async function sentencias(fase: 'up' | 'down'): Promise<string[]> {
   const query = jest.fn();
-  await new AsistenteDelPersonal1900000000041()[fase]({ query } as any);
+  await new AsistenteDelPersonal1900000000048()[fase]({ query } as any);
   return query.mock.calls.map(([sql]) => String(sql));
 }
 

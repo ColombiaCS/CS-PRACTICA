@@ -42,6 +42,7 @@ export type ControlDeTransferencias = {
 
 /** Estados que el control resume arriba, en el orden en que se leen. */
 export const ESTADOS_DEL_CONTROL = [
+  "CONFIRMADO",
   "APROBADO",
   "PENDIENTE_REVISION",
   "DUPLICADO",
@@ -50,6 +51,7 @@ export const ESTADOS_DEL_CONTROL = [
 ] as const;
 
 const ETIQUETAS: Record<string, string> = {
+  CONFIRMADO: "Confirmadas con CEP",
   APROBADO: "Aprobadas",
   PAGO_REGISTRADO: "Pago registrado",
   PENDIENTE_REVISION: "Por revisar",
@@ -67,6 +69,14 @@ const ETIQUETAS: Record<string, string> = {
 /** Etiqueta legible de un estado; si no se conoce, el texto tal cual llega. */
 export function etiquetaDeEstado(estado: string): string {
   return ETIQUETAS[estado] ?? estado;
+}
+
+/**
+ * Titulo del indicador. El resumen cuenta aparte lo confirmado, asi que sus
+ * "aprobadas" son las que solo leyo la IA y aun no tienen CEP.
+ */
+export function etiquetaDeIndicador(estado: string): string {
+  return estado === "APROBADO" ? "Por confirmar CEP" : etiquetaDeEstado(estado);
 }
 
 /** Cantidad de comprobantes de un estado, 0 si no hay ninguno. */

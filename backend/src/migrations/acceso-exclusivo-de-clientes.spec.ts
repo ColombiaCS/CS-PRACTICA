@@ -1,9 +1,9 @@
-import { AccesoExclusivoDeClientes1900000000038 } from './1900000000038-AccesoExclusivoDeClientes';
+import { AccesoExclusivoDeClientes1900000000045 } from './1900000000045-AccesoExclusivoDeClientes';
 
 describe('AccesoExclusivoDeClientes migration', () => {
   async function sqlDe(direccion: 'up' | 'down') {
     const query = jest.fn();
-    const migration = new AccesoExclusivoDeClientes1900000000038();
+    const migration = new AccesoExclusivoDeClientes1900000000045();
     await migration[direccion]({ query } as any);
     return query.mock.calls.map(([statement]) => String(statement)).join('\n');
   }

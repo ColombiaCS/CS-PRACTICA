@@ -102,8 +102,8 @@ Evento: ${event}. No inventes información, no uses Markdown y devuelve solo el 
     }
   }
 
-  async analyzeReceipt(imageUrl: string, expectedAmount: number): Promise<any> {
-    return this.aiProviderService.analyzeReceipt(imageUrl, expectedAmount);
+  async analyzeReceipt(imageUrl: string): Promise<any> {
+    return this.aiProviderService.analyzeReceipt(imageUrl);
   }
 
   async describeGeneralImage(

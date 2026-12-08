@@ -5,6 +5,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Service } from "@/lib/types";
 import { AcceptServiceDialog } from "@/components/jefe/TeamOperations";
 
+jest.mock("@/lib/actions/transferencias", () => ({
+  marcarTransferencia: jest.fn(),
+}));
 jest.mock("@/lib/actions/jefe-panel", () => ({
   getServiceFullNotes: jest.fn(),
   updatePendingServiceAction: jest.fn(),

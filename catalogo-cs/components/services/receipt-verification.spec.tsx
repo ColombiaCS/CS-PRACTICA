@@ -6,7 +6,11 @@ import {
   confirmReceiptCep,
   getReceiptBankAccounts,
 } from "@/lib/actions/evidence";
+import { marcarTransferencia } from "@/lib/actions/transferencias";
 
+jest.mock("@/lib/actions/transferencias", () => ({
+  marcarTransferencia: jest.fn(),
+}));
 jest.mock("@/lib/actions/evidence", () => ({
   getReceiptBankAccounts: jest.fn(),
   confirmReceiptCep: jest.fn(),
@@ -114,4 +118,35 @@ it("con la ubicacion del grupo por aprobar pausa el cobro y lo explica", () => {
       ) as HTMLButtonElement
     ).disabled,
   ).toBe(true);
+});
+
+it("permite marcar como rebotada una transferencia ya confirmada", async () => {
+  jest.mocked(marcarTransferencia).mockResolvedValue({ ok: true, data: undefined });
+  jest.spyOn(window, "prompt").mockReturnValue("devuelta por el banco");
+  render(
+    <ReceiptVerification
+      receipt={{
+        id: "receipt-3",
+        serviceId: "service-3",
+        status: "APROBADO",
+        paymentConfirmedAt: "2026-10-16T12:00:00.000Z",
+      }}
+    />,
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByText("Revisar datos"));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Marcar rebotada" }));
+  });
+
+  expect(marcarTransferencia).toHaveBeenCalledWith(
+    "receipt-3",
+    "REBOTADO",
+    "devuelta por el banco",
+  );
+  expect(screen.getByText("Transferencia rebotada: el dinero no llegó")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Registrar confirmación manual del CEP" }),
+  ).toBeNull();
 });

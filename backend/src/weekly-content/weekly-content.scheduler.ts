@@ -139,7 +139,7 @@ export class WeeklyContentScheduler implements OnModuleInit, OnModuleDestroy {
    */
   private async handleFridayRequests(semanaInicio: string) {
     const activeEmployees = await this.empleadasRepo.find({
-      where: { catalogoActivo: true },
+      where: { catalogoActivo: true, esPrueba: false },
     });
 
     for (const emp of activeEmployees) {

@@ -26,8 +26,11 @@ import {
   type BookingState,
 } from '../booking/booking-state';
 import { ConflictoDeVersionError } from '../booking/booking.errors';
+import { montoEsperadoDeTransferencia } from '../booking/datos-de-reserva';
 import type { ConversationRef } from '../booking/chat-channel';
 import { describeError } from '../common/errors/error-message';
+import { APP_LOCALE } from '../common/locale';
+import { toCents } from '../common/money';
 import { Empleadas } from '../employees/entities/employee.entity';
 import { RealtimeEventsService } from '../realtime/realtime.service';
 import { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
@@ -149,6 +152,8 @@ export type ConversacionDelEquipo = {
   comprobanteEnRevision: boolean;
   /** El cliente puede mandar comprobante ahora (mismo criterio que el suyo). */
   comprobantePendiente: boolean;
+  /** Pago mixto por aceptar: hay que indicar la parte por transferencia. */
+  requiereMontoTransferencia: boolean;
 };
 
 /**
@@ -213,11 +218,21 @@ type FilaBandeja = {
   servicio_espera_comprobante: boolean;
   comprobante_estado: string | null;
   comprobante_created_at: Date | null;
+  comprobante_tipo_cobro?: string | null;
   comprobante_confirmado_at: Date | null;
 };
 
 /** Estados de un comprobante que todavia puede acreditar el pago. */
 const COMPROBANTE_VIGENTE = ['PROCESANDO', 'PENDIENTE_REVISION', 'APROBADO'];
+
+const formatoDeParte = new Intl.NumberFormat(APP_LOCALE, {
+  style: 'currency',
+  currency: 'MXN',
+});
+
+function textoDeParteMixta(monto: number): string {
+  return `Por transferencia van ${formatoDeParte.format(monto)} y el resto en efectivo. Cuando transfieras, mándame aquí el comprobante.`;
+}
 
 /**
  * Chat web visto por el equipo (jefes y admins): bandeja, toma de control,
@@ -281,7 +296,8 @@ export class StaffConversationsService {
               (sc.id IS NOT NULL) AS servicio_espera_comprobante,
               rc.estado AS comprobante_estado,
               rc.created_at AS comprobante_created_at,
-              rc.pago_confirmado_at AS comprobante_confirmado_at
+              rc.pago_confirmado_at AS comprobante_confirmado_at,
+              rc.tipo_cobro AS comprobante_tipo_cobro
        FROM conversations c
        INNER JOIN empleadas e ON e.id = c.employee_id
        INNER JOIN clientes cl ON cl.id = c.client_id
@@ -640,6 +656,7 @@ export class StaffConversationsService {
     actor: Usuarios,
     conversationId: string,
     confirmarUbicacionVetada = false,
+    montoTransferencia?: number,
   ): Promise<DecisionSobreBorrador> {
     const conversation = await this.conversacionAlAlcance(
       actor,
@@ -663,6 +680,18 @@ export class StaffConversationsService {
     if (draft.status === 'CANCELLED' || draft.status === 'ABANDONED') {
       throw new ConflictException('Esta solicitud ya no está vigente');
     }
+    const parteTransferencia =
+      !draft.serviceId && draft.paymentMethod === 'mixto'
+        ? montoTransferencia
+        : undefined;
+    if (!draft.serviceId && draft.paymentMethod === 'mixto') {
+      this.exigirParteDeTransferencia(
+        conversation,
+        draft,
+        employee,
+        parteTransferencia,
+      );
+    }
 
     let resultado: ResultadoDeAceptacion;
     if (draft.serviceId) {
@@ -683,6 +712,7 @@ export class StaffConversationsService {
           actorId: actor.id,
           jefeId: jefeDelServicio(actor, employee),
           comprobantePendiente: Boolean(estado.esperandoComprobante),
+          montoTransferencia: parteTransferencia,
           enlazarConversacion: (serviceId) =>
             this.enlazarServicio(conversationId, serviceId),
         },
@@ -723,6 +753,12 @@ export class StaffConversationsService {
      * reserva ya le dijo que se le confirma por el chat.
      */
     await this.anunciarEstado(conversation, 'con_servicio', [actor.id]);
+    if (parteTransferencia) {
+      await this.avisarAlCliente(
+        conversation,
+        textoDeParteMixta(parteTransferencia),
+      );
+    }
     return {
       conversationId,
       status: 'con_servicio',
@@ -901,6 +937,40 @@ export class StaffConversationsService {
   }
 
   /**
+   * El pago mixto se acepta con la parte por transferencia acordada: es la
+   * cifra contra la que se comprueban el comprobante y el CEP. En duracion
+   * abierta aun no hay total, asi que puede quedar para despues.
+   */
+  private exigirParteDeTransferencia(
+    conversation: Conversation,
+    draft: CustomerBookingSession,
+    employee: Empleadas,
+    monto: number | undefined,
+  ): void {
+    if (draft.openEndedDuration) return;
+    if (!monto) {
+      throw new ConflictException(
+        'El pago es mixto: indica cuánto llega por transferencia antes de aceptar',
+      );
+    }
+    const estado = normalizarEstado(conversation.state);
+    const total = montoEsperadoDeTransferencia(
+      {
+        ...estado,
+        metodoPago: 'transferencia',
+        duracionPactadaHoras:
+          draft.durationHours ?? estado.duracionPactadaHoras,
+      },
+      employee.precioBaseHora,
+    );
+    if (toCents(monto) >= toCents(total)) {
+      throw new BadRequestException(
+        `La parte por transferencia debe ser menor que el total (${formatoDeParte.format(total)})`,
+      );
+    }
+  }
+
+  /**
    * El comprobante que llego con la reserva en borrador no tenia servicio al
    * que pegarse; sin enlazarlo el equipo no podria confirmar el CEP desde el
    * servicio. Se toma el ultimo que todavia vale (no rechazado ni fallido).
@@ -918,7 +988,8 @@ export class StaffConversationsService {
                  ON v.id = m.receipt_validation_id
          WHERE m.conversation_id = $1
            AND v.servicio_id IS NULL
-           AND v.estado = ANY($2::text[])
+           AND (v.estado = ANY($2::text[])
+                OR (v.estado IN ('RECHAZADO', 'DUPLICADO') AND v.revisado_por_user_id IS NULL))
          ORDER BY m.created_at DESC, m.id DESC
          LIMIT 1`,
         [conversationId, COMPROBANTE_VIGENTE],
@@ -937,6 +1008,7 @@ export class StaffConversationsService {
           this.logger.error(
             `No se pudo enlazar el comprobante ${validationId} al servicio ${serviceId}: ${describeError(error)}`,
           ),
+        true,
       );
     } catch (error) {
       // El servicio ya existe; un fallo aqui no deshace la aceptacion.
@@ -1249,6 +1321,8 @@ export function aConversacionDelEquipo(
     ? {
         estado: fila.comprobante_estado,
         createdAt: fila.comprobante_created_at,
+        pagoConfirmadoAt: fila.comprobante_confirmado_at,
+        tipoCobro: fila.comprobante_tipo_cobro,
       }
     : null;
   const comprobanteEnRevision =
@@ -1310,6 +1384,10 @@ export function aConversacionDelEquipo(
     motivosDeAtencion: motivos,
     ubicacionCercaDeVetado: aLugarCercano(estado.cercaDeVetado),
     cobradoComo: aLugarCercano(estado.cobradoComo),
+    requiereMontoTransferencia:
+      estado.metodoPago === 'mixto' &&
+      !estado.duracionIndefinida &&
+      fila.status !== 'con_servicio',
     comprobanteEnRevision,
     comprobantePendiente: admiteComprobante(
       {

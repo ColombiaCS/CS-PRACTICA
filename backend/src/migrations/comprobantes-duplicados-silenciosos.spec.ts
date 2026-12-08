@@ -1,9 +1,9 @@
-import { ComprobantesDuplicadosSilenciosos1900000000037 } from './1900000000037-ComprobantesDuplicadosSilenciosos';
+import { ComprobantesDuplicadosSilenciosos1900000000044 } from './1900000000044-ComprobantesDuplicadosSilenciosos';
 
 describe('ComprobantesDuplicadosSilenciosos migration', () => {
   async function sqlDe(direccion: 'up' | 'down') {
     const query = jest.fn();
-    const migration = new ComprobantesDuplicadosSilenciosos1900000000037();
+    const migration = new ComprobantesDuplicadosSilenciosos1900000000044();
     await migration[direccion]({ query } as any);
     return query.mock.calls.map(([statement]) => String(statement));
   }

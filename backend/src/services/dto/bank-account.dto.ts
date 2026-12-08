@@ -39,4 +39,8 @@ export class SaveBankAccountDto {
   @IsOptional()
   @IsBoolean()
   activa?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  soloPruebas?: boolean;
 }

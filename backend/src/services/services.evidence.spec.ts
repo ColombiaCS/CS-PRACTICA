@@ -91,18 +91,18 @@ describe('ServicesService evidence listing', () => {
     expect(params.employeeId).toBe('emp-1');
   });
 
-  it('toma el periodo en UTC y con el ultimo dia completo', async () => {
+  it('toma el periodo en hora de Mexico y con el ultimo dia completo', async () => {
     await service.findEvidence(
       { id: 'admin', rol: 'admin' },
       { kind: 'transferencia', from: '2026-08-17', to: '2026-08-23' },
     );
 
     expect((params.desde as Date).toISOString()).toBe(
-      '2026-08-17T00:00:00.000Z',
+      '2026-08-17T06:00:00.000Z',
     );
     // Inclusivo: un comprobante de la noche del ultimo dia pertenece al corte.
     expect((params.hasta as Date).toISOString()).toBe(
-      '2026-08-23T23:59:59.999Z',
+      '2026-08-24T05:59:59.999Z',
     );
   });
 

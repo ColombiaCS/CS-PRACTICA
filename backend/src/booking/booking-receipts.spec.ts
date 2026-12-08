@@ -52,6 +52,33 @@ describe('validateReceiptAnalysis', () => {
     expect(estadoDeValidacion(resultado)).toBe('PENDIENTE_REVISION');
   });
 
+  it('no le cuenta al cliente las alertas de fraude', () => {
+    const resultado = validateReceiptAnalysis(
+      {
+        ...legible,
+        analisisIA: { posibleFraude: true, alertas: ['Tipografia alterada'] },
+      },
+      1250,
+      [CUENTA],
+    );
+    expect(resultado.reason).not.toContain('Tipografia');
+    expect(resultado.notaInterna).toContain('Tipografia');
+  });
+
+  it('un comprobante ya confirmado no bloquea el siguiente cobro', () => {
+    const confirmado = {
+      estado: 'APROBADO',
+      createdAt: new Date(),
+      pagoConfirmadoAt: new Date(),
+    };
+    expect(
+      comprobanteEnCurso({ ...confirmado, tipoCobro: 'reserva' }, 1000),
+    ).toBe(false);
+    expect(
+      comprobanteEnCurso({ ...confirmado, tipoCobro: 'grupal' }, 1000),
+    ).toBe(true);
+  });
+
   it('rechaza lo que no es un comprobante', () => {
     const resultado = validateReceiptAnalysis({ esComprobante: false }, 1250, [
       CUENTA,

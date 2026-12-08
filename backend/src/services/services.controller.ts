@@ -112,8 +112,8 @@ export class ServicesController {
   }
 
   @Get('receipt-bank-accounts')
-  receiptBankAccounts() {
-    return this.servicesService.findActiveReceiptBankAccounts();
+  receiptBankAccounts(@Req() req: any) {
+    return this.servicesService.findActiveReceiptBankAccounts(req.user);
   }
 
   @Post('bank-accounts')

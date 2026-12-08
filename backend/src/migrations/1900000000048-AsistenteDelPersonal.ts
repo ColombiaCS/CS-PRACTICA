@@ -14,8 +14,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Ambas cuelgan del usuario con `ON DELETE CASCADE`: son datos propios del
  * usuario y no deben impedir su baja.
  */
-export class AsistenteDelPersonal1900000000041 implements MigrationInterface {
-  name = 'AsistenteDelPersonal1900000000041';
+export class AsistenteDelPersonal1900000000048 implements MigrationInterface {
+  name = 'AsistenteDelPersonal1900000000048';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

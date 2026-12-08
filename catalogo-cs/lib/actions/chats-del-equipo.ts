@@ -143,11 +143,16 @@ export async function aceptarSolicitudAction(
   conversationId: string,
   /** Confirma la advertencia de ubicacion cerca de un lugar vetado. */
   confirmarUbicacionVetada = false,
+  /** Pago mixto: la parte que llega por transferencia. */
+  montoTransferencia?: number,
 ): Promise<ResultadoDelEquipo<DecisionSobreBorrador>> {
   if (!UUID.test(conversationId)) return ID_INVALIDO;
   return llamar(
     `/staff/conversations/${conversationId}/accept`,
-    confirmarUbicacionVetada ? { confirmarUbicacionVetada: true } : {},
+    {
+      ...(confirmarUbicacionVetada ? { confirmarUbicacionVetada: true } : {}),
+      ...(montoTransferencia ? { montoTransferencia } : {}),
+    },
     "aceptar",
   );
 }

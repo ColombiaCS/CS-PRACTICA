@@ -13,8 +13,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * `IF [NOT] EXISTS` en todo: reintentar el despliegue es seguro.
  */
-export class DetenerBusquedaDeChofer1900000000036 implements MigrationInterface {
-  name = 'DetenerBusquedaDeChofer1900000000036';
+export class DetenerBusquedaDeChofer1900000000043 implements MigrationInterface {
+  name = 'DetenerBusquedaDeChofer1900000000043';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

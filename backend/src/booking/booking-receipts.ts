@@ -7,6 +7,7 @@ import {
 import type { AuthorizedBankAccounts } from '../services/entities/authorized-bank-account.entity';
 import type { PaymentReceiptValidations } from '../services/entities/payment-receipt-validation.entity';
 import type { Servicios } from '../services/entities/service.entity';
+import { montoPorTransferencia } from '../services/monto-por-transferencia';
 
 /**
  * Comprobantes de transferencia, independientes del canal.
@@ -28,8 +29,13 @@ export type TipoDeCobro = 'reserva' | 'final' | 'grupal';
 export interface ResultadoDeComprobante {
   valid: boolean;
   amount?: number;
+  /** Puede llegarle al cliente. */
   reason?: string;
+  /** Solo para el equipo; se guarda en las observaciones. */
+  notaInterna?: string;
   needsManualReview?: boolean;
+  /** La clave de rastreo ya confirmo otro pago. */
+  duplicado?: boolean;
 }
 
 export function parseReceiptAmount(value: unknown): number | undefined {
@@ -85,9 +91,11 @@ export function validateReceiptAnalysis(
     };
   }
   if (analysis?.analisisIA?.posibleFraude === true) {
+    // Las alertas no se le cuentan al cliente: le dirian que corregir.
     return {
       valid: false,
-      reason:
+      reason: 'La imagen no permite darlo por bueno.',
+      notaInterna:
         analysis.analisisIA.alertas?.join(', ') ||
         'El comprobante presenta señales de posible edición.',
     };
@@ -216,7 +224,8 @@ export function validateReceiptAnalysis(
 /** Estado de la fila de validacion que corresponde a un resultado. */
 export function estadoDeValidacion(
   resultado: ResultadoDeComprobante,
-): 'APROBADO' | 'PENDIENTE_REVISION' | 'RECHAZADO' {
+): 'APROBADO' | 'PENDIENTE_REVISION' | 'RECHAZADO' | 'DUPLICADO' {
+  if (resultado.duplicado) return 'DUPLICADO';
   if (resultado.valid) return 'APROBADO';
   return resultado.needsManualReview ? 'PENDIENTE_REVISION' : 'RECHAZADO';
 }
@@ -234,11 +243,25 @@ export function estadoDeValidacion(
  * duplicado, asi que el reenvio se rechaza igual que con una revision normal.
  */
 export function comprobanteEnCurso(
-  validacion: Pick<PaymentReceiptValidations, 'estado' | 'createdAt'> | null,
+  validacion:
+    | (Pick<PaymentReceiptValidations, 'estado' | 'createdAt'> & {
+        pagoConfirmadoAt?: Date | null;
+        tipoCobro?: string | null;
+      })
+    | null,
   ventanaDeAnalisisMs: number,
   ahora: number = Date.now(),
 ): boolean {
   if (!validacion) return false;
+  // Uno ya confirmado de un cobro individual quedo saldado: si hay otro cobro
+  // pendiente es distinto y necesita su propio comprobante. En un grupal el
+  // confirmado aun falta aplicarlo, asi que sigue contando.
+  if (
+    validacion.pagoConfirmadoAt &&
+    (validacion.tipoCobro === 'reserva' || validacion.tipoCobro === 'final')
+  ) {
+    return false;
+  }
   const estado = validacion.estado ?? '';
   if (
     estado === 'PENDIENTE_REVISION' ||
@@ -326,7 +349,8 @@ export function aplicarAnalisis(
     concepto: analysis?.concept ?? analysis?.concepto,
     confianza: analysis?.confidence ?? analysis?.confianza,
     estado: estadoDeValidacion(resultado),
-    observaciones: resultado.reason ?? analysis?.reason ?? null,
+    observaciones:
+      resultado.notaInterna ?? resultado.reason ?? analysis?.reason ?? null,
     jsonIA: analysis,
     jefeId: extra?.jefeId,
     draftPayload: extra?.draftPayload ?? null,
@@ -383,6 +407,9 @@ export interface AvisoDeServicio {
  * nuevo ni confirmar el dinero. Solo enlaza la evidencia y avisa al panel; la
  * marca de pago pendiente la quita quien confirme el CEP.
  *
+ * Con `tomarMontoDelServicio` (la foto llego antes de que existiera el
+ * servicio) el monto esperado pasa a ser el del servicio creado.
+ *
  * Devuelve el servicio, o `null` si ya no esta o ya no admite comprobante,
  * para que quien llama siga por el camino de siempre. Un fallo al enlazar se
  * entrega a `alFallarEnlace` y no interrumpe: el aviso al jefe vale igual.
@@ -396,16 +423,26 @@ export async function enlazarComprobanteAServicio(
   servicioId: string,
   validationId: string,
   alFallarEnlace: (error: unknown) => void,
+  tomarMontoDelServicio = false,
 ): Promise<Servicios | null> {
   const servicio = await repositorios.servicios.findOne({
     where: { id: servicioId },
     relations: { empleada: true, cliente: true },
   });
   if (!servicio) return null;
-  if (['cancelado', 'finalizado'].includes(servicio.estado)) return null;
+  if (servicio.estado === 'cancelado') return null;
+  if (servicio.estado === 'finalizado' && !servicio.cobroFinalPendiente) {
+    return null;
+  }
 
+  const montoEsperado = tomarMontoDelServicio
+    ? montoPorTransferencia(servicio, 'reserva')
+    : null;
   await repositorios.validaciones
-    .update(validationId, { servicioId })
+    .update(validationId, {
+      servicioId,
+      ...(montoEsperado === null ? {} : { montoEsperado }),
+    })
     .catch(alFallarEnlace);
 
   realtime.emitToBoss(servicio.jefeId, {

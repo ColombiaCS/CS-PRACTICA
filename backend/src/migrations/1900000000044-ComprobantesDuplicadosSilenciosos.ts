@@ -17,8 +17,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * `IF [NOT] EXISTS` en todo: reintentar el despliegue es seguro.
  */
-export class ComprobantesDuplicadosSilenciosos1900000000037 implements MigrationInterface {
-  name = 'ComprobantesDuplicadosSilenciosos1900000000037';
+export class ComprobantesDuplicadosSilenciosos1900000000044 implements MigrationInterface {
+  name = 'ComprobantesDuplicadosSilenciosos1900000000044';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

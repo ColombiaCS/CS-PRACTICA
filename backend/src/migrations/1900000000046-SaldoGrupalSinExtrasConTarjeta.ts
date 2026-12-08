@@ -22,8 +22,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *   plazo de 30 min que no les correspondia, y la solicitud confirmada tambien.
  *   Sin esto esos grupos se ven libres para otro jefe y no podian iniciar.
  */
-export class SaldoGrupalSinExtrasConTarjeta1900000000039 implements MigrationInterface {
-  name = 'SaldoGrupalSinExtrasConTarjeta1900000000039';
+export class SaldoGrupalSinExtrasConTarjeta1900000000046 implements MigrationInterface {
+  name = 'SaldoGrupalSinExtrasConTarjeta1900000000046';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

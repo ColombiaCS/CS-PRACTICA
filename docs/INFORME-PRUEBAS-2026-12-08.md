@@ -1,7 +1,7 @@
 # Informe de pruebas: comprobante duplicado silencioso y acceso exclusivo de clientes (8 de diciembre de 2026)
 
 Codigo probado: arbol de trabajo sin commitear sobre `9a4bdd3` (rama `fase-6-retirar-telegram`), con las migraciones
-`1900000000037` (duplicados) y `1900000000038` (acceso exclusivo). Las imagenes se construyeron desde ese directorio.
+`1900000000044` (duplicados) y `1900000000045` (acceso exclusivo). Las imagenes se construyeron desde ese directorio.
 
 Entorno: pila local de Docker (proyecto `colombia-sexys-local`, compose propio en el scratchpad de la sesion), base NUEVA
 `colombia_sexys_qa3` (CREATE DATABASE; la `colombia_sexys_qa2` ya existia de una sesion anterior y no se uso), SeaweedFS en lugar de R2,
@@ -16,7 +16,7 @@ Varios roles a la vez: se usaron `localhost:3000` y `127.0.0.1:3000` como dos or
 
 | Area | Pasa | Falla | Bloqueado / parcial |
 |---|---|---|---|
-| Migraciones 037 y 038 (run, revert, run) | 4 | 0 | 0 |
+| Migraciones 044 y 045 (run, revert, run) | 4 | 0 | 0 |
 | A. Comprobante duplicado | 13 | 1 (D1) | 1 (toast) |
 | B. Acceso exclusivo | 14 | 2 (D2, D3) | 3 |
 | SQL contra Postgres real | 8 | 0 | 0 |
@@ -49,7 +49,7 @@ Varios roles a la vez: se usaron `localhost:3000` y `127.0.0.1:3000` como dos or
 - D4 (bajo) Texto sin tilde: "Aprobado como valido" en la ficha (pestaña Conducta) y en la lista del jefe; debe ser "valido" con acento.
 - D5 (bajo) Purga: una cuenta en espera de mas de 90 dias con un servicio ligado (FK RESTRICT `servicios.cliente_id`) se omite con aviso y se reintenta cada dia para siempre; los datos personales no se borran. Es el comportamiento previsto (try/catch por cuenta), pero conviene decidir que hacer con esas cuentas.
 - D6 (bajo) Al apagar el interruptor (`abierto`) los clientes que ya estaban en espera siguen sin acceso (el guard solo mira `acceso_estado`). Probablemente intencionado; confirmar con producto.
-- D7 (bajo) Revertir 037 con datos deja los comprobantes en `DUPLICADO_POR_REVISAR` sin ningun flujo que los reconozca, y volver a ejecutar 038 deja todas las cuentas como `concedido` (se pierden en espera, rechazado, revocado). Aceptable para un rollback, pero debe saberse.
+- D7 (bajo) Revertir 044 con datos deja los comprobantes en `DUPLICADO_POR_REVISAR` sin ningun flujo que los reconozca, y volver a ejecutar 045 deja todas las cuentas como `concedido` (se pierden en espera, rechazado, revocado). Aceptable para un rollback, pero debe saberse.
 - D8 (info) El jefe 2 (que no es del equipo de la modelo) ve en su bandeja de chats web las conversaciones de clientes de modelos de otro jefe. No es de estas funciones; se anota por si no es intencionado.
 - D9 (info, entorno) El backend de la rama no honra `R2_FORCE_PATH_STYLE`; con SeaweedFS hubo que añadir el alias de red `colombia-sexys.storage` y `-s3.domainName=storage` para que subiera archivos (500 "No fue posible almacenar la evidencia" antes). La siembra demo deja los clientes sin cuenta con `acceso_estado = en_espera` (el DEFAULT cerrado de 038), irrelevante mientras no tengan `usuario_id`.
 - D10 (entorno) Cerrar sesion desde la interfaz fallo varias veces porque avisos superpuestos (tutorial del jefe, aviso de instalar la app) interceptan el clic; hubo que descartarlos primero.
@@ -99,8 +99,8 @@ Varios roles a la vez: se usaron `localhost:3000` y `127.0.0.1:3000` como dos or
 
 | Consulta / objeto | Resultado |
 |---|---|
-| Migraciones desde cero hasta 038 (todas), `migration:revert` x2 y `migration:run` | PASA, 0 pendientes; esquema identico tras rehacer |
-| Revert con datos (037 y 038) y nuevo run | PASA sin error (ver D7 para el efecto en los datos) |
+| Migraciones desde cero hasta 045 (todas), `migration:revert` x2 y `migration:run` | PASA, 0 pendientes; esquema identico tras rehacer |
+| Revert con datos (044 y 045) y nuevo run | PASA sin error (ver D7 para el efecto en los datos) |
 | `buscarOriginal` (UPPER, ORDER BY, LIMIT) con clave en minusculas | PASA (devolvio el original confirmado) |
 | `listar` (`$1::uuid IS NULL OR ...`, `$2::text IS NULL OR ...`) y conteo | PASA (ejecutado por API como admin, jefe y auditor) |
 | Indice unico `uq_receipt_duplicate_receipt` y CHECK de estado | PASA (23505 y 23514 al insertar duplicados / valores invalidos) |

@@ -309,6 +309,43 @@ describe('ConversationReceiptsService', () => {
       ).rejects.toThrow(ConflictException);
     });
 
+    it('admite el cobro final de un servicio abierto ya finalizado', async () => {
+      conv = conversacion({
+        state: { esquema: 1, lifecycle: 'SERVICE_CREATED' },
+        serviceId: 'servicio-1',
+        status: 'con_servicio',
+      });
+      servicioPendiente = {
+        id: 'servicio-1',
+        estado: 'finalizado',
+        serviceType: 'individual',
+        metodoPago: 'transferencia',
+        comprobantePendiente: false,
+        cobroFinalPendiente: true,
+        totalFinal: 4800,
+        jefeId: 'jefe-1',
+      };
+
+      const { creado } = await crear().subirComprobante(
+        USUARIO,
+        CONVERSACION,
+        ARCHIVO,
+        {},
+      );
+      await drenar();
+
+      expect(creado).toBe(true);
+      expect(validaciones.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipoCobro: 'final',
+          servicioId: 'servicio-1',
+        }),
+      );
+      expect(validaciones.save).toHaveBeenLastCalledWith(
+        expect.objectContaining({ montoEsperado: 4800 }),
+      );
+    });
+
     describe('servicio grupal cotizado desde el panel', () => {
       beforeEach(() => {
         conv = conversacion({
@@ -342,7 +379,7 @@ describe('ConversationReceiptsService', () => {
             servicioId: 'servicio-1',
           }),
         );
-        expect(aiProvider.analyzeReceipt).toHaveBeenCalledWith(URL_R2, 3600.5);
+        expect(aiProvider.analyzeReceipt).toHaveBeenCalledWith(URL_R2);
         expect(validaciones.save).toHaveBeenLastCalledWith(
           expect.objectContaining({
             jefeId: 'jefe-organizador',
@@ -578,7 +615,7 @@ describe('ConversationReceiptsService', () => {
     it('una foto que cuadra queda recibida, sin dar el pago por confirmado', async () => {
       await expect(crear().analizar(recibido())).resolves.toBe('recibido');
 
-      expect(aiProvider.analyzeReceipt).toHaveBeenCalledWith(URL_R2, 2500);
+      expect(aiProvider.analyzeReceipt).toHaveBeenCalledWith(URL_R2);
       expect(validaciones.save).toHaveBeenCalledWith(
         expect.objectContaining({
           estado: 'APROBADO',
@@ -744,12 +781,14 @@ describe('ConversationReceiptsService', () => {
       );
     });
 
-    it('no engancha un comprobante rechazado', async () => {
+    it('engancha tambien el que la IA rechazo, para que lo revise una persona', async () => {
       aiProvider.analyzeReceipt.mockResolvedValue({ esComprobante: false });
       await crear().analizar(
         recibido({ montoEsperado: 2500, servicioId: 'servicio-1' }),
       );
-      expect(validaciones.update).not.toHaveBeenCalled();
+      expect(validaciones.update).toHaveBeenCalledWith('validacion-1', {
+        servicioId: 'servicio-1',
+      });
     });
   });
 

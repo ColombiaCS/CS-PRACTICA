@@ -891,6 +891,8 @@ export class BookingService {
       : undefined;
     estado.loopBreaker = clearLoopFailures();
     estado.aplazamientosSeguidos = 0;
+    // La prueba cobra solo la tarifa de la modelo, sin traslado.
+    if (empleada.esPrueba) estado.customerTransportCharge = 0;
     // Fija el descuento al cerrar: lo que se le dice que transfiera y lo que se le
     // cobra al aceptar el borrador tienen que ser lo mismo.
     const descuento = this.clientBenefits
@@ -922,7 +924,7 @@ export class BookingService {
     // Al elegir transferencia los datos para pagar salen
     // en el mismo momento en que la reserva queda esperando el comprobante.
     if (estado.esperandoComprobante) {
-      const cuentas = await this.cuentasParaPagar();
+      const cuentas = await this.cuentasParaPagar(Boolean(empleada.esPrueba));
       await this.decir(t, datosParaPagar(estado, empleada, cuentas), 'sistema');
     }
   }
@@ -932,11 +934,11 @@ export class BookingService {
    * `BANK_ACCOUNT_DETAILS`, como hace `ServicesService.bankTransferDetails`.
    * Un fallo al leerlas no tumba el cierre: el cliente recibe igual el monto.
    */
-  private async cuentasParaPagar(): Promise<string | null> {
+  private async cuentasParaPagar(soloPruebas: boolean): Promise<string | null> {
     try {
       const cuentas = cuentasParaTransferir(
         await this.cuentasRepository.find({
-          where: { activa: true },
+          where: { activa: true, soloPruebas },
           order: { banco: 'ASC', titular: 'ASC' },
         }),
       );
@@ -946,6 +948,7 @@ export class BookingService {
         `No se pudieron leer las cuentas para transferir: ${describeError(error)}`,
       );
     }
+    if (soloPruebas) return null;
     return (
       this.configService.get<string>('BANK_ACCOUNT_DETAILS')?.trim() || null
     );
@@ -1423,7 +1426,7 @@ export function datosParaPagar(
     : 'a la cuenta que el equipo te compartirá por aquí';
   const cuanto =
     estado.metodoPago === 'mixto' && monto === null
-      ? `Tu pago es mixto: la parte por transferencia va ${destino} y el resto se paga en efectivo.`
+      ? `Tu pago es mixto: la parte por transferencia va ${destino} y el resto se paga en efectivo. Al aceptar tu reserva te confirmo cuánto transferir.`
       : `Para confirmar tu reserva, transfiere ${monto === null ? 'el total acordado' : FORMATO_MONEDA.format(monto)} ${destino}.`;
   const comprobante =
     'Cuando lo tengas, envía aquí la foto o captura del comprobante.';

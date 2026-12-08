@@ -15,8 +15,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * debe sobrevivir a su eliminacion; guarda el nombre tal como era.
  * `IF [NOT] EXISTS` en todo: reintentar el despliegue es seguro.
  */
-export class BajaDePersonas1900000000035 implements MigrationInterface {
-  name = 'BajaDePersonas1900000000035';
+export class BajaDePersonas1900000000042 implements MigrationInterface {
+  name = 'BajaDePersonas1900000000042';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(

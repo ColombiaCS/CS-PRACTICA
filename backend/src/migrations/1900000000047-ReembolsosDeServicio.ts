@@ -12,8 +12,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * debe desaparecer porque se borre el servicio. Los usuarios, en cambio,
  * quedan en `SET NULL` para no impedir su baja.
  */
-export class ReembolsosDeServicio1900000000040 implements MigrationInterface {
-  name = 'ReembolsosDeServicio1900000000040';
+export class ReembolsosDeServicio1900000000047 implements MigrationInterface {
+  name = 'ReembolsosDeServicio1900000000047';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

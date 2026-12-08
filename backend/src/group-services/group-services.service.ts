@@ -376,6 +376,7 @@ export class GroupServicesService implements OnModuleInit, OnModuleDestroy {
       where: {
         disponible: true,
         catalogoActivo: true,
+        esPrueba: false,
         // `enJornada` ademas de `activo`: una modelo que cerro su dia no debe
         // aparecer como candidata para un servicio grupal de esta noche.
         usuario: { activo: true, enJornada: true },

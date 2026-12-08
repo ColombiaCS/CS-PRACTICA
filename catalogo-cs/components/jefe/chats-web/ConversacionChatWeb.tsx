@@ -103,6 +103,8 @@ export default function ConversacionChatWeb({
   const [motivo, setMotivo] = useState("");
   /* Casilla de la advertencia de lugar vetado: sin ella no se acepta esa solicitud. */
   const [apruebaUbicacion, setApruebaUbicacion] = useState(false);
+  /* Pago mixto: sin la parte por transferencia no se acepta la solicitud. */
+  const [parteTransferencia, setParteTransferencia] = useState("");
   const [imagen, setImagen] = useState<{ url: string; titulo: string } | null>(null);
 
   const mensajesRef = useRef(mensajes);
@@ -355,6 +357,7 @@ export default function ConversacionChatWeb({
     setErrorDialogo("");
     setMotivo("");
     setApruebaUbicacion(false);
+    setParteTransferencia("");
     setDialogo(cual);
   }
 
@@ -367,6 +370,13 @@ export default function ConversacionChatWeb({
     if (!dialogo || ocupado) return;
     if (dialogo === "aceptar" && conversacion.ubicacionCercaDeVetado && !apruebaUbicacion) {
       setErrorDialogo("Confirma la advertencia de la ubicación para aceptar, o rechaza la solicitud.");
+      return;
+    }
+    const parte = conversacion.requiereMontoTransferencia
+      ? Number(parteTransferencia)
+      : undefined;
+    if (dialogo === "aceptar" && parte !== undefined && !(parte > 0)) {
+      setErrorDialogo("Indica cuánto del pago llega por transferencia.");
       return;
     }
     setOcupado(true);
@@ -402,7 +412,7 @@ export default function ConversacionChatWeb({
       } else {
         const resultado =
           dialogo === "aceptar"
-            ? await aceptarSolicitudAction(conversationId, apruebaUbicacion)
+            ? await aceptarSolicitudAction(conversationId, apruebaUbicacion, parte)
             : await rechazarSolicitudAction(conversationId, motivo);
         if (!resultado.success) {
           setErrorDialogo(resultado.error);
@@ -748,6 +758,21 @@ export default function ConversacionChatWeb({
               Apruebo la ubicación junto a {conversacion.ubicacionCercaDeVetado.name}, un lugar
               vetado. Se cobra la tarifa externa normal.
             </span>
+          </label>
+        ) : null}
+        {conversacion.requiereMontoTransferencia ? (
+          <label className="mt-3 flex flex-col gap-1 text-sm text-zinc-300">
+            <span>Pago mixto: cuánto llega por transferencia</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="0.01"
+              value={parteTransferencia}
+              onChange={(evento) => setParteTransferencia(evento.target.value)}
+              className="rounded-lg border border-zinc-700 bg-black px-3 py-2.5 text-sm text-white outline-none focus:border-[#C5A55A]"
+            />
+            <span className="text-xs text-zinc-400">El resto se cobra en efectivo.</span>
           </label>
         ) : null}
       </DialogoConfirmacion>

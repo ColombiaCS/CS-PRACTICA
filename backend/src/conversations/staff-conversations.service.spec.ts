@@ -891,6 +891,42 @@ describe('StaffConversationsService', () => {
       });
     });
 
+    describe('con pago mixto', () => {
+      beforeEach(async () => {
+        const base = (await borradoresRepository.findOne()) as object;
+        borradoresRepository.findOne.mockResolvedValue({
+          ...base,
+          durationHours: 2,
+          paymentMethod: 'mixto',
+        });
+        modelo.precioBaseHora = 2500;
+      });
+
+      it('no se acepta sin la parte por transferencia', async () => {
+        await expect(crear().aceptar(JEFE, CONVERSACION)).rejects.toThrow(
+          'indica cuánto llega por transferencia',
+        );
+        expect(servicesService.reserveNext).not.toHaveBeenCalled();
+      });
+
+      it('la parte no puede cubrir todo el total', async () => {
+        await expect(
+          crear().aceptar(JEFE, CONVERSACION, false, 5000),
+        ).rejects.toThrow('menor que el total');
+      });
+
+      it('la guarda en el servicio y se la dice al cliente', async () => {
+        await crear().aceptar(JEFE, CONVERSACION, false, 2000);
+        expect(servicesService.reserveNext).toHaveBeenCalledWith(
+          expect.objectContaining({ montoTransferenciaPactado: 2000 }),
+        );
+        // El aviso generico de la aceptacion ya no se manda: solo queda el de
+        // la parte por transferencia, que el cliente si necesita para pagar.
+        expect(textosAvisados()).toHaveLength(1);
+        expect(textosAvisados()[0]).toContain('2,000.00');
+      });
+    });
+
     it('sin comprobante pendiente no enlaza nada', async () => {
       await crear().aceptar(JEFE, CONVERSACION);
       expect(validacionesRepository.update).not.toHaveBeenCalled();

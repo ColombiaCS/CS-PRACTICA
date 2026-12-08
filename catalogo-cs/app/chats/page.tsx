@@ -49,7 +49,15 @@ export default async function ChatsPage({
       ? optionalSource(getCatalogModelos(false), [], "chats (catálogo)")
       : Promise.resolve([]),
   ]);
-  const modelo = pedirModelo ? catalogo.find((m) => m._id === pedirModelo) : undefined;
+  // La modelo de prueba no sale en el catalogo y se llega por su enlace; quien
+  // decide si admite chat es el backend.
+  const modelo = pedirModelo
+    ? (catalogo.find((m) => m._id === pedirModelo) ?? {
+        _id: pedirModelo,
+        nombre: "la modelo del enlace",
+        fotoPrincipal: "",
+      })
+    : undefined;
 
   return (
     <>
