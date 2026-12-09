@@ -16,6 +16,11 @@ type Props = {
   drivers: Driver[];
 };
 
+// La operacion solo cubre Queretaro: el mapa siempre abre ahi, sin importar
+// donde este la primera persona con ubicacion.
+const CENTRO_QUERETARO: [number, number] = [20.5888, -100.3899];
+const ZOOM_INICIAL = 12;
+
 function toPosition(lat?: string | null, lng?: string | null) {
   if (!lat || !lng) return null;
 
@@ -87,34 +92,6 @@ export default function LiveMap({ employees, drivers }: Props) {
     name: string;
     position: [number, number] | null;
   } | null>(null);
-
-  const [initialCenter] = useState<[number, number]>(() => {
-    const dMarkers = drivers
-      .map((driver) => ({
-        ...driver,
-        position: toPosition(driver.ubicacionLat, driver.ubicacionLng),
-      }))
-      .filter(
-        (driver): driver is typeof driver & { position: [number, number] } =>
-          Boolean(driver.position),
-      );
-
-    const eMarkers = employees
-      .map((employee) => ({
-        ...employee,
-        position: toPosition(employee.ubicacionLat, employee.ubicacionLng),
-      }))
-      .filter(
-        (employee): employee is typeof employee & { position: [number, number] } =>
-          Boolean(employee.position),
-      );
-
-    return (
-      dMarkers[0]?.position ??
-      eMarkers[0]?.position ??
-      [20.5235, -100.8157]
-    );
-  });
 
   useEffect(() => {
     setLocalDrivers(drivers);
@@ -509,8 +486,8 @@ export default function LiveMap({ employees, drivers }: Props) {
         )}
 
         <MapContainer
-          center={initialCenter}
-          zoom={13}
+          center={CENTRO_QUERETARO}
+          zoom={ZOOM_INICIAL}
           style={{
             width: "100%",
             height: "100%",
