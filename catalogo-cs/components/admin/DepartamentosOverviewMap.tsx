@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import { Building2, MapPin, Users, ExternalLink } from "lucide-react";
 import type { Apartment } from "@/lib/actions/apartments";
+import { CENTRO_QUERETARO } from "@/lib/mapa";
 
 interface DepartamentosOverviewMapProps {
   departments: Apartment[];
@@ -56,7 +57,7 @@ export default function DepartamentosOverviewMap({
     if (deptsWithCoords.length > 0) {
       return [Number(deptsWithCoords[0].ubicacionLat), Number(deptsWithCoords[0].ubicacionLng)];
     }
-    return [19.4326, -99.1332];
+    return CENTRO_QUERETARO;
   }, [deptsWithCoords]);
 
   return (

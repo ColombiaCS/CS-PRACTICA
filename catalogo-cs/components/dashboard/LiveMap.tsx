@@ -10,16 +10,12 @@ import {
   ubicacionEstaVieja,
 } from "@/lib/ubicacion-fresca";
 import { Search, X, Users, Car, MapPin, Eye, Filter } from "lucide-react";
+import { CENTRO_QUERETARO, ZOOM_INICIAL } from "@/lib/mapa";
 
 type Props = {
   employees: Employee[];
   drivers: Driver[];
 };
-
-// La operacion solo cubre Queretaro: el mapa siempre abre ahi, sin importar
-// donde este la primera persona con ubicacion.
-const CENTRO_QUERETARO: [number, number] = [20.5888, -100.3899];
-const ZOOM_INICIAL = 12;
 
 function toPosition(lat?: string | null, lng?: string | null) {
   if (!lat || !lng) return null;

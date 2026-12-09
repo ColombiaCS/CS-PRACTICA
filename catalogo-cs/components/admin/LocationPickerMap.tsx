@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { CENTRO_QUERETARO } from "@/lib/mapa";
 import {
   Search,
   MapPin,
@@ -87,8 +88,7 @@ export default function LocationPickerMap({
   defaultZoom = 15,
 }: LocationPickerMapProps) {
   // Coordenadas por defecto (CDMX / Polanco o fallback seguro)
-  const defaultLat = 19.4326;
-  const defaultLng = -99.1332;
+  const [defaultLat, defaultLng] = CENTRO_QUERETARO;
 
   const currentLat = latitude ?? defaultLat;
   const currentLng = longitude ?? defaultLng;

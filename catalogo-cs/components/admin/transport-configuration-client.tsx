@@ -6,10 +6,11 @@ import { MapPin } from "lucide-react";
 import { toast } from "sonner";
 import LugaresPreestablecidos from "./lugares-preestablecidos";
 import { useModalAccesible } from "@/hooks/useModalAccesible";
+import { CENTRO_QUERETARO } from "@/lib/mapa";
 import { deletePresetLocation, savePresetLocation, updateCoverageArea, updateTransportFee, type CoverageArea, type PresetLocation, type TransportConfiguration } from "@/app/admin/transport/actions";
 
 const LocationMap = dynamic(() => import("./transport-location-map"), { ssr: false });
-const emptyLocation = { name: "", address: "", latitude: 20.5235, longitude: -100.8157, active: true, sortOrder: 0, transportCharge: 0, radiusM: 200 };
+const emptyLocation = { name: "", address: "", latitude: CENTRO_QUERETARO[0], longitude: CENTRO_QUERETARO[1], active: true, sortOrder: 0, transportCharge: 0, radiusM: 200 };
 
 export default function TransportConfigurationClient({ initial }: { initial: TransportConfiguration }) {
   const [configuration, setConfiguration] = useState(initial);
